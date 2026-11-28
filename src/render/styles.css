@@ -7301,3 +7301,57 @@ body {
 .se-bet-ans { flex: 1 1 120px; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .se-bet-val { width: 92px; flex: 0 0 auto; }
 .se-bet-kind { width: 150px; flex: 0 0 auto; }
+
+/* מסך «בדיקת ריסיברים» (ReceiverLab.tsx) — כלי בדיקה, על כל החלון. */
+.rlab { font-size: 15px; }
+.rlab h2 { margin: 0 0 8px; font-size: 18px; font-weight: 900; }
+.rlab-sub { font-size: 14px; color: #8a80a8; }
+.rlab-body { flex: 1 1 auto; display: flex; gap: 14px; padding: 14px; min-height: 0; }
+.rlab-col {
+  flex: 0 0 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  background: #fff;
+  border: 1px solid #e6e2f0;
+  border-radius: 12px;
+  padding: 12px;
+  min-height: 0;
+}
+.rlab-col--wide { flex: 1 1 520px; }
+.rlab-col--log { flex: 1 1 420px; }
+.rlab-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rlab-row input[type='number'] { width: 76px; }
+.rlab-row input, .rlab-row select { font: inherit; padding: 4px 6px; border: 1px solid #d8d2e8; border-radius: 8px; }
+.rlab-btn {
+  font: inherit;
+  padding: 5px 11px;
+  border-radius: 9px;
+  border: 1px solid #b9aee0;
+  background: #f6f3ff;
+  color: #4b3f6b;
+  cursor: pointer;
+}
+.rlab-btn:disabled { opacity: 0.45; cursor: default; }
+.rlab-btn--go { background: #6c4ee0; border-color: #6c4ee0; color: #fff; font-weight: 700; }
+.rlab-btn--danger { border-color: #e5566a; color: #e5566a; background: #fff; }
+.rlab-link { font: inherit; background: none; border: none; color: #6c4ee0; cursor: pointer; padding: 0; text-decoration: underline; }
+.rlab-muted { color: #8a80a8; font-size: 13px; overflow-wrap: anywhere; }
+.rlab-warn { color: #b25400; background: #fff4e5; border-radius: 8px; padding: 6px 8px; font-size: 14px; }
+.rlab-devices { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.rlab-dev { border: 1px solid #e6e2f0; border-radius: 10px; padding: 8px; }
+.rlab-dev--open { border-color: #6c4ee0; background: #f6f3ff; }
+.rlab-slot { border: 1px solid #e6e2f0; border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.rlab-slot--open { border-color: #2fa86b; background: #f2fbf6; }
+.rlab-slot--lost { border-color: #e5566a; background: #fdeef0; }
+.rlab-stats { font-weight: 700; }
+.rlab-tools { border-top: 1px dashed #d8d2e8; padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.rlab-log { list-style: none; margin: 0; padding: 0; overflow-y: auto; font-size: 14px; }
+.rlab-log li { padding: 3px 0; border-bottom: 1px solid #f0edf6; }
+.rlab-log-error { color: #c03048; }
+.rlab-log-battery, .rlab-log-setId { color: #2a7a52; }
+.rlab-log-flag { background: #fff4e5; }
+.rlab-flags { color: #b25400; font-weight: 700; }
+.rlab-time { color: #8a80a8; font-variant-numeric: tabular-nums; }
+.rlab-raw { color: #a59fc0; font-family: monospace; font-size: 12px; }

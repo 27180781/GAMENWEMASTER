@@ -42,6 +42,15 @@ ipcRenderer.on('rf317:client', (_e, info) => {
   lastClientInfo = info;
   for (const cb of clientSubs) cb(info);
 });
+/** מנויי מסך «בדיקת ריסיברים» — אירועי הרכיב החדש ומצבו. */
+const rfLabEventSubs = new Set();
+const rfLabStateSubs = new Set();
+ipcRenderer.on('rflab:event', (_e, ev) => {
+  for (const cb of rfLabEventSubs) cb(ev);
+});
+ipcRenderer.on('rflab:state', (_e, state) => {
+  for (const cb of rfLabStateSubs) cb(state);
+});
 ipcRenderer.on('rf317:server', (_e, info) => {
   lastServerInfo = info;
   for (const cb of serverSubs) cb(info);
@@ -90,6 +99,29 @@ contextBridge.exposeInMainWorld('triviaDesktop', {
   /** סגירת תוכנת הקליטה — במעבר לדמה/טלפונים (אין בה צורך). */
   stopReceiver() {
     void ipcRenderer.invoke('rf317:stop');
+  },
+  /**
+   * מסך «בדיקת ריסיברים» (electron/rfReceiver.cjs): הפעלת רכיב הקליטה החדש
+   * (עוצר בינתיים את RF317SocketForm), פקודה אליו, סגירה, ומנויים לאירועים.
+   */
+  rfLab: {
+    start() {
+      return ipcRenderer.invoke('rflab:start');
+    },
+    stop() {
+      return ipcRenderer.invoke('rflab:stop');
+    },
+    send(/** @type {Record<string, unknown>} */ cmd) {
+      return ipcRenderer.invoke('rflab:cmd', cmd);
+    },
+    onEvent(/** @type {(ev: unknown) => void} */ cb) {
+      rfLabEventSubs.add(cb);
+      return () => rfLabEventSubs.delete(cb);
+    },
+    onState(/** @type {(state: unknown) => void} */ cb) {
+      rfLabStateSubs.add(cb);
+      return () => rfLabStateSubs.delete(cb);
+    },
   },
   /** זכירת המשחק האחרון (בייטי ZIP + שם) לטעינה אוטומטית בפתיחה הבאה. */
   rememberGame(/** @type {string} */ name, /** @type {Uint8Array} */ bytes) {

@@ -1290,6 +1290,55 @@ function stopReceiver() {
 }
 
 // ---------------------------------------------------------------------------
+// מסך «בדיקת ריסיברים» — רכיב הקליטה החדש (electron/rfReceiver.cjs). רץ מוסתר
+// רק כשהמסך פתוח. בזמן הזה RF317SocketForm נעצרת (שני רכיבים על אותו ריסיבר
+// גונבים זה מזה דיווחים), וחוזרת כשהמסך נסגר אם רצה לפניו.
+// ---------------------------------------------------------------------------
+const rfReceiver = require('./rfReceiver.cjs');
+/** @type {ReturnType<typeof rfReceiver.createRfReceiverHost> | null} */
+let rfLab = null;
+/** RF317SocketForm רצה כשהמסך נפתח — מפעילים אותה שוב בסגירה. */
+let rfLabResumeReceiver = false;
+
+/** @returns {Promise<{ ok: boolean, version: string | null, paused: boolean, error?: string }>} */
+async function startRfLab() {
+  if (process.platform !== 'win32') return { ok: false, version: null, paused: false, error: 'windows only' };
+  if (isSealerBuild()) return { ok: false, version: null, paused: false, error: 'not available' };
+  if (rfLab === null) {
+    rfLab = rfReceiver.createRfReceiverHost({
+      exePath: path.join(receiverDir(), rfReceiver.HELPER_EXE),
+      cwd: receiverDir(),
+      killOrphans: rfReceiver.killOrphanHelpers,
+      onEvent: (ev) => sendToRenderer('rflab:event', ev),
+      onState: (state) => sendToRenderer('rflab:state', state),
+    });
+  }
+  let paused = false;
+  if (!rfLab.isRunning()) {
+    rfLabResumeReceiver = receiverStarted;
+    if (receiverStarted) {
+      stopReceiver();
+      paused = true;
+      // taskkill אסינכרוני — נותנים לו רגע לשחרר את הריסיבר לפני הפתיחה.
+      await new Promise((r) => setTimeout(r, 800));
+    }
+  }
+  const ok = await rfLab.start();
+  return { ok, version: rfLab.version(), paused: paused || rfLabResumeReceiver };
+}
+
+function stopRfLab() {
+  if (rfLab === null) return;
+  const wasRunning = rfLab.isRunning();
+  rfLab.stop();
+  if (wasRunning && rfLabResumeReceiver) {
+    rfLabResumeReceiver = false;
+    // אחרי שהרכיב שחרר את הריסיבר.
+    setTimeout(() => launchReceiver(), 1500);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // זכירת המשחק האחרון: שומרים את בייטי ה-ZIP האחרון שנטען ב-userData, כדי
 // שבפתיחה הבאה של ה-EXE המשחק כבר יהיה טעון (בלי לבחור קובץ שוב). שמירת
 // הבייטים עצמם (ולא נתיב) — עמיד גם אם קובץ המקור הוזז/נמחק.
@@ -2284,6 +2333,17 @@ app.whenReady().then(() => {
   ipcMain.handle('rf317:stop', () => {
     stopReceiver();
   });
+  // מסך «בדיקת ריסיברים» (rfReceiver.cjs): הפעלה, סגירה ופקודה לרכיב.
+  ipcMain.handle('rflab:start', () => startRfLab());
+  ipcMain.handle('rflab:stop', () => {
+    stopRfLab();
+  });
+  ipcMain.handle('rflab:cmd', (_e, cmd) => {
+    if (rfLab === null || cmd === null || typeof cmd !== 'object') return { ok: false, error: 'not running' };
+    const name = /** @type {{cmd?: unknown}} */ (cmd).cmd;
+    if (typeof name !== 'string' || !rfReceiver.ALLOWED_COMMANDS.has(name)) return { ok: false, error: 'bad command' };
+    return rfLab.send(/** @type {Record<string, unknown>} */ (cmd));
+  });
   // זכירת המשחק האחרון (בייטי ZIP + שם) + שליפה/מחיקה. תיקיית ה-userData
   // משותפת לכל העותקים של התוכנה (אותו appId), ולכן כלי החתימה לא נוגע ב"משחק
   // האחרון" כלל — לא קורא ממנו (שלא יטען משחק ישן במקום להציג את הכלי) ולא
@@ -2749,6 +2809,8 @@ app.on('will-quit', () => {
   clickerServer?.close();
   clickerServer = null;
   stopReceiver(); // סוגר את תוכנת הקליטה ביציאה מהמשחק
+  rfLabResumeReceiver = false;
+  stopRfLab(); // ואת רכיב הבדיקה, אם המסך נשאר פתוח
 });
 
 app.on('window-all-closed', () => {
