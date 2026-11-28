@@ -336,8 +336,18 @@ struct hid_device_info HID_API_EXPORT * HID_API_CALL hid_enumerate(unsigned shor
 
 		//wprintf(L"HandleName: %s\n", device_interface_detail_data->DevicePath);
 
-		// Open a handle to the device
-		write_handle = open_device(device_interface_detail_data->DevicePath);
+		/* rf-receiver: enumeration opens the device for attributes only (no read or
+		   write access, sharing on), like upstream hidapi. The read/write open that
+		   was here failed for a receiver that is already open (by us or by another
+		   program), so an open receiver vanished from the list and was reported as
+		   unplugged a second after it opened. */
+		write_handle = CreateFileA(device_interface_detail_data->DevicePath,
+			0,
+			FILE_SHARE_READ|FILE_SHARE_WRITE,
+			NULL,
+			OPEN_EXISTING,
+			FILE_FLAG_OVERLAPPED,
+			0);
 
 		// Check validity of write_handle.
 		if (write_handle == INVALID_HANDLE_VALUE) {
