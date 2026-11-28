@@ -1395,6 +1395,8 @@ unsigned char RF219::ColorToByte(unsigned char Flag,unsigned char Lum,unsigned c
 }
 
 
+char g_rf21x_lastSnReply[160];
+
 bool RF219::readDeviceSerialNumber(const std::string port, std::string &sn, bool isDefault)
 {
     if (_sp.isOpened() == false)
@@ -1417,10 +1419,25 @@ bool RF219::readDeviceSerialNumber(const std::string port, std::string &sn, bool
         cmd[1] = 1;
     }
 
+    // rf-receiver patch: a longer wait on a second try, and the raw reply of
+    // the last try kept for the test screen's log (rf21x_lastSnReply).
     unsigned char ret[4 + 9];
-    bool isOk = _sendCommand(cmd, sizeof(cmd),
-                            100,
-                            ret, sizeof(ret));
+    bool isOk = false;
+    for (int attempt = 0; attempt < 2 && !(isOk && ret[3 + 0] == 0x76); ++attempt)
+    {
+        memset(ret, 0, sizeof(ret));
+        isOk = _sendCommand(cmd, sizeof(cmd),
+                            attempt == 0 ? 100 : 500,
+                            ret, sizeof(ret), false);
+        char *o = g_rf21x_lastSnReply;
+        o += sprintf(o, "try%d %s:", attempt + 1, isOk ? "ok" : "short");
+        for (int i = 0; i < (int)sizeof(ret); ++i) o += sprintf(o, " %02X", ret[i]);
+        if (isOk && ret[3 + 0] == 0x76 && _checkPackage(ret, sizeof(ret)) == false)
+        {
+            o += sprintf(o, " badsum");
+            isOk = false;
+        }
+    }
 
     if (!isOk || ret[3 + 0] != 0x76)
     {

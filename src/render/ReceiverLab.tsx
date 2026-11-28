@@ -170,7 +170,8 @@ export function ReceiverLab({ onClose }: { onClose: () => void }) {
           rid: String(cmd.rid ?? ''),
           kind: 'error',
           text: `${label} נכשל: ${reply.error ?? 'אין תשובה'}`,
-          raw: '',
+          // בקריאת SN שנכשלה: מה שהריסיבר החזיר בפועל (לאבחון).
+          raw: typeof reply.raw === 'string' ? reply.raw : '',
           stamp: 0,
           flags: [],
         });
@@ -221,9 +222,11 @@ export function ReceiverLab({ onClose }: { onClose: () => void }) {
         return false;
       }
       let sn = snRef.current[path] ?? null;
+      let snRaw = '';
       if (sn === null) {
         const s = await send({ cmd: 'readSn', rid: slot.id });
         sn = s.ok && typeof s.sn === 'string' ? s.sn : null;
+        if (sn === null && typeof s.raw === 'string') snRaw = `SN: ${s.raw}`;
       }
       const started = await send(quizCmd(slot), 'התחלת קליטה');
       const shared = sharedSerials([...slotsRef.current.filter((x) => x.id !== slot.id), { sn }]);
@@ -238,7 +241,7 @@ export function ReceiverLab({ onClose }: { onClose: () => void }) {
         rid: slot.id,
         kind: 'info',
         text: `נפתח${via ? ` (חזרה: ${via})` : ''} · SN ${sn ?? 'לא נקרא'} · טווח ${slot.min}–${slot.max}`,
-        raw: '',
+        raw: snRaw,
         stamp: 0,
         flags: [],
       });
