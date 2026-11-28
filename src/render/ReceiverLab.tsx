@@ -15,8 +15,10 @@ import {
   DEVICE_TYPES,
   QT_CONTROL,
   QUIZ_TYPES,
+  READ_REPLY_MTYPE,
   createDuplicateTracker,
   describeMessage,
+  describeRx,
   isValidSn,
   matchReconnect,
   nameCode,
@@ -149,6 +151,8 @@ export function ReceiverLab({ onClose }: { onClose: () => void }) {
   activateRef.current = activate;
   const keypadsRef = useRef(new Map<string, Set<number>>());
   const dupRef = useRef(createDuplicateTracker());
+  /** פקודת קריאה שמחכה לתשובה מהריסיבר, לכל חריץ. */
+  const awaitRef = useRef(new Map<string, { mtype: number; label: string; timer: ReturnType<typeof setTimeout> }>());
   const logId = useRef(0);
   const pollBusy = useRef(false);
   const snReading = useRef(new Set<string>());
@@ -317,7 +321,21 @@ export function ReceiverLab({ onClose }: { onClose: () => void }) {
         });
         return;
       }
+      const waiting = awaitRef.current.get(ev.rid);
+      if (ev.ev === 'rx') {
+        // כל דבר שהריסיבר שלח אחרי פקודת קריאה נחשב תשובה, גם אם לא זוהתה.
+        if (waiting) {
+          clearTimeout(waiting.timer);
+          awaitRef.current.delete(ev.rid);
+        }
+        addLog({ rid: ev.rid, kind: 'info', text: describeRx(ev.why), raw: ev.raw, stamp: 0, flags: [] });
+        return;
+      }
       if (ev.ev !== 'msg') return;
+      if (waiting && waiting.mtype === ev.mtype) {
+        clearTimeout(waiting.timer);
+        awaitRef.current.delete(ev.rid);
+      }
       const slot = slotsRef.current.find((s) => s.id === ev.rid);
       const d = describeMessage(ev);
       const flags: string[] = [];
@@ -426,8 +444,27 @@ export function ReceiverLab({ onClose }: { onClose: () => void }) {
   const receivers = devices.filter((d) => d.receiver);
   const others = devices.filter((d) => !d.receiver);
 
-  const direct = (slot: Slot, code: number[], label: string) =>
-    void send({ cmd: 'direct', rid: slot.id, quiz: QT_CONTROL, code }, label);
+  const runDirect = async (slot: Slot, code: number[], label: string) => {
+    const r = await send({ cmd: 'direct', rid: slot.id, quiz: QT_CONTROL, code }, label);
+    if (!r.ok) return;
+    const mtype = code.length === 1 && code[0] !== undefined ? READ_REPLY_MTYPE[code[0]] : undefined;
+    const log = (kind: string, text: string) =>
+      addLog({ rid: slot.id, kind, text, raw: '', stamp: 0, flags: [] });
+    if (mtype === undefined) {
+      log('info', `${label}: הפקודה נשלחה לריסיבר.`);
+      return;
+    }
+    log('info', `${label}: הבקשה נשלחה. התשובה תופיע כאן כשהריסיבר יענה.`);
+    const prev = awaitRef.current.get(slot.id);
+    if (prev) clearTimeout(prev.timer);
+    const timer = setTimeout(() => {
+      if (awaitRef.current.get(slot.id)?.timer !== timer) return;
+      awaitRef.current.delete(slot.id);
+      log('error', `${label}: לא הגיעה תשובה מהריסיבר תוך 3 שניות. כנראה הדגם הזה לא עונה על הפקודה.`);
+    }, 3000);
+    awaitRef.current.set(slot.id, { mtype, label, timer });
+  };
+  const direct = (slot: Slot, code: number[], label: string) => void runDirect(slot, code, label);
 
   const writeSn = async (slot: Slot) => {
     if (!isValidSn(snInput)) return;

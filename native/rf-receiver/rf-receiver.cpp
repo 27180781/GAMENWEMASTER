@@ -22,6 +22,9 @@
 //   {"ev":"reply","seq":N,"cmd":"..","ok":true|false,...}
 //   {"ev":"msg","rid":"r1","t":ms,"mtype":2,"keypad":12,"data":"A","quizType":2,"quizNumber":0,"stamp":0,"raw":"5A 00 .."}
 //   {"ev":"gone","rid":"r1"}   the receiver's USB device disappeared; it is closed.
+//   {"ev":"rx","rid":"r1","t":ms,"why":"unknown|skipped|overflow","raw":"27 A5 .."}
+//       bytes the receiver sent that the vendor SDK did not turn into a message
+//       (219/317 only), so a reply it does not recognise is still visible.
 //
 // Receivers are opened by their USB device path ("hid://path:<path>"), not by
 // their serial number, so two receivers that share a serial number (which is
@@ -29,6 +32,9 @@
 
 #include "rf21x-api.h"
 #include "hidapi.h"
+
+// Patches in vendor/rf21x-c/rf21x-api.cpp.
+int rf21x_takeDropped(rf21x_Device device, char *out, int size);
 
 #include <windows.h>
 #include <stdio.h>
@@ -353,6 +359,21 @@ static void pollLoop()
                            ",\"raw\":" + jsonStr(raw && len > 0 ? hexBytes(raw, len) : "") + "}";
                 }
                 emit(line);
+                any = true;
+            }
+            for (int k = 0; k < 16; ++k)
+            {
+                char dropped[256];
+                {
+                    std::lock_guard<std::mutex> lock(r->lock);
+                    if (!r->dev || !rf21x_takeDropped(r->dev, dropped, sizeof(dropped))) break;
+                }
+                const char *sp = strchr(dropped, ' ');
+                std::string why = sp ? std::string(dropped, sp - dropped) : std::string(dropped);
+                emit("{\"ev\":\"rx\",\"rid\":" + jsonStr(r->rid) +
+                     ",\"t\":" + std::to_string(nowMs()) +
+                     ",\"why\":" + jsonStr(why) +
+                     ",\"raw\":" + jsonStr(sp ? sp + 1 : "") + "}");
                 any = true;
             }
         }

@@ -1,5 +1,6 @@
 #include "rf21x-api.h"
 #include "rf21x.h"
+#include "../rf21x/rf21x-base.h"
 
 #include <string.h>
 
@@ -90,6 +91,21 @@ int API_FUNC rf21x_setKeypadId(rf21x_Device device, int id)
 extern char g_rf21x_lastSnReply[160];
 // rf-receiver patch: the raw reply of the last serial-number read.
 const char *rf21x_lastSnReply() { return g_rf21x_lastSnReply; }
+
+// rf-receiver patch: the next package the receiver sent that did not become a
+// message ("<why> XX XX .."). 1 when one was copied into out, else 0.
+int rf21x_takeDropped(rf21x_Device device, char *out, int size)
+{
+    RF21x *rf = dynamic_cast<RF21x*>((AbstractRF21x*)device);
+    std::string line;
+    if (rf == NULL || size <= 0 || !rf->takeDropped(line))
+    {
+        return 0;
+    }
+    strncpy(out, line.c_str(), size - 1);
+    out[size - 1] = 0;
+    return 1;
+}
 
 int API_FUNC rf21x_readDeviceSerialNumber(rf21x_Device device, const char *port, char *sn, int length, int isDefault)
 {

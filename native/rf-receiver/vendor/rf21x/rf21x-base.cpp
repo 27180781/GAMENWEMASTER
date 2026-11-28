@@ -99,4 +99,41 @@ void RF21x::_executeMessageEvent(const RF21xMessage &message)
     _mutexMessage.unlock();
 }
 
+bool RF21x::takeDropped(std::string &line)
+{
+    _mutexDropped.lock();
+    bool isOk = false;
+    if (_droppedFifo.empty() == false)
+    {
+        line = _droppedFifo.front();
+        _droppedFifo.pop_front();
+        isOk = true;
+    }
+    _mutexDropped.unlock();
+    return isOk;
+}
+
+void RF21x::_noteDropped(const char *why, const unsigned char *data, int length)
+{
+    static const char hex[] = "0123456789ABCDEF";
+    std::string line = why;
+    for (int i = 0; i < length && i < 64; ++i)
+    {
+        line += ' ';
+        line += hex[data[i] >> 4];
+        line += hex[data[i] & 15];
+    }
+    if (length > 64)
+    {
+        line += " ..";
+    }
+    _mutexDropped.lock();
+    if (_droppedFifo.size() >= 50)
+    {
+        _droppedFifo.pop_front();
+    }
+    _droppedFifo.push_back(line);
+    _mutexDropped.unlock();
+}
+
 
