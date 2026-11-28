@@ -58,6 +58,7 @@ extern "C" {
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <ctype.h>
 
 
 #include "hidapi.h"
@@ -349,17 +350,26 @@ struct hid_device_info HID_API_EXPORT * HID_API_CALL hid_enumerate(unsigned shor
 			FILE_FLAG_OVERLAPPED,
 			0);
 
-		// Check validity of write_handle.
-		if (write_handle == INVALID_HANDLE_VALUE) {
-			// Unable to open the device.
-			//register_error(dev, "CreateFile");
-			goto cont_close;
-		}		
-
-
-		// Get the Vendor ID and Product ID for this device.
+		/* rf-receiver: a device that cannot be opened or queried, even for
+		   attributes, is still listed: its VID/PID come from the path
+		   ("...vid_10c4&pid_1819..."), and the strings stay empty. The original
+		   skipped it, and an open receiver vanished from the list. */
 		attrib.Size = sizeof(HIDD_ATTRIBUTES);
-		HidD_GetAttributes(write_handle, &attrib);
+		if (write_handle == INVALID_HANDLE_VALUE || !HidD_GetAttributes(write_handle, &attrib)) {
+			char lower[512];
+			const char *dp = device_interface_detail_data->DevicePath;
+			size_t k;
+			char *v, *pp;
+			for (k = 0; dp[k] && k < sizeof(lower) - 1; ++k)
+				lower[k] = (char)tolower((unsigned char)dp[k]);
+			lower[k] = 0;
+			v = strstr(lower, "vid_");
+			pp = strstr(lower, "pid_");
+			if (!v || !pp) goto cont_close;
+			attrib.VendorID = (USHORT)strtol(v + 4, NULL, 16);
+			attrib.ProductID = (USHORT)strtol(pp + 4, NULL, 16);
+			attrib.VersionNumber = 0;
+		}
 		//wprintf(L"Product/Vendor: %x %x\n", attrib.ProductID, attrib.VendorID);
 
 		// Check the VID/PID to see if we should add this

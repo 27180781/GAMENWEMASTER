@@ -296,7 +296,10 @@ export function ReceiverLab({ onClose }: { onClose: () => void }) {
         addLog({
           rid: ev.rid,
           kind: 'error',
-          text: 'הריסיבר נותק מה-USB',
+          text:
+            typeof ev.seen === 'number'
+              ? `הריסיבר נותק מה-USB (בסריקה נראו ${ev.seen} התקנים)`
+              : 'הריסיבר נותק מה-USB',
           raw: '',
           stamp: 0,
           flags: [],

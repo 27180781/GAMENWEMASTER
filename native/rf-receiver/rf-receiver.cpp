@@ -385,7 +385,10 @@ static void pollLoop()
             {
                 std::string rid = r->rid;
                 closeReceiver(r);
-                emit("{\"ev\":\"gone\",\"rid\":" + jsonStr(rid) + "}");
+                // How many 10C4 devices the last scan saw: 0 means the scan itself
+                // found nothing, more means the path no longer matched.
+                emit("{\"ev\":\"gone\",\"rid\":" + jsonStr(rid) +
+                     ",\"seen\":" + std::to_string(devs.size()) + "}");
             }
         }
         if (!any) std::this_thread::sleep_for(std::chrono::milliseconds(2));

@@ -45,6 +45,8 @@ export interface LabMessage {
 export interface LabGone {
   ev: 'gone';
   rid: string;
+  /** כמה התקני 10C4 נראו בסריקה האחרונה (רכיב מ-0.1.242). */
+  seen?: number;
 }
 export type LabEvent = LabMessage | LabGone;
 
