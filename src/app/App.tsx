@@ -1671,6 +1671,9 @@ export function App() {
       e.preventDefault();
       return;
     }
+    // הלחיצה שהתוכנה עצמה שולחת לבורר אחרי הקוד עוברת גם דרך ה-label (הבורר
+    // בתוכו). בלי זה היא נעצרה כאן שוב: הבורר לא נפתח, והחלון ביקש קוד מחדש.
+    if (e.target === zipInputRef.current) return;
     if (gate?.enabled !== true) return;
     e.preventDefault();
     guard('טעינת קובץ משחק', () => zipInputRef.current?.click());
