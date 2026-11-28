@@ -74,7 +74,8 @@ const POLL_MS = 2000;
 const MAX_LOG = 400;
 
 let slotCounter = 0;
-function newSlot(min = 1, max = 40): Slot {
+/** ברירת המחדל: טווח 1–650 (בקשת נסים 11-28). */
+function newSlot(min = 1, max = 650): Slot {
   slotCounter += 1;
   return {
     id: `r${slotCounter}`,
@@ -985,7 +986,7 @@ export function ReceiverLab({ onClose }: { onClose: () => void }) {
             onClick={() => {
               const last = slots[slots.length - 1];
               const min = last ? last.max + 1 : 1;
-              setSlots((p) => [...p, newSlot(min, min + 39)]);
+              setSlots((p) => [...p, newSlot(min, Math.min(9999, min + 649))]);
             }}
           >
             ➕ עוד ריסיבר
