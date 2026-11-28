@@ -122,6 +122,13 @@ contextBridge.exposeInMainWorld('triviaDesktop', {
       rfLabStateSubs.add(cb);
       return () => rfLabStateSubs.delete(cb);
     },
+    /** «הרכיב החדש במשחק» במחשב הזה: { enabled, slots }. */
+    getGameMode() {
+      return ipcRenderer.invoke('rfgame:get');
+    },
+    setGameMode(/** @type {unknown} */ cfg) {
+      return ipcRenderer.invoke('rfgame:set', cfg);
+    },
   },
   /** זכירת המשחק האחרון (בייטי ZIP + שם) לטעינה אוטומטית בפתיחה הבאה. */
   rememberGame(/** @type {string} */ name, /** @type {Uint8Array} */ bytes) {

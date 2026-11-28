@@ -30,3 +30,7 @@ bash native/rf-receiver/build.sh   # → electron/receiver/rf-receiver.exe
 - `gsp/gsp-hid.cpp`: `hid://path:<נתיב>` פותח ריסיבר לפי נתיב ה-USB, כך ששני
   ריסיברים עם אותו SN נשארים שני ריסיברים.
 - `rf21x/rf219.cpp`: הצהרות שהוקדמו כדי ש-gcc יסכים לקמפל (בלי שינוי התנהגות).
+
+### קריאת SN (rf219.cpp)
+`readDeviceSerialNumber` מנסה פעמיים (המתנה 100 ואז 500 מ"ש), ושומרת את התשובה הגולמית של הניסיון האחרון
+ב-`g_rf21x_lastSnReply`. כשהקריאה נכשלת, `readSn` מחזיר אותה בשדה `raw`, ומסך הבדיקה מציג אותה ביומן.

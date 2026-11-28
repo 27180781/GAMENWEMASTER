@@ -519,6 +519,8 @@ static void onReceiverOrPath(const Cmd &c, F fn)
     emit(replyHead(c, ok) + extra + "}");
 }
 
+const char *rf21x_lastSnReply();
+
 static void handle(const std::string &line)
 {
     Cmd c;
@@ -552,6 +554,7 @@ static void handle(const std::string &line)
             char sn[64] = {0};
             bool ok = rf21x_readDeviceSerialNumber(dev, port.c_str(), sn, sizeof(sn), (int)c.n("isDefault", 0)) != 0;
             if (ok) extra = ",\"sn\":" + jsonStr(sn);
+            else extra = ",\"raw\":" + jsonStr(rf21x_lastSnReply());
             return ok;
         });
     if (cmd == "writeSn")

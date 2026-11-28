@@ -87,10 +87,15 @@ int API_FUNC rf21x_setKeypadId(rf21x_Device device, int id)
     return rf->setKeypadId(id);
 }
 
+extern char g_rf21x_lastSnReply[160];
+// rf-receiver patch: the raw reply of the last serial-number read.
+const char *rf21x_lastSnReply() { return g_rf21x_lastSnReply; }
+
 int API_FUNC rf21x_readDeviceSerialNumber(rf21x_Device device, const char *port, char *sn, int length, int isDefault)
 {
     AbstractRF21x *rf = (AbstractRF21x*)device;
     std::string s;
+    g_rf21x_lastSnReply[0] = 0;
     int isOk = (rf->readDeviceSerialNumber(port, s, isDefault) == true);
     if (isOk && length > 8)
     {
