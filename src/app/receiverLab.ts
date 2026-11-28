@@ -164,7 +164,8 @@ export function describeMessage(m: LabMessage): DescribedMessage {
       }
       return {
         kind: 'press',
-        text: `שלט ${m.keypad} · ${m.data || '?'}${m.quizType === 13 && m.quizNumber ? ` · שאלה ${m.quizNumber}` : ''}`,
+        // הכפתור השביעי (F, «אצבע») מגיע מה-SDK כ-G, כמו 7 ברכיב הישן.
+        text: `שלט ${m.keypad} · ${m.data === 'G' ? 'F (אצבע)' : m.data || '?'}${m.quizType === 13 && m.quizNumber ? ` · שאלה ${m.quizNumber}` : ''}`,
       };
     case 3:
       return {
