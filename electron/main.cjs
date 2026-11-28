@@ -1204,6 +1204,12 @@ function receiverDir() {
  */
 function launchReceiver() {
   if (process.platform !== 'win32') return; // התוכנה היא Windows בלבד
+  // מחשב שבחר ב«הרכיב החדש במשחק» (מסך «בדיקת ריסיברים»): בלי RF317SocketForm.
+  const rfCfg = readRfGameConfig();
+  if (rfCfg.enabled) {
+    startRfGame(rfCfg);
+    return;
+  }
   if (receiverStarted && receiverProc !== null && receiverProc.exitCode === null) return; // כבר רצה
   const base = receiverDir();
   const exe = path.join(base, RECEIVER_EXE);
@@ -1243,6 +1249,7 @@ function launchReceiver() {
  */
 function showReceiver() {
   if (process.platform !== 'win32') return;
+  if (rfGame?.isActive() === true) return; // הרכיב החדש רץ בלי חלון
   cancelReceiverHide(); // בקשה מפורשת גוברת על השומר שממזער אחרי ההפעלה
   const script = [
     'Add-Type @"',
@@ -1275,6 +1282,7 @@ function showReceiver() {
 
 /** סוגר את תוכנת הקליטה אם היא רצה (ביציאה מהמשחק) — לפי שם התהליך. */
 function stopReceiver() {
+  stopRfGame();
   receiverStarted = false;
   receiverProc = null;
   cancelReceiverHide(); // אין את מי למזער, ואין להחזיר מיקוד אחרי סגירה
@@ -1331,7 +1339,7 @@ async function startRfLab() {
   let paused = false;
   if (!rfLab.isRunning()) {
     // גם עותק שלא אנחנו הפעלנו (נשאר מריצה קודמת או הופעל ביד) מחזיק את הריסיבר.
-    const running = receiverStarted || isReceiverProcessRunning();
+    const running = receiverStarted || rfGame?.isActive() === true || isReceiverProcessRunning();
     rfLabResumeReceiver = running;
     if (running) {
       stopReceiver();
@@ -1353,6 +1361,88 @@ function stopRfLab() {
     // אחרי שהרכיב שחרר את הריסיבר.
     setTimeout(() => launchReceiver(), 1500);
   }
+}
+
+// ---------------------------------------------------------------------------
+// «הרכיב החדש במשחק» (electron/rfGameBridge.cjs): הבחירה נשמרת רק במחשב הזה,
+// ב-userData/rf-game.json, ונקבעת במסך «בדיקת ריסיברים». כשהיא דולקת,
+// launchReceiver מפעיל את הרכיב החדש במקום RF317SocketForm, והמשחק מקבל ממנו
+// את אותם אירועי rf317:event / rf317:client.
+// ---------------------------------------------------------------------------
+const rfGameBridge = require('./rfGameBridge.cjs');
+const rfGameFile = () => path.join(app.getPath('userData'), 'rf-game.json');
+
+/** @returns {import('./rfGameBridge.cjs').RfGameConfig} */
+function readRfGameConfig() {
+  if (isSealerBuild()) return { enabled: false, slots: [] };
+  try {
+    return rfGameBridge.normalizeConfig(JSON.parse(fs.readFileSync(rfGameFile(), 'utf8')));
+  } catch {
+    return { enabled: false, slots: [] };
+  }
+}
+
+/** @type {ReturnType<typeof rfGameBridge.createRfGameBridge> | null} */
+let rfGame = null;
+/** @type {import('./rfGameBridge.cjs').RfGameConfig | null} */
+let rfGameConfig = null;
+
+/** @param {import('./rfGameBridge.cjs').RfGameConfig} config */
+function startRfGame(config) {
+  // מסך הבדיקה מחזיק את הריסיברים: הרכיב יעלה כשהמסך ייסגר.
+  if (rfLab?.isRunning() === true) {
+    rfLabResumeReceiver = true;
+    return;
+  }
+  if (rfGame?.isActive() === true) return;
+  // RF317SocketForm שרצה (מריצה קודמת או ביד) מחזיקה את הריסיבר.
+  try {
+    spawnSync('taskkill', ['/IM', RECEIVER_EXE, '/F', '/T'], { windowsHide: true, stdio: 'ignore', timeout: 3000 });
+  } catch {
+    /* לא רצה */
+  }
+  if (rfGame === null) {
+    const host = rfReceiver.createRfReceiverHost({
+      exePath: path.join(receiverDir(), rfReceiver.HELPER_EXE),
+      cwd: receiverDir(),
+      killOrphans: rfReceiver.killOrphanHelpers,
+      onEvent: (ev) => rfGame?.handleEvent(ev),
+      onState: (state) => {
+        if (!state.running && state.error && rfGameConfig !== null) rfGame?.helperExited(rfGameConfig);
+      },
+    });
+    rfGame = rfGameBridge.createRfGameBridge({
+      host,
+      onKey: (ev) => sendToRenderer('rf317:event', ev),
+      onStatus: (ev) => sendToRenderer('rf317:event', ev),
+      onClient: (connected) => sendToRenderer('rf317:client', { connected, who: connected ? 'rf-receiver' : null }),
+      log: (msg) => console.log(msg),
+    });
+  }
+  rfGameConfig = config;
+  console.log('[rf-game] קליטה דרך הרכיב החדש');
+  void rfGame.start(config);
+}
+
+function stopRfGame() {
+  rfGame?.stop();
+}
+
+/** @param {unknown} raw */
+function saveRfGameConfig(raw) {
+  if (isSealerBuild() || process.platform !== 'win32') return { ok: false, error: 'not available' };
+  const cfg = rfGameBridge.normalizeConfig(raw);
+  try {
+    fs.writeFileSync(rfGameFile(), JSON.stringify(cfg, null, 2));
+  } catch (err) {
+    return { ok: false, error: /** @type {Error} */ (err).message };
+  }
+  // כבוי בזמן שהרכיב החדש מחובר למשחק: חוזרים ל-RF317SocketForm בסגירת המסך.
+  if (!cfg.enabled && rfGame?.isActive() === true) {
+    stopRfGame();
+    rfLabResumeReceiver = true;
+  }
+  return { ok: true, config: cfg };
 }
 
 // ---------------------------------------------------------------------------
@@ -2352,6 +2442,9 @@ app.whenReady().then(() => {
   });
   // מסך «בדיקת ריסיברים» (rfReceiver.cjs): הפעלה, סגירה ופקודה לרכיב.
   ipcMain.handle('rflab:start', () => startRfLab());
+  // «הרכיב החדש במשחק» — הבחירה של המחשב הזה.
+  ipcMain.handle('rfgame:get', () => readRfGameConfig());
+  ipcMain.handle('rfgame:set', (_e, cfg) => saveRfGameConfig(cfg));
   ipcMain.handle('rflab:stop', () => {
     stopRfLab();
   });

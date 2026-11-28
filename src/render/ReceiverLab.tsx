@@ -28,6 +28,7 @@ import {
   type LabEvent,
   type LabReply,
   type ReconnectMode,
+  type RfGameConfig,
 } from '../app/receiverLab.ts';
 
 type SlotStatus = 'closed' | 'opening' | 'open' | 'lost';
@@ -121,6 +122,12 @@ export function ReceiverLab({ onClose }: { onClose: () => void }) {
   const [devices, setDevices] = useState<LabDevice[]>([]);
   const [snByPath, setSnByPath] = useState<Record<string, string | null>>({});
   const [slots, setSlots] = useState<Slot[]>(() => [newSlot()]);
+  /** «הרכיב החדש במשחק» במחשב הזה (null = עוד לא נקרא / לא נתמך). */
+  const [gameMode, setGameMode] = useState<RfGameConfig | null>(null);
+  const [gameModeNote, setGameModeNote] = useState<string | null>(null);
+  useEffect(() => {
+    void receiverLab.getGameMode().then(setGameMode);
+  }, []);
   const [log, setLog] = useState<LogRow[]>([]);
   const [keypadCount, setKeypadCount] = useState<Record<string, number>>({});
   const [activate, setActivate] = useState<{
@@ -385,6 +392,31 @@ export function ReceiverLab({ onClose }: { onClose: () => void }) {
     }, POLL_MS);
     return () => clearInterval(timer);
   }, [helper.running, openSlot, readSnByPath, refresh]);
+
+  const saveGameMode = async (enabled: boolean) => {
+    const open = slotsRef.current.filter((s) => s.status === 'open');
+    if (enabled && open.length === 0) {
+      setGameModeNote('קודם פתח ריסיבר עם הטווח הרצוי, ואז סמן.');
+      return;
+    }
+    const cfg: RfGameConfig = enabled
+      ? {
+          enabled: true,
+          slots: open.map((s) => ({ type: s.type, min: s.min, max: s.max, path: s.path, sn: s.sn })),
+        }
+      : { enabled: false, slots: gameMode?.slots ?? [] };
+    const r = await receiverLab.setGameMode(cfg);
+    if (!r.ok || !r.config) {
+      setGameModeNote(`השמירה נכשלה: ${r.error ?? ''}`);
+      return;
+    }
+    setGameMode(r.config);
+    setGameModeNote(
+      enabled
+        ? `נשמר. ${open.length === 1 ? 'הריסיבר הזה ייקלט' : `${open.length} הריסיברים האלה ייקלטו`} במשחק דרך הרכיב החדש.`
+        : 'כבוי. המשחק חוזר לקלוט דרך RF317SocketForm.',
+    );
+  };
 
   const tool = slots.find((s) => s.id === toolSlot && s.status === 'open') ?? null;
   const openSlots = slots.filter((s) => s.status === 'open');
@@ -916,6 +948,37 @@ export function ReceiverLab({ onClose }: { onClose: () => void }) {
               </div>
             );
           })}
+          {gameMode !== null && (
+            <div className="rlab-slot">
+              <label className="rlab-row">
+                <input
+                  type="checkbox"
+                  checked={gameMode.enabled}
+                  onChange={(e) => void saveGameMode(e.target.checked)}
+                />
+                <b>במחשב הזה המשחק יקלוט דרך הרכיב החדש</b>
+              </label>
+              <p className="rlab-muted">
+                בלי החלון של RF317SocketForm. נשמרים הריסיברים שפתוחים עכשיו, עם הסוג, הטווח, כניסת ה-USB וה-SN. במשחק
+                הקליטה תמיד במצב «שאלה רגילה», כך שכל הכפתורים נקלטים, כולל F. הבחירה חלה רק על המחשב הזה, ומתחילה
+                כשהמשחק מתחבר לשלטים, או מיד כשהמסך נסגר אם השלטים כבר היו מחוברים.
+              </p>
+              {gameMode.enabled && (
+                <p className="rlab-muted">
+                  נשמרו:{' '}
+                  {gameMode.slots
+                    .map((s) => `טווח ${s.min}–${s.max}${s.sn ? ` (SN ${s.sn})` : ''}`)
+                    .join(' · ')}
+                </p>
+              )}
+              {gameMode.enabled && (
+                <button type="button" className="rlab-btn" onClick={() => void saveGameMode(true)}>
+                  שמירת הריסיברים הפתוחים עכשיו במקום
+                </button>
+              )}
+              {gameModeNote && <p className="rlab-muted">{gameModeNote}</p>}
+            </div>
+          )}
           <button
             type="button"
             className="rlab-btn"

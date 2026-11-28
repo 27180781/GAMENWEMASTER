@@ -1,0 +1,295 @@
+// @ts-check
+/**
+ * «הרכיב החדש במשחק»: במחשב שבחר בזה במסך «בדיקת ריסיברים», המשחק קולט את
+ * השלטים דרך rf-receiver.exe (electron/rfReceiver.cjs) במקום RF317SocketForm
+ * ופורט 8090. הגשר פותח את הריסיברים שנשמרו (סוג, טווח, כניסת USB ו-SN),
+ * מתחיל קליטה במצב «שאלה רגילה» (Single, כל הכפתורים), ומוסר למשחק בדיוק את
+ * האותות של הרכיב הישן:
+ *   • לחיצה  → { type: 'key', button, remoteId }  (A=1 … H=8; F «אצבע» = G = 7,
+ *               כמו 7 של RF317SocketForm, שהמשחק הופך ל-0).
+ *   • ריסיבר → { type: 'status', code, status }  (9 connected · 10 disconnected ·
+ *               11 connecting · 12 not_connected).
+ *   • הרכיב  → onClient(true/false), כמו התחברות RF317SocketForm לסוקט.
+ *
+ * חזרה אחרי ניתוק, באותם כללים של מסך הבדיקה: אותה כניסת USB, אחר כך אותו SN,
+ * ואחר כך «ניחוש» כשבדיוק ריסיבר שמור אחד חסר ובדיוק ריסיבר חדש אחד הופיע (לא
+ * כשה-SN של שניהם ידוע ושונה). ההגנה של PR #159: מזהה שלט בלתי-אפשרי, או מחוץ
+ * לטווח שהריסיבר נפתח איתו, לא מגיע למשחק.
+ */
+
+const { isValidKeypadId } = require('./rfReceiver.cjs');
+
+const POLL_MS = 2000;
+/** אחרי שהרכיב נפל באמצע משחק: ניסיון הפעלה חוזר. */
+const RESTART_MS = 3000;
+/** מצב «שאלה רגילה»: 10 אפשרויות = כל הכפתורים, כולל F. */
+const QUIZ_SINGLE = { quiz: 2, p1: 10, p2: -1, newQuiz: 1 };
+
+const STATUS_CODES = { connected: 9, disconnected: 10, connecting: 11, not_connected: 12 };
+
+/**
+ * @typedef {{ type: number, min: number, max: number, path: string | null, sn: string | null }} SavedSlot
+ * @typedef {{ enabled: boolean, slots: SavedSlot[] }} RfGameConfig
+ */
+
+/**
+ * האות מה-SDK → מספר הכפתור בפרוטוקול של הרכיב הישן. מחוץ ל-1..8 → null.
+ * @param {unknown} data
+ * @returns {number | null}
+ */
+function letterToButton(data) {
+  if (typeof data !== 'string' || data.length !== 1) return null;
+  const n = data.charCodeAt(0) - 64;
+  return n >= 1 && n <= 8 ? n : null;
+}
+
+/**
+ * קורא הגדרה שמורה בזהירות: כל דבר לא תקין → כבוי / נזרק.
+ * @param {unknown} raw
+ * @returns {RfGameConfig}
+ */
+function normalizeConfig(raw) {
+  const obj = raw !== null && typeof raw === 'object' ? /** @type {Record<string, unknown>} */ (raw) : {};
+  /** @type {SavedSlot[]} */
+  const slots = [];
+  if (Array.isArray(obj.slots)) {
+    for (const s of obj.slots.slice(0, 8)) {
+      if (s === null || typeof s !== 'object') continue;
+      const r = /** @type {Record<string, unknown>} */ (s);
+      const type = Number(r.type);
+      const min = Number(r.min);
+      const max = Number(r.max);
+      if (!Number.isInteger(type) || type < 1 || type > 10) continue;
+      if (!Number.isInteger(min) || !Number.isInteger(max) || min < 1 || max < min || max > 9999) continue;
+      slots.push({
+        type,
+        min,
+        max,
+        path: typeof r.path === 'string' && r.path !== '' ? r.path : null,
+        sn: typeof r.sn === 'string' && r.sn !== '' ? r.sn : null,
+      });
+    }
+  }
+  return { enabled: obj.enabled === true && slots.length > 0, slots };
+}
+
+/**
+ * לכל חריץ סגור — איזה ריסיבר פנוי לפתוח בו.
+ * @param {{ id: string, path: string | null, sn: string | null }[]} closed
+ * @param {{ path: string, sn: string | null }[]} free
+ * @returns {{ id: string, path: string, via: 'port' | 'sn' | 'guess' | 'first' }[]}
+ */
+function planOpen(closed, free) {
+  /** @type {{ id: string, path: string, via: 'port' | 'sn' | 'guess' | 'first' }[]} */
+  const out = [];
+  const slotsLeft = new Set(closed.map((s) => s.id));
+  const paths = new Set(free.map((f) => f.path));
+  for (const s of closed) {
+    if (s.path !== null && paths.has(s.path)) {
+      out.push({ id: s.id, path: s.path, via: 'port' });
+      slotsLeft.delete(s.id);
+      paths.delete(s.path);
+    }
+  }
+  for (const s of closed) {
+    if (!slotsLeft.has(s.id) || s.sn === null) continue;
+    const f = free.find((x) => paths.has(x.path) && x.sn === s.sn);
+    if (f === undefined) continue;
+    out.push({ id: s.id, path: f.path, via: 'sn' });
+    slotsLeft.delete(s.id);
+    paths.delete(f.path);
+  }
+  const left = closed.filter((s) => slotsLeft.has(s.id));
+  if (left.length === 1 && paths.size === 1) {
+    const s = left[0];
+    const [path] = [...paths];
+    const f = free.find((x) => x.path === path);
+    const differs = s.sn !== null && f !== undefined && f.sn !== null && f.sn !== s.sn;
+    // חריץ שמעולם לא נפתח בכניסה ידועה (נשמר בלי נתיב) — הריסיבר היחיד הוא שלו.
+    if (!differs) out.push({ id: s.id, path, via: s.path === null ? 'first' : 'guess' });
+  }
+  return out;
+}
+
+/**
+ * @param {{
+ *   host: { start: () => Promise<boolean>, stop: () => void, isRunning: () => boolean,
+ *           send: (cmd: Record<string, unknown>) => Promise<Record<string, unknown>> },
+ *   onKey: (ev: { type: 'key', button: number, remoteId: number }) => void,
+ *   onStatus: (ev: { type: 'status', code: number, status: string }) => void,
+ *   onClient: (connected: boolean) => void,
+ *   log?: (msg: string) => void,
+ *   setInterval?: typeof setInterval,
+ *   clearInterval?: typeof clearInterval,
+ *   setTimeout?: typeof setTimeout,
+ * }} opts
+ */
+function createRfGameBridge(opts) {
+  const log = opts.log ?? (() => {});
+  const setI = opts.setInterval ?? setInterval;
+  const clearI = opts.clearInterval ?? clearInterval;
+  const setT = opts.setTimeout ?? setTimeout;
+  /** @type {{ id: string, cfg: SavedSlot, path: string | null, sn: string | null, open: boolean }[]} */
+  let slots = [];
+  let active = false;
+  let scanning = false;
+  /** @type {ReturnType<typeof setInterval> | null} */
+  let timer = null;
+  /** @type {string | null} */
+  let lastStatus = null;
+  /** SN שנקרא לכל נתיב USB פנוי (null = נקרא ולא הצליח). */
+  /** @type {Map<string, string | null>} */
+  const snByPath = new Map();
+
+  /** @param {string} status */
+  function setStatus(status) {
+    if (status === lastStatus) return;
+    lastStatus = status;
+    opts.onStatus({ type: 'status', code: STATUS_CODES[/** @type {keyof typeof STATUS_CODES} */ (status)], status });
+  }
+
+  function updateStatus(receiversSeen) {
+    if (slots.some((s) => s.open)) setStatus('connected');
+    else if (receiversSeen > 0) setStatus('connecting');
+    else setStatus('disconnected');
+  }
+
+  async function scan() {
+    if (!active || scanning) return;
+    scanning = true;
+    try {
+      const r = await opts.host.send({ cmd: 'list' });
+      if (!active) return;
+      const devices = r.ok === true && Array.isArray(r.devices) ? r.devices : [];
+      const receivers = devices.filter((d) => d && d.receiver === true);
+      const present = new Set(receivers.map((d) => String(d.path)));
+      for (const p of [...snByPath.keys()]) if (!present.has(p)) snByPath.delete(p);
+      const free = receivers.filter((d) => d.rid === undefined).map((d) => String(d.path));
+      const closed = slots.filter((s) => !s.open);
+      if (closed.length > 0 && free.length > 0) {
+        // SN נדרש רק כשיש חריץ שזוכר SN ואין לו את הכניסה שלו.
+        const needSn = closed.some((s) => s.sn !== null && (s.path === null || !free.includes(s.path)));
+        if (needSn) {
+          for (const p of free) {
+            if (snByPath.has(p)) continue;
+            const s = await opts.host.send({ cmd: 'readSn', path: p, type: 3 });
+            snByPath.set(p, s.ok === true && typeof s.sn === 'string' ? s.sn : null);
+          }
+        }
+        const plan = planOpen(
+          closed.map((s) => ({ id: s.id, path: s.path, sn: s.sn })),
+          free.map((p) => ({ path: p, sn: snByPath.get(p) ?? null })),
+        );
+        for (const m of plan) {
+          const slot = slots.find((s) => s.id === m.id);
+          if (slot && active) await openSlot(slot, m.path, m.via);
+        }
+      }
+      updateStatus(receivers.length);
+    } finally {
+      scanning = false;
+    }
+  }
+
+  /**
+   * @param {{ id: string, cfg: SavedSlot, path: string | null, sn: string | null, open: boolean }} slot
+   * @param {string} path
+   * @param {string} via
+   */
+  async function openSlot(slot, path, via) {
+    const { type, min, max } = slot.cfg;
+    const r = await opts.host.send({ cmd: 'open', rid: slot.id, path, type, min, max });
+    if (r.ok !== true) {
+      log(`[rf-game] ${slot.id}: הפתיחה נכשלה (${String(r.error ?? '')})`);
+      return;
+    }
+    slot.path = path;
+    slot.open = true;
+    snByPath.delete(path);
+    if (slot.sn === null) {
+      const s = await opts.host.send({ cmd: 'readSn', rid: slot.id });
+      if (s.ok === true && typeof s.sn === 'string') slot.sn = s.sn;
+    }
+    const started = await opts.host.send({ cmd: 'start', rid: slot.id, ...QUIZ_SINGLE });
+    log(`[rf-game] ${slot.id} נפתח (${via}), טווח ${min}–${max}${started.ok === true ? '' : ' · הקליטה לא התחילה'}`);
+  }
+
+  /** @param {Record<string, unknown>} ev */
+  function handleEvent(ev) {
+    if (!active) return;
+    if (ev.ev === 'gone') {
+      const slot = slots.find((s) => s.id === ev.rid);
+      if (slot) {
+        slot.open = false;
+        log(`[rf-game] ${slot.id}: הריסיבר נותק`);
+      }
+      updateStatus(slots.some((s) => s.open) ? 1 : 0);
+      void scan();
+      return;
+    }
+    if (ev.ev !== 'msg' || ev.mtype !== 2) return;
+    const slot = slots.find((s) => s.id === ev.rid);
+    const keypad = ev.keypad;
+    if (!slot || !isValidKeypadId(keypad)) return;
+    const id = /** @type {number} */ (keypad);
+    if (id < slot.cfg.min || id > slot.cfg.max) return;
+    const button = letterToButton(ev.data);
+    if (button === null) return;
+    opts.onKey({ type: 'key', button, remoteId: id });
+  }
+
+  /** @param {RfGameConfig} config */
+  async function start(config) {
+    if (active) return;
+    active = true;
+    lastStatus = null;
+    snByPath.clear();
+    slots = config.slots.map((cfg, i) => ({ id: `g${i + 1}`, cfg, path: cfg.path, sn: cfg.sn, open: false }));
+    setStatus('connecting');
+    const ok = await opts.host.start();
+    if (!active) return;
+    if (!ok) {
+      log('[rf-game] הרכיב לא עלה — מנסה שוב');
+      opts.onClient(false);
+      setStatus('disconnected');
+      setT(() => void restart(config), RESTART_MS);
+      return;
+    }
+    opts.onClient(true);
+    await scan();
+    if (active && timer === null) timer = setI(() => void scan(), POLL_MS);
+  }
+
+  /** @param {RfGameConfig} config */
+  async function restart(config) {
+    if (!active) return;
+    active = false;
+    if (timer !== null) clearI(timer);
+    timer = null;
+    await start(config);
+  }
+
+  /** הרכיב נפל באמצע (נקרא מ-onState של המארח). */
+  /** @param {RfGameConfig} config */
+  function helperExited(config) {
+    if (!active) return;
+    for (const s of slots) s.open = false;
+    opts.onClient(false);
+    setStatus('disconnected');
+    setT(() => void restart(config), RESTART_MS);
+  }
+
+  function stop() {
+    if (!active) return;
+    active = false;
+    if (timer !== null) clearI(timer);
+    timer = null;
+    slots = [];
+    opts.host.stop();
+    opts.onClient(false);
+  }
+
+  return { start, stop, handleEvent, helperExited, isActive: () => active };
+}
+
+module.exports = { letterToButton, normalizeConfig, planOpen, createRfGameBridge, STATUS_CODES, POLL_MS };

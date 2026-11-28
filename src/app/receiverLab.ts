@@ -62,6 +62,22 @@ interface RfLabBridge {
   send(cmd: Record<string, unknown>): Promise<LabReply>;
   onEvent(cb: (ev: LabEvent) => void): () => void;
   onState(cb: (state: LabState) => void): () => void;
+  getGameMode?(): Promise<RfGameConfig>;
+  setGameMode?(cfg: RfGameConfig): Promise<{ ok: boolean; error?: string; config?: RfGameConfig }>;
+}
+
+/** ריסיבר שנשמר ל«הרכיב החדש במשחק» (electron/rfGameBridge.cjs). */
+export interface RfGameSlot {
+  type: number;
+  min: number;
+  max: number;
+  path: string | null;
+  sn: string | null;
+}
+/** הבחירה של המחשב הזה: המשחק קולט דרך הרכיב החדש במקום RF317SocketForm. */
+export interface RfGameConfig {
+  enabled: boolean;
+  slots: RfGameSlot[];
 }
 
 function bridge(): RfLabBridge | undefined {
@@ -85,6 +101,9 @@ export const receiverLab = {
     bridge()?.send(cmd) ?? Promise.resolve({ ok: false, error: 'no bridge' }),
   onEvent: (cb: (ev: LabEvent) => void) => bridge()?.onEvent(cb) ?? (() => undefined),
   onState: (cb: (state: LabState) => void) => bridge()?.onState(cb) ?? (() => undefined),
+  getGameMode: (): Promise<RfGameConfig | null> => bridge()?.getGameMode?.() ?? Promise.resolve(null),
+  setGameMode: (cfg: RfGameConfig) =>
+    bridge()?.setGameMode?.(cfg) ?? Promise.resolve({ ok: false, error: 'no bridge' }),
 };
 
 // ---------------------------------------------------------------------------
@@ -164,8 +183,8 @@ export function describeMessage(m: LabMessage): DescribedMessage {
       }
       return {
         kind: 'press',
-        // הכפתור השביעי (F, «אצבע») מגיע מה-SDK כ-G, כמו 7 ברכיב הישן.
-        text: `שלט ${m.keypad} · ${m.data === 'G' ? 'F (אצבע)' : m.data || '?'}${m.quizType === 13 && m.quizNumber ? ` · שאלה ${m.quizNumber}` : ''}`,
+        // מקש «אצבע» מגיע מה-SDK כ-G, כמו 7 ברכיב הישן (F הוא מקש 6).
+        text: `שלט ${m.keypad} · ${m.data === 'G' ? 'G (אצבע)' : m.data || '?'}${m.quizType === 13 && m.quizNumber ? ` · שאלה ${m.quizNumber}` : ''}`,
       };
     case 3:
       return {
