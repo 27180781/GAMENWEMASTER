@@ -43,6 +43,8 @@ interface SettingsScreenProps {
   onEditGame?: () => void;
   /** EXE בלבד — בניית משחק חדש מאפס (לא זמין במשחק סגור). */
   onNewGame?: () => void;
+  /** EXE בלבד, במחשב שהמנהל אישר — מסך «בדיקת ריסיברים» (ReceiverLab). */
+  onReceiverLab?: () => void;
   /**
    * הכפתור מוצג נעול (🔒) עם ההסבר הזה: המנהל עוד לא אישר למחשב הזה בניית
    * משחק חדש / עריכה. האישור נשמר במחשב, ולכן בלי רשת הכפתור נשאר כפי שהיה.
@@ -79,6 +81,7 @@ export function SettingsScreen({
   onPickAnother,
   onEditGame,
   onNewGame,
+  onReceiverLab,
   newGameLocked,
   editLocked,
   overlay,
@@ -553,7 +556,7 @@ export function SettingsScreen({
 
   // "טען משחק אחר" (EXE) — מוצג רק במסך הפתיחה, כשיש אפשרות לשכוח את המשחק השמור.
   const pickAnotherLink =
-    mode === 'start' && (onPickAnother || onEditGame || onNewGame) ? (
+    mode === 'start' && (onPickAnother || onEditGame || onNewGame || onReceiverLab) ? (
       <div className="settings-secondary">
         {onPickAnother && (
           <button className="settings-pick-another" onClick={onPickAnother}>
@@ -578,6 +581,11 @@ export function SettingsScreen({
             {...(editLocked !== undefined ? { title: editLocked } : {})}
           >
             {editLocked !== undefined ? '🔒' : '✏️'} עריכת המשחק
+          </button>
+        )}
+        {onReceiverLab && (
+          <button className="settings-pick-another" onClick={onReceiverLab}>
+            🔧 בדיקת ריסיברים
           </button>
         )}
       </div>

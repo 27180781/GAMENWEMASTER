@@ -23,6 +23,8 @@ import { MediaLoadBar, MediaLoadDot } from '../render/MediaLoadBar.tsx';
 import { StartupOverlay } from '../render/StartupOverlay.tsx';
 import { ErrorScreen } from '../render/ErrorScreen.tsx';
 import { ClickerDiagnostic } from '../render/ClickerDiagnostic.tsx';
+import { ReceiverLab } from '../render/ReceiverLab.tsx';
+import { canUseReceiverLab } from './receiverLab.ts';
 import { FloatingWindowControls } from '../render/WindowControls.tsx';
 import { SealScreen } from '../render/SealScreen.tsx';
 import { GameEditor } from '../render/GameEditor.tsx';
@@ -457,6 +459,8 @@ export function App() {
   const [currentLocal, setCurrentLocal] = useState(false);
   /** מדריך הווידאו — אופליין בלבד, הסרטונים מצורפים לתוכנה. */
   const [guideOpen, setGuideOpen] = useState(false);
+  /** מסך «בדיקת ריסיברים» (רכיב הקליטה החדש) — מחשבים שהמנהל אישר בלבד. */
+  const [receiverLabOpen, setReceiverLabOpen] = useState(false);
   /** קוד המשחק שהוקלד, והתקדמות ההורדה מהשרת (null = לא מוריד כרגע). */
   const [gameCode, setGameCode] = useState('');
   const [downloading, setDownloading] = useState<DownloadProgress | null>(null);
@@ -1390,6 +1394,17 @@ export function App() {
       : `${why === 'changed' ? 'קובץ המשחק שונה אחרי שהורד מהמערכת' : 'לקובץ המשחק אין חתימה של המערכת'}, ולכן הוא נפתח במצב דמה בלבד. כדי לשחק עם שלטים או טלפונים, הורידו את המשחק מחדש עם הקוד שלו.${deviceNumber !== null ? ` (מספר המחשב: ${deviceNumber})` : ''}`;
   const createLocked = deviceOn && devicePerms?.createGame !== true;
   const editLocked = deviceOn && !(devicePerms?.editGame === true || (currentLocal && devicePerms?.createGame === true));
+  /**
+   * «בדיקת ריסיברים» — כלי בדיקה, לא ללקוחות: רק ב-EXE של Windows, לא במשחק סגור,
+   * ורק במחשב שהמנהל אישר לו בנייה או עריכה (בלי בדיקת מחשבים — מחשב פיתוח).
+   * הפתיחה עוברת גם בקוד הגישה של המחשב.
+   */
+  const receiverLabAllowed =
+    desktopApp &&
+    sealConfig === null &&
+    canUseReceiverLab() &&
+    (!deviceOn || devicePerms?.createGame === true || devicePerms?.editGame === true);
+  const openReceiverLab = () => guard('בדיקת ריסיברים', () => setReceiverLabOpen(true));
   const showDevicePanel =
     deviceOn &&
     deviceState !== null &&
@@ -1467,6 +1482,14 @@ export function App() {
     );
   }
 
+  if (receiverLabOpen && receiverLabAllowed) {
+    return (
+      <Shell bare fullWindow>
+        <ReceiverLab onClose={() => setReceiverLabOpen(false)} />
+      </Shell>
+    );
+  }
+
   // מסך ההגדרות — המסך הראשון אחרי טעינת משחק
   if (pendingGame !== null) {
     // חסימת התחלה עד סיום טעינה: מסך פתיחה עם התקדמות/ניסיונות-חוזרים וספירה.
@@ -1519,6 +1542,7 @@ export function App() {
           {...(signatureLock !== null ? { demoOnly: signatureLockText(signatureLock) } : {})}
           {...(desktopApp && sealConfig === null ? { onPickAnother: () => guard('החלפת המשחק', pickAnotherGame) } : {})}
           {...(desktopApp && sealConfig === null && canCreateGame() ? { onNewGame: openNewGame } : {})}
+          {...(receiverLabAllowed ? { onReceiverLab: openReceiverLab } : {})}
           {...(createLocked ? { newGameLocked: lockText('בניית משחק חדש') } : {})}
           {...(currentLocal && sealConfig === null ? { sources: licenseSources(pendingGame) } : {})}
           {...(offline && sealConfig === null && canSaveEdits()
@@ -1835,6 +1859,11 @@ export function App() {
                   onClick={() => setShowSeal(true)}
                 >
                   🔏 חתום EXE — סגירת משחק לקובץ בודד
+                </button>
+              )}
+              {receiverLabAllowed && (
+                <button type="button" className="offline-open-clear" onClick={openReceiverLab}>
+                  🔧 בדיקת ריסיברים
                 </button>
               )}
               {canSaveReport() && (
