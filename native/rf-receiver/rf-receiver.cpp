@@ -243,6 +243,7 @@ struct Receiver
     int minId;
     int maxId;
     rf21x_Device dev;
+    int missing = 0;  // scans in a row that did not find this USB device
     std::mutex lock;  // one vendor call at a time per receiver
 };
 
@@ -355,7 +356,9 @@ static void pollLoop()
                 any = true;
             }
         }
-        // Once a second: a receiver whose USB device is gone is closed and reported.
+        // Once a second: a receiver whose USB device is missing from three scans in
+        // a row is closed and reported. One missed scan is not enough: Windows can
+        // drop a device from one enumeration while it is busy.
         long long t = nowMs();
         if (t - lastScan >= 1000 && !list.empty())
         {
@@ -369,7 +372,8 @@ static void pollLoop()
                     bool present = false;
                     for (const DeviceInfo &d : devs)
                         if (d.path == it->second->path) { present = true; break; }
-                    if (!present)
+                    it->second->missing = present ? 0 : it->second->missing + 1;
+                    if (it->second->missing >= 3)
                     {
                         gone.push_back(it->second);
                         it = g_receivers.erase(it);

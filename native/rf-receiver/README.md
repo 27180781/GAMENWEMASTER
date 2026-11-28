@@ -22,6 +22,10 @@ bash native/rf-receiver/build.sh   # → electron/receiver/rf-receiver.exe
 - נשאר רק HID (`hid://`); הוסרו serial, socket, linux ו-mac.
 - `gsp/hidapi/windows/hid.c`: ריסיבר מזוהה גם לפי שם המוצר
   «HID Audience Response System» — שבבי CP2110 החדשים (2021) מגיעים עם PID אחר.
+- `gsp/hidapi/windows/hid.c`: הרשימה (`hid_enumerate`) פותחת כל התקן לקריאת פרטים
+  בלבד (בלי הרשאת קריאה/כתיבה, עם שיתוף), כמו ב-hidapi העדכני. במקור היא פתחה
+  לקריאה וכתיבה, וריסיבר שכבר פתוח (אצלנו או בתוכנה אחרת) נעלם מהרשימה, ולכן
+  ריסיבר שנפתח דווח כמנותק שנייה אחר כך.
 - `gsp/gsp-hid.cpp`: `hid://path:<נתיב>` פותח ריסיבר לפי נתיב ה-USB, כך ששני
   ריסיברים עם אותו SN נשארים שני ריסיברים.
 - `rf21x/rf219.cpp`: הצהרות שהוקדמו כדי ש-gcc יסכים לקמפל (בלי שינוי התנהגות).

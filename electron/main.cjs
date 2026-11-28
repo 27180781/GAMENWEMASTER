@@ -1300,6 +1300,21 @@ let rfLab = null;
 /** RF317SocketForm רצה כשהמסך נפתח — מפעילים אותה שוב בסגירה. */
 let rfLabResumeReceiver = false;
 
+/** האם RF317SocketForm רצה במחשב, גם אם לא אנחנו הפעלנו אותה. */
+function isReceiverProcessRunning() {
+  if (process.platform !== 'win32') return false;
+  try {
+    const out = spawnSync('tasklist', ['/FI', `IMAGENAME eq ${RECEIVER_EXE}`, '/NH'], {
+      windowsHide: true,
+      encoding: 'utf8',
+      timeout: 3000,
+    });
+    return typeof out.stdout === 'string' && out.stdout.toLowerCase().includes(RECEIVER_EXE.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
 /** @returns {Promise<{ ok: boolean, version: string | null, paused: boolean, error?: string }>} */
 async function startRfLab() {
   if (process.platform !== 'win32') return { ok: false, version: null, paused: false, error: 'windows only' };
@@ -1315,8 +1330,10 @@ async function startRfLab() {
   }
   let paused = false;
   if (!rfLab.isRunning()) {
-    rfLabResumeReceiver = receiverStarted;
-    if (receiverStarted) {
+    // גם עותק שלא אנחנו הפעלנו (נשאר מריצה קודמת או הופעל ביד) מחזיק את הריסיבר.
+    const running = receiverStarted || isReceiverProcessRunning();
+    rfLabResumeReceiver = running;
+    if (running) {
       stopReceiver();
       paused = true;
       // taskkill אסינכרוני — נותנים לו רגע לשחרר את הריסיבר לפני הפתיחה.
