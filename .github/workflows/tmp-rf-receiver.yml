@@ -1,0 +1,40 @@
+# זמני — נמחק לפני ה-PR. בדיקת rf-receiver.exe ובדיקות היחידה על Windows.
+name: tmp rf-receiver windows
+on:
+  push:
+    branches: [claude/project-thread-ui0n4l]
+    paths: ['.github/workflows/tmp-rf-receiver.yml']
+permissions:
+  contents: read
+jobs:
+  win:
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: smoke rf-receiver.exe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          $cmds = '{"cmd":"list","seq":1}', '{"cmd":"open","rid":"a","path":"nope","type":3,"min":1,"max":10,"seq":2}', '{"cmd":"readSn","rid":"zz","seq":3}', '{"cmd":"direct","rid":"zz","quiz":10,"code":[2],"seq":4}', 'garbage', '{"cmd":"quit","seq":5}'
+          $out = $cmds | & .\electron\receiver\rf-receiver.exe
+          Write-Output "exit=$LASTEXITCODE"
+          $out | ForEach-Object { Write-Output "OUT $_" }
+          Write-Output "RESULT: smoke lines=$($out.Count)"
+          # stdin נסגר בלי quit — הרכיב חייב לצאת לבד
+          $p = Start-Process -FilePath .\electron\receiver\rf-receiver.exe -RedirectStandardInput NUL -PassThru -NoNewWindow
+          $ok = $p.WaitForExit(5000)
+          Write-Output "RESULT: exits on stdin EOF = $ok"
+          exit 0
+      - name: unit tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          npm ci --ignore-scripts
+          npx vitest run tests/rfReceiver.test.ts tests/receiverLab.test.ts tests/clickerServer.test.ts tests/clickerServerPort.test.ts tests/ipcChannels.test.ts
+          Write-Output "RESULT: vitest exit=$LASTEXITCODE"
+          exit 0
