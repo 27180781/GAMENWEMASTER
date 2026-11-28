@@ -48,6 +48,11 @@ protected:
 	bool _Is303s;
 	bool _Is305v;
 	char TeacherFlag;
+
+	// Bytes waiting for the rest of their package. Per receiver: a static buffer
+	// was shared by every open 219/317 and mixed their bytes when two were open.
+	unsigned char _rxBuf[GSP_MAX_DATA_SIZE + 1000];
+	int _rxLen;
 };
 
 #endif

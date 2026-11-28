@@ -48,7 +48,35 @@ export interface LabGone {
   /** כמה התקני 10C4 נראו בסריקה האחרונה (רכיב מ-0.1.242). */
   seen?: number;
 }
-export type LabEvent = LabMessage | LabGone;
+/** בתים שהריסיבר שלח והרכיב לא הפך להודעה (219/317, רכיב מ-0.1.246). */
+export interface LabRx {
+  ev: 'rx';
+  rid: string;
+  t: number;
+  /** unknown = חבילה תקינה שהרכיב לא מכיר; skipped = בתים שנזרקו; overflow = המאגר התמלא. */
+  why: string;
+  raw: string;
+}
+export type LabEvent = LabMessage | LabGone | LabRx;
+
+/** פקודות קריאה ישירות, וסוג ההודעה (mtype) שבה מגיעה התשובה. */
+export const READ_REPLY_MTYPE: Record<number, number> = {
+  8: 5,
+  9: 6,
+  7: 7,
+  2: 8,
+  4: 9,
+};
+
+const RX_TEXT: Record<string, string> = {
+  unknown: 'הריסיבר שלח חבילה שהרכיב לא מזהה',
+  skipped: 'בתים שנזרקו (לא חבילה תקינה)',
+  overflow: 'המאגר של הרכיב התמלא ונוקה',
+};
+
+export function describeRx(why: string): string {
+  return RX_TEXT[why] ?? `בתים מהריסיבר (${why})`;
+}
 
 export interface LabState {
   running: boolean;

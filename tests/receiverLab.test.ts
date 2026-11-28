@@ -10,6 +10,9 @@ import {
   overlappingRanges,
   sharedSerials,
   type LabMessage,
+  CONTROL,
+  READ_REPLY_MTYPE,
+  describeRx,
 } from '../src/app/receiverLab.ts';
 
 const msg = (over: Partial<LabMessage>): LabMessage => ({
@@ -210,5 +213,21 @@ describe('SN ושם', () => {
     expect(c).toHaveLength(21);
     expect(c.slice(0, 4)).toEqual([6, 65, 66, 32]);
     expect(c[4]).toBe(32);
+  });
+});
+
+describe('read replies and unrecognised bytes', () => {
+  it('every read command waits for the message type its reply arrives in', () => {
+    expect(READ_REPLY_MTYPE[CONTROL.readSn]).toBe(5);
+    expect(READ_REPLY_MTYPE[CONTROL.readVersion]).toBe(6);
+    expect(READ_REPLY_MTYPE[CONTROL.readName]).toBe(7);
+    expect(READ_REPLY_MTYPE[CONTROL.readChannel]).toBe(8);
+    expect(READ_REPLY_MTYPE[CONTROL.readPower]).toBe(9);
+    expect(READ_REPLY_MTYPE[CONTROL.setPower]).toBeUndefined();
+  });
+  it('describes why bytes were not a message', () => {
+    expect(describeRx('unknown')).toContain('לא מזהה');
+    expect(describeRx('skipped')).toContain('נזרקו');
+    expect(describeRx('weird')).toContain('weird');
   });
 });

@@ -11,8 +11,17 @@ char AllIdQuData[100][110];
 void RF219::dataRecvEvent(AbstractGsp *gsp, unsigned char *data, int length)
 {
     //printf("event\n");
-    static unsigned char buf[GSP_MAX_DATA_SIZE + 1000];
-    static int len = 0;
+    unsigned char *buf = _rxBuf;
+    int &len = _rxLen;
+    if (len + length > (int)sizeof(_rxBuf))
+    {
+        _noteDropped("overflow", buf, len);
+        len = 0;
+    }
+    if (length > (int)sizeof(_rxBuf))
+    {
+        length = sizeof(_rxBuf);
+    }
     memcpy(buf + len, data, length);
     len += length;
 
@@ -24,6 +33,10 @@ void RF219::dataRecvEvent(AbstractGsp *gsp, unsigned char *data, int length)
         int packageLength = buf[i + 2] + 4;
         if (i + packageLength <= len && _checkPackage(packageData, packageLength))
         {
+            if (i > index)
+            {
+                _noteDropped("skipped", buf + index, i - index);
+            }
             _processPackage(packageData, packageLength);
             i += packageLength;
             index = i;
@@ -410,6 +423,7 @@ void RF219::_processPackage(unsigned char *data, int length)
     }
     else
     {
+        _noteDropped("unknown", data, length);
         return;
     }
 	
@@ -419,6 +433,7 @@ void RF219::_processPackage(unsigned char *data, int length)
 RF219::RF219()
 {
     _type = QT_Unknow;
+    _rxLen = 0;
 }
 
 RF219::~RF219()
