@@ -11,6 +11,9 @@
  *               11 connecting · 12 not_connected).
  *   • הרכיב  → onClient(true/false), כמו התחברות RF317SocketForm לסוקט.
  *
+ * בלי ריסיברים שמורים (slots ריק) — חיבור אוטומטי: כל ריסיבר שמחובר למחשב נפתח
+ * כ-219/317 בטווח 1–650 (AUTO_SLOT), גם אם חובר באמצע המשחק, עד 8.
+ *
  * חזרה אחרי ניתוק, באותם כללים של מסך הבדיקה: אותה כניסת USB, אחר כך אותו SN,
  * ואחר כך «ניחוש» כשבדיוק ריסיבר שמור אחד חסר ובדיוק ריסיבר חדש אחד הופיע (לא
  * כשה-SN של שניהם ידוע ושונה). ההגנה של PR #159: מזהה שלט בלתי-אפשרי, או מחוץ
@@ -25,10 +28,14 @@ const RESTART_MS = 3000;
 /** מצב «שאלה רגילה»: 10 אפשרויות = כל הכפתורים, כולל F. */
 const QUIZ_SINGLE = { quiz: 2, p1: 10, p2: -1, newQuiz: 1 };
 
+/** חריץ של חיבור אוטומטי. */
+const AUTO_SLOT = Object.freeze({ type: 3, min: 1, max: 650, path: null, sn: null });
+const MAX_SLOTS = 8;
+
 const STATUS_CODES = { connected: 9, disconnected: 10, connecting: 11, not_connected: 12 };
 
 /**
- * @typedef {{ type: number, min: number, max: number, path: string | null, sn: string | null }} SavedSlot
+ * @typedef {{ type: number, min: number, max: number, path: string | null, sn: string | null, skip305?: boolean }} SavedSlot
  * @typedef {{ enabled: boolean, slots: SavedSlot[] }} RfGameConfig
  */
 
@@ -67,10 +74,12 @@ function normalizeConfig(raw) {
         max,
         path: typeof r.path === 'string' && r.path !== '' ? r.path : null,
         sn: typeof r.sn === 'string' && r.sn !== '' ? r.sn : null,
+        ...(type === 3 && r.skip305 === true ? { skip305: true } : {}),
       });
     }
   }
-  return { enabled: obj.enabled === true && slots.length > 0, slots };
+  // דולק בלי חריצים = חיבור אוטומטי.
+  return { enabled: obj.enabled === true, slots };
 }
 
 /**
@@ -129,8 +138,10 @@ function createRfGameBridge(opts) {
   const setI = opts.setInterval ?? setInterval;
   const clearI = opts.clearInterval ?? clearInterval;
   const setT = opts.setTimeout ?? setTimeout;
-  /** @type {{ id: string, cfg: SavedSlot, path: string | null, sn: string | null, open: boolean }[]} */
+  /** @type {{ id: string, cfg: SavedSlot, path: string | null, sn: string | null, open: boolean, snTried?: boolean }[]} */
   let slots = [];
+  /** חיבור אוטומטי: החריצים נוצרים לפי הריסיברים שמחוברים. */
+  let auto = false;
   let active = false;
   let scanning = false;
   /** @type {ReturnType<typeof setInterval> | null} */
@@ -165,6 +176,20 @@ function createRfGameBridge(opts) {
       const present = new Set(receivers.map((d) => String(d.path)));
       for (const p of [...snByPath.keys()]) if (!present.has(p)) snByPath.delete(p);
       const free = receivers.filter((d) => d.rid === undefined).map((d) => String(d.path));
+      if (auto) {
+        // כל ריסיבר פנוי: לחריץ שהיה בכניסה הזו, אחר כך לחריץ סגור אחר, ואחר כך לחריץ חדש.
+        for (const p of free) {
+          if (!active) return;
+          let slot = slots.find((s) => !s.open && s.path === p) ?? slots.find((s) => !s.open);
+          if (slot === undefined && slots.length < MAX_SLOTS) {
+            slot = { id: `g${slots.length + 1}`, cfg: { ...AUTO_SLOT }, path: null, sn: null, open: false };
+            slots.push(slot);
+          }
+          if (slot !== undefined) await openSlot(slot, p, slot.path === p ? 'port' : 'auto');
+        }
+        updateStatus(receivers.length);
+        return;
+      }
       const closed = slots.filter((s) => !s.open);
       if (closed.length > 0 && free.length > 0) {
         // SN נדרש רק כשיש חריץ שזוכר SN ואין לו את הכניסה שלו.
@@ -192,13 +217,14 @@ function createRfGameBridge(opts) {
   }
 
   /**
-   * @param {{ id: string, cfg: SavedSlot, path: string | null, sn: string | null, open: boolean }} slot
+   * @param {{ id: string, cfg: SavedSlot, path: string | null, sn: string | null, open: boolean, snTried?: boolean }} slot
    * @param {string} path
    * @param {string} via
    */
   async function openSlot(slot, path, via) {
     const { type, min, max } = slot.cfg;
-    const r = await opts.host.send({ cmd: 'open', rid: slot.id, path, type, min, max });
+    const skip305 = slot.cfg.skip305 === true ? 1 : 0;
+    const r = await opts.host.send({ cmd: 'open', rid: slot.id, path, type, min, max, skip305 });
     if (r.ok !== true) {
       log(`[rf-game] ${slot.id}: הפתיחה נכשלה (${String(r.error ?? '')})`);
       return;
@@ -206,7 +232,10 @@ function createRfGameBridge(opts) {
     slot.path = path;
     slot.open = true;
     snByPath.delete(path);
-    if (slot.sn === null) {
+    // פעם אחת לכל חריץ: ריסיבר שלא עונה על SN (317) לא מעכב כל חזרה אחרי ניתוק.
+    // בחיבור אוטומטי אין התאמה לפי SN, ולכן לא קוראים אותו.
+    if (!auto && slot.sn === null && !slot.snTried) {
+      slot.snTried = true;
       const s = await opts.host.send({ cmd: 'readSn', rid: slot.id });
       if (s.ok === true && typeof s.sn === 'string') slot.sn = s.sn;
     }
@@ -244,6 +273,7 @@ function createRfGameBridge(opts) {
     active = true;
     lastStatus = null;
     snByPath.clear();
+    auto = config.slots.length === 0;
     slots = config.slots.map((cfg, i) => ({ id: `g${i + 1}`, cfg, path: cfg.path, sn: cfg.sn, open: false }));
     setStatus('connecting');
     const ok = await opts.host.start();
@@ -292,4 +322,4 @@ function createRfGameBridge(opts) {
   return { start, stop, handleEvent, helperExited, isActive: () => active };
 }
 
-module.exports = { letterToButton, normalizeConfig, planOpen, createRfGameBridge, STATUS_CODES, POLL_MS };
+module.exports = { letterToButton, normalizeConfig, planOpen, createRfGameBridge, STATUS_CODES, POLL_MS, AUTO_SLOT };

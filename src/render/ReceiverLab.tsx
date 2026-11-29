@@ -42,6 +42,8 @@ interface Slot {
   max: number;
   mode: ReconnectMode;
   quiz: number;
+  /** 317 בלבד: הפתיחה מדלגת על הבדיקה של 303S/305V. כבוי = הפתיחה כמו קודם. */
+  skip305: boolean;
   /** הריסיבר שנבחר / שהיה פתוח (נתיב USB). */
   path: string | null;
   /** ה-SN של הריסיבר (שהשלטים מקושרים אליו), כפי שנקרא ממנו. */
@@ -86,6 +88,7 @@ function newSlot(min = 1, max = 650): Slot {
     max,
     mode: 'auto',
     quiz: 2,
+    skip305: false,
     path: null,
     sn: null,
     status: 'closed',
@@ -223,7 +226,15 @@ export function ReceiverLab({ onClose }: { onClose: () => void }) {
     async (slot: Slot, path: string, via?: 'port' | 'sn' | 'guess') => {
       patchSlot(slot.id, { status: 'opening', path, note: null });
       const r = await send(
-        { cmd: 'open', rid: slot.id, path, type: slot.type, min: slot.min, max: slot.max },
+        {
+          cmd: 'open',
+          rid: slot.id,
+          path,
+          type: slot.type,
+          min: slot.min,
+          max: slot.max,
+          skip305: slot.type === 3 && slot.skip305 ? 1 : 0,
+        },
         'פתיחת הריסיבר',
       );
       if (!r.ok) {
@@ -235,10 +246,13 @@ export function ReceiverLab({ onClose }: { onClose: () => void }) {
       }
       let sn = snRef.current[path] ?? null;
       let snRaw = '';
-      if (sn === null) {
+      // קוראים SN אוטומטית רק בריסיבר שעוד לא ניסו לקרוא ממנו. ריסיבר שלא ענה (317)
+      // לא מעכב שוב כל פתיחה בשנייה; הכפתור «קריאה» בשורת ה-SN קורא תמיד.
+      if (sn === null && !(path in snRef.current)) {
         const s = await send({ cmd: 'readSn', rid: slot.id });
         sn = s.ok && typeof s.sn === 'string' ? s.sn : null;
         if (sn === null && typeof s.raw === 'string') snRaw = `SN: ${s.raw}`;
+        setSnByPath((prev) => ({ ...prev, [path]: sn }));
       }
       const started = await send(quizCmd(slot), 'התחלת קליטה');
       const shared = sharedSerials([...slotsRef.current.filter((x) => x.id !== slot.id), { sn }]);
@@ -412,18 +426,33 @@ export function ReceiverLab({ onClose }: { onClose: () => void }) {
     return () => clearInterval(timer);
   }, [helper.running, openSlot, readSnByPath, refresh]);
 
-  const saveGameMode = async (enabled: boolean) => {
+  /**
+   * auto = חיבור אוטומטי לכל ריסיבר שמחובר (סוג 219/317, טווח 1–650), בלי שום הכנה.
+   * open = הגדרה מתקדמת: הריסיברים שפתוחים עכשיו, עם הסוג, הטווח, הכניסה וה-SN.
+   * off = כבוי, המשחק חוזר ל-RF317SocketForm (ההגדרה המתקדמת נשמרת בצד).
+   */
+  const saveGameMode = async (mode: 'auto' | 'open' | 'off') => {
     const open = slotsRef.current.filter((s) => s.status === 'open');
-    if (enabled && open.length === 0) {
-      setGameModeNote('קודם פתח ריסיבר עם הטווח הרצוי, ואז סמן.');
+    if (mode === 'open' && open.length === 0) {
+      setGameModeNote('קודם פתח את הריסיברים עם הטווחים הרצויים, ואז שמור.');
       return;
     }
-    const cfg: RfGameConfig = enabled
-      ? {
-          enabled: true,
-          slots: open.map((s) => ({ type: s.type, min: s.min, max: s.max, path: s.path, sn: s.sn })),
-        }
-      : { enabled: false, slots: gameMode?.slots ?? [] };
+    const cfg: RfGameConfig =
+      mode === 'open'
+        ? {
+            enabled: true,
+            slots: open.map((s) => ({
+              type: s.type,
+              min: s.min,
+              max: s.max,
+              path: s.path,
+              sn: s.sn,
+              ...(s.type === 3 && s.skip305 ? { skip305: true } : {}),
+            })),
+          }
+        : mode === 'auto'
+          ? { enabled: true, slots: [] }
+          : { enabled: false, slots: gameMode?.slots ?? [] };
     const r = await receiverLab.setGameMode(cfg);
     if (!r.ok || !r.config) {
       setGameModeNote(`השמירה נכשלה: ${r.error ?? ''}`);
@@ -431,9 +460,11 @@ export function ReceiverLab({ onClose }: { onClose: () => void }) {
     }
     setGameMode(r.config);
     setGameModeNote(
-      enabled
+      mode === 'open'
         ? `נשמר. ${open.length === 1 ? 'הריסיבר הזה ייקלט' : `${open.length} הריסיברים האלה ייקלטו`} במשחק דרך הרכיב החדש.`
-        : 'כבוי. המשחק חוזר לקלוט דרך RF317SocketForm.',
+        : mode === 'auto'
+          ? 'נשמר. במשחק הרכיב החדש יתחבר לבד לכל ריסיבר שמחובר למחשב, בטווח 1–650.'
+          : 'כבוי. המשחק חוזר לקלוט דרך RF317SocketForm.',
     );
   };
 
@@ -663,6 +694,17 @@ export function ReceiverLab({ onClose }: { onClose: () => void }) {
                     ))}
                   </select>
                 </div>
+                {slot.type === 3 && (
+                  <label className="rlab-row">
+                    <input
+                      type="checkbox"
+                      checked={slot.skip305}
+                      disabled={busy}
+                      onChange={(e) => patchSlot(slot.id, { skip305: e.target.checked })}
+                    />{' '}
+                    317 בלבד: פתיחה מהירה (בלי בדיקת 303S / 305V)
+                  </label>
+                )}
                 <div className="rlab-row">
                   <label>
                     טווח{' '}
@@ -992,27 +1034,36 @@ export function ReceiverLab({ onClose }: { onClose: () => void }) {
                 <input
                   type="checkbox"
                   checked={gameMode.enabled}
-                  onChange={(e) => void saveGameMode(e.target.checked)}
+                  onChange={(e) => void saveGameMode(e.target.checked ? 'auto' : 'off')}
                 />
                 <b>במחשב הזה המשחק יקלוט דרך הרכיב החדש</b>
               </label>
               <p className="rlab-muted">
-                בלי החלון של RF317SocketForm. נשמרים הריסיברים שפתוחים עכשיו, עם הסוג, הטווח, כניסת ה-USB וה-SN. במשחק
-                הקליטה תמיד במצב «שאלה רגילה», כך שכל הכפתורים נקלטים, כולל F. הבחירה חלה רק על המחשב הזה, ומתחילה
-                כשהמשחק מתחבר לשלטים, או מיד כשהמסך נסגר אם השלטים כבר היו מחוברים.
+                בלי החלון של RF317SocketForm, ובלי שום הכנה: כשהמשחק מתחבר לשלטים, הרכיב החדש מתחבר לבד לכל ריסיבר
+                שמחובר למחשב (טווח 1–650), ובזמן החיבור המשחק מציג «מתחבר לריסיבר…». ריסיבר שחובר או נותק באמצע
+                מתחבר שוב לבד. הקליטה תמיד במצב «שאלה רגילה», כך שכל הכפתורים נקלטים, כולל F. הבחירה חלה רק על
+                המחשב הזה.
               </p>
               {gameMode.enabled && (
                 <p className="rlab-muted">
-                  נשמרו:{' '}
-                  {gameMode.slots
-                    .map((s) => `טווח ${s.min}–${s.max}${s.sn ? ` (SN ${s.sn})` : ''}`)
-                    .join(' · ')}
+                  {gameMode.slots.length === 0
+                    ? 'עכשיו: חיבור אוטומטי לכל ריסיבר שמחובר, טווח 1–650.'
+                    : `עכשיו: הגדרה מתקדמת · ${gameMode.slots
+                        .map((s) => `טווח ${s.min}–${s.max}${s.sn ? ` (SN ${s.sn})` : ''}`)
+                        .join(' · ')}`}
                 </p>
               )}
               {gameMode.enabled && (
-                <button type="button" className="rlab-btn" onClick={() => void saveGameMode(true)}>
-                  שמירת הריסיברים הפתוחים עכשיו במקום
-                </button>
+                <div className="rlab-row">
+                  <button type="button" className="rlab-btn" onClick={() => void saveGameMode('open')}>
+                    הגדרה מתקדמת: לשמור את הריסיברים הפתוחים עכשיו (טווחים, כמה ריסיברים)
+                  </button>
+                  {gameMode.slots.length > 0 && (
+                    <button type="button" className="rlab-btn" onClick={() => void saveGameMode('auto')}>
+                      חזרה לחיבור אוטומטי
+                    </button>
+                  )}
+                </div>
               )}
               {gameModeNote && <p className="rlab-muted">{gameModeNote}</p>}
             </div>

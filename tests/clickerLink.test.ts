@@ -85,3 +85,25 @@ describe('clickerLinkMessage', () => {
     }
   });
 });
+
+describe('הרכיב החדש (rf-receiver)', () => {
+  it('לא מזכיר Connect, RF317SocketForm או את הפורט', () => {
+    const busy = { listening: false, port: 8090, busy: true };
+    for (const [sw, d] of [
+      [false, null],
+      [null, null],
+      [true, null],
+      [true, 'connecting'],
+      [true, 'disconnected'],
+    ] as const) {
+      const m = clickerLinkMessage(sw, d, busy, true) ?? '';
+      expect(m).not.toMatch(/Connect|RF317|8090/);
+    }
+  });
+  it('מתחבר… עד שהריסיבר מחובר, ואז שקט', () => {
+    expect(clickerLinkMessage(true, 'connecting', null, true)).toBe('מתחבר לריסיבר…');
+    expect(clickerLinkMessage(false, null, null, true)).toBe('מפעיל את רכיב הקליטה…');
+    expect(clickerLinkMessage(true, 'disconnected', null, true)).toContain('חברו את הריסיבר');
+    expect(clickerLinkOk(true, 'connected', null, true)).toBe(true);
+  });
+});

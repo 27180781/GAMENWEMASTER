@@ -26,12 +26,27 @@ export interface ClickerServerState {
   busy?: boolean;
 }
 
+/**
+ * המחשב קולט דרך הרכיב החדש (rf-receiver, מסך «בדיקת ריסיברים»): אין חלון קליטה,
+ * אין Connect ואין פורט 8090. הרכיב מתחבר לבד, ולכן ההודעות רק אומרות מה קורה.
+ */
+export function newReceiverMessage(software: boolean | null, dongle: string | null): string | null {
+  if (software === true && dongle === 'connected') return null;
+  if (software !== true) return 'מפעיל את רכיב הקליטה…';
+  if (dongle === 'disconnected' || dongle === 'not_connected') {
+    return 'לא נמצא ריסיבר — חברו את הריסיבר ל-USB, והוא יתחבר לבד';
+  }
+  return 'מתחבר לריסיבר…';
+}
+
 /** null = השרשרת שלמה, אין מה להתריע. */
 export function clickerLinkMessage(
   software: boolean | null,
   dongle: string | null,
   server: ClickerServerState | null = null,
+  newReceiver = false,
 ): string | null {
+  if (newReceiver) return newReceiverMessage(software, dongle);
   // החוליה שלפני כולן: אם איננו מאזינים, תוכנת הקליטה לא תוכל להתחבר לעולם —
   // וכל הודעה על "לחצו Connect" רק תשלח את המנחה לרדוף אחרי הדבר הלא נכון.
   if (server !== null && !server.listening) {
@@ -69,6 +84,7 @@ export function clickerLinkOk(
   software: boolean | null,
   dongle: string | null,
   server: ClickerServerState | null = null,
+  newReceiver = false,
 ): boolean {
-  return clickerLinkMessage(software, dongle, server) === null;
+  return clickerLinkMessage(software, dongle, server, newReceiver) === null;
 }

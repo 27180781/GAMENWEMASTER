@@ -7,7 +7,7 @@
 //
 // Commands:
 //   {"cmd":"list"}                                    -> reply with "devices":[...]
-//   {"cmd":"open","rid":"r1","path":"..","type":3,"min":1,"max":200}
+//   {"cmd":"open","rid":"r1","path":"..","type":3,"min":1,"max":200,"skip305":0}
 //   {"cmd":"close","rid":"r1"}
 //   {"cmd":"start","rid":"r1","quiz":2,"p1":10,"p2":-1,"newQuiz":1}
 //   {"cmd":"stop","rid":"r1"}
@@ -35,6 +35,7 @@
 
 // Patches in vendor/rf21x-c/rf21x-api.cpp.
 int rf21x_takeDropped(rf21x_Device device, char *out, int size);
+void rf21x_setSkip305v(int on);
 
 #include <windows.h>
 #include <stdio.h>
@@ -473,7 +474,11 @@ static void cmdOpen(const Cmd &c)
     rf21x_Device dev = rf21x_createDevice(type);
     if (!dev) return replyError(c, "unknown device type");
     long long t0 = nowMs();
-    if (!rf21x_open(dev, portFor(path).c_str(), minId, maxId))
+    // "skip305":1 = a 317 only: no 303S/305V probe first (faster open).
+    rf21x_setSkip305v((int)c.n("skip305", 0));
+    bool opened = rf21x_open(dev, portFor(path).c_str(), minId, maxId);
+    rf21x_setSkip305v(0);
+    if (!opened)
     {
         rf21x_destoryDevice(dev);
         return replyError(c, "open failed");
