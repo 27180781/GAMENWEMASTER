@@ -14,6 +14,11 @@
  * בלי ריסיברים שמורים (slots ריק) — חיבור אוטומטי: כל ריסיבר שמחובר למחשב נפתח
  * כ-219/317 בטווח 1–650 (AUTO_SLOT), גם אם חובר באמצע המשחק, עד 8.
  *
+ * רשת ביטחון: אם הרכיב לא עולה (FALLBACK_START_FAILS פעמים ברצף), או שיש ריסיבר
+ * מחובר וכל פתיחה שלו נכשלת (FALLBACK_OPEN_FAILS ברצף, ושום ריסיבר לא פתוח),
+ * או שהרכיב קרס FALLBACK_CRASHES פעמים בתוך FALLBACK_CRASH_WINDOW_MS, הגשר נעצר
+ * וקורא ל-onFallback, ו-main חוזר ל-RF317SocketForm עד סוף ההפעלה.
+ *
  * חזרה אחרי ניתוק, באותם כללים של מסך הבדיקה: אותה כניסת USB, אחר כך אותו SN,
  * ואחר כך «ניחוש» כשבדיוק ריסיבר שמור אחד חסר ובדיוק ריסיבר חדש אחד הופיע (לא
  * כשה-SN של שניהם ידוע ושונה). ההגנה של PR #159: מזהה שלט בלתי-אפשרי, או מחוץ
@@ -31,6 +36,11 @@ const QUIZ_SINGLE = { quiz: 2, p1: 10, p2: -1, newQuiz: 1 };
 /** חריץ של חיבור אוטומטי. */
 const AUTO_SLOT = Object.freeze({ type: 3, min: 1, max: 650, path: null, sn: null });
 const MAX_SLOTS = 8;
+const FALLBACK_START_FAILS = 2;
+const FALLBACK_OPEN_FAILS = 3;
+/** הרכיב קרס FALLBACK_CRASHES פעמים בתוך FALLBACK_CRASH_WINDOW_MS. */
+const FALLBACK_CRASHES = 3;
+const FALLBACK_CRASH_WINDOW_MS = 5 * 60 * 1000;
 
 const STATUS_CODES = { connected: 9, disconnected: 10, connecting: 11, not_connected: 12 };
 
@@ -78,9 +88,12 @@ function normalizeConfig(raw) {
       });
     }
   }
-  // דולק בלי חריצים = חיבור אוטומטי.
-  return { enabled: obj.enabled === true, slots };
+  // דולק בלי חריצים = חיבור אוטומטי. ברירת המחדל דולק: רק false מפורש מכבה.
+  return { enabled: obj.enabled !== false, slots };
 }
+
+/** בלי בחירה שמורה: הרכיב החדש, חיבור אוטומטי. */
+const DEFAULT_CONFIG = Object.freeze({ enabled: true, slots: Object.freeze([]) });
 
 /**
  * לכל חריץ סגור — איזה ריסיבר פנוי לפתוח בו.
@@ -128,6 +141,8 @@ function planOpen(closed, free) {
  *   onStatus: (ev: { type: 'status', code: number, status: string }) => void,
  *   onClient: (connected: boolean) => void,
  *   log?: (msg: string) => void,
+ *   onFallback?: (reason: string) => void,
+ *   now?: () => number,
  *   setInterval?: typeof setInterval,
  *   clearInterval?: typeof clearInterval,
  *   setTimeout?: typeof setTimeout,
@@ -142,6 +157,20 @@ function createRfGameBridge(opts) {
   let slots = [];
   /** חיבור אוטומטי: החריצים נוצרים לפי הריסיברים שמחוברים. */
   let auto = false;
+  /** רשת ביטחון: כישלונות ברצף. */
+  let startFails = 0;
+  let openFails = 0;
+  /** @type {number[]} */
+  let crashes = [];
+  const now = opts.now ?? Date.now;
+
+  /** @param {string} reason */
+  function fallBack(reason) {
+    if (!active) return;
+    log(`[rf-game] חוזר לרכיב הישן: ${reason}`);
+    stop();
+    opts.onFallback?.(reason);
+  }
   let active = false;
   let scanning = false;
   /** @type {ReturnType<typeof setInterval> | null} */
@@ -227,8 +256,13 @@ function createRfGameBridge(opts) {
     const r = await opts.host.send({ cmd: 'open', rid: slot.id, path, type, min, max, skip305 });
     if (r.ok !== true) {
       log(`[rf-game] ${slot.id}: הפתיחה נכשלה (${String(r.error ?? '')})`);
+      if (!slots.some((s) => s.open)) {
+        openFails += 1;
+        if (openFails >= FALLBACK_OPEN_FAILS) fallBack(`הריסיבר לא נפתח ${openFails} פעמים`);
+      }
       return;
     }
+    openFails = 0;
     slot.path = path;
     slot.open = true;
     snByPath.delete(path);
@@ -271,6 +305,7 @@ function createRfGameBridge(opts) {
   async function start(config) {
     if (active) return;
     active = true;
+    openFails = 0;
     lastStatus = null;
     snByPath.clear();
     auto = config.slots.length === 0;
@@ -279,12 +314,18 @@ function createRfGameBridge(opts) {
     const ok = await opts.host.start();
     if (!active) return;
     if (!ok) {
+      startFails += 1;
+      if (startFails >= FALLBACK_START_FAILS) {
+        fallBack('הרכיב לא עלה');
+        return;
+      }
       log('[rf-game] הרכיב לא עלה — מנסה שוב');
       opts.onClient(false);
       setStatus('disconnected');
       setT(() => void restart(config), RESTART_MS);
       return;
     }
+    startFails = 0;
     opts.onClient(true);
     await scan();
     if (active && timer === null) timer = setI(() => void scan(), POLL_MS);
@@ -303,6 +344,13 @@ function createRfGameBridge(opts) {
   /** @param {RfGameConfig} config */
   function helperExited(config) {
     if (!active) return;
+    const t = now();
+    crashes = crashes.filter((c) => t - c < FALLBACK_CRASH_WINDOW_MS);
+    crashes.push(t);
+    if (crashes.length >= FALLBACK_CRASHES) {
+      fallBack(`הרכיב קרס ${crashes.length} פעמים`);
+      return;
+    }
     for (const s of slots) s.open = false;
     opts.onClient(false);
     setStatus('disconnected');
@@ -322,4 +370,9 @@ function createRfGameBridge(opts) {
   return { start, stop, handleEvent, helperExited, isActive: () => active };
 }
 
-module.exports = { letterToButton, normalizeConfig, planOpen, createRfGameBridge, STATUS_CODES, POLL_MS, AUTO_SLOT };
+module.exports = {
+  FALLBACK_START_FAILS,
+  FALLBACK_OPEN_FAILS,
+  FALLBACK_CRASHES,
+  DEFAULT_CONFIG,
+  letterToButton, normalizeConfig, planOpen, createRfGameBridge, STATUS_CODES, POLL_MS, AUTO_SLOT };

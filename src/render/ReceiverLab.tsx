@@ -1044,6 +1044,10 @@ export function ReceiverLab({ onClose }: { onClose: () => void }) {
                 מתחבר שוב לבד. הקליטה תמיד במצב «שאלה רגילה», כך שכל הכפתורים נקלטים, כולל F. הבחירה חלה רק על
                 המחשב הזה.
               </p>
+              <p className="rlab-muted">
+                זו ברירת המחדל בכל מחשב. כיבוי מחזיר את RF317SocketForm. אם הרכיב החדש לא מצליח (לא עולה, הריסיבר
+                לא נפתח, או שהוא קורס שוב ושוב), התוכנה עוברת לבד ל-RF317SocketForm עד שהיא נסגרת.
+              </p>
               {gameMode.enabled && (
                 <p className="rlab-muted">
                   {gameMode.slots.length === 0

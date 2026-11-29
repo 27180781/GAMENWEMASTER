@@ -35,6 +35,7 @@ void RF219::dataRecvEvent(AbstractGsp *gsp, unsigned char *data, int length)
     while (i < len)
     {
         unsigned char *packageData = buf + i;
+        if (i + 2 >= len) break; // the length byte has not arrived yet
         int packageLength = buf[i + 2] + 4;
         if (i + packageLength <= len && _checkPackage(packageData, packageLength))
         {
@@ -51,7 +52,7 @@ void RF219::dataRecvEvent(AbstractGsp *gsp, unsigned char *data, int length)
             ++i;
         }
     }
-    memcpy(buf, buf + index, len - index);
+    memmove(buf, buf + index, len - index); // overlapping ranges: memcpy is undefined here
     len = len - index;
 }
 
@@ -439,6 +440,8 @@ RF219::RF219()
 {
     _type = QT_Unknow;
     _rxLen = 0;
+    _Is305v = false; // rf-receiver: open() sets both, but a message before open read garbage
+    _Is303s = false;
 }
 
 RF219::~RF219()

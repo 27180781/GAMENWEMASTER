@@ -206,3 +206,31 @@ describe('פקודות ותשובות', () => {
     expect(rf.ALLOWED_COMMANDS.has('quit')).toBe(false);
   });
 });
+
+describe('עומס: זרם שורות מהרכיב', () => {
+  it('100,000 לחיצות בחתיכות אקראיות (כולל \\r\\n שנחתך באמצע) — כולן נקראות, בסדר', () => {
+    let text = '';
+    for (let i = 0; i < 100_000; i++) {
+      text += `{"ev":"msg","rid":"g${(i % 2) + 1}","t":${i},"mtype":2,"keypad":${(i % 650) + 1},"data":"A"}\r\n`;
+    }
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff), seed);
+    const t0 = performance.now();
+    let pending = '';
+    const got: number[] = [];
+    for (let p = 0; p < text.length; ) {
+      const n = 1 + (rnd() % 4096);
+      const { lines, rest } = rf.splitLines(pending, text.slice(p, p + n));
+      pending = rest;
+      p += n;
+      for (const line of lines) {
+        const ev = rf.parseHelperLine(line);
+        if (ev !== null) got.push(Number(ev.t));
+      }
+    }
+    expect(pending).toBe('');
+    expect(got).toHaveLength(100_000);
+    expect(got.every((t, i) => t === i)).toBe(true);
+    expect(performance.now() - t0).toBeLessThan(3000);
+  });
+});
