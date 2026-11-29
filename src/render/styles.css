@@ -2208,96 +2208,420 @@ body {
       color-mix(in srgb, rgb(var(--main-rgb, 34, 43, 69)) 60%, #000)
     );
 }
-/* פריסת מסך שלם: כותרת, שתי עמודות הגדרות, וכפתור התחלה תמיד גלוי בתחתית. */
-.demo-settings {
+/* ===================================================================== */
+/* «הגדרות משחק»: הטופס המלא (כהה), ואבני הבניין שלו, שמשמשות גם בחלון     */
+/* ההגדרות המתקדמות ובפס הקריינות של מסכי הפתיחה (בהירים). הצבעים במשתנים:  */
+/* כהה כברירת מחדל, ובהיר במסכים הבהירים.                                  */
+/* ===================================================================== */
+
+.settings-screen {
+  --set-text: #fff;
+  --set-muted: rgba(255, 255, 255, 0.64);
+  --set-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.035));
+  --set-card-border: rgba(255, 255, 255, 0.13);
+  --set-card-shadow: 0 26px 60px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --set-divider: rgba(255, 255, 255, 0.09);
+  --set-input-bg: rgba(0, 0, 0, 0.26);
+  --set-input-border: rgba(255, 255, 255, 0.2);
+  --set-off: rgba(255, 255, 255, 0.2);
+  --set-track: rgba(255, 255, 255, 0.16);
+  --set-pill-bg: rgba(255, 255, 255, 0.1);
+  --set-focus: rgba(236, 72, 153, 0.4);
+  --set-accent-a: #8b5cf6;
+  --set-accent-b: #ec4899;
+  --set-on-a: #34d399;
+  --set-on-b: #10b981;
+}
+.settings-screen.clicker-intro-screen,
+.settings-screen.demo-intro-screen,
+.settings-screen.online-start-screen {
+  --set-text: #171a2b;
+  --set-muted: #5d6276;
+  --set-card-bg: #f7f8fc;
+  --set-card-border: #e3e6ee;
+  --set-card-shadow: none;
+  --set-divider: #e8eaf1;
+  --set-input-bg: #fff;
+  --set-input-border: #cdd3e1;
+  --set-off: #cfd4df;
+  --set-track: #e0e3eb;
+  --set-pill-bg: #eef0f6;
+  --set-focus: rgba(139, 92, 246, 0.28);
+}
+
+/* גופן המשחק הבסיסי גם בערכות נושא עם גופן משלהן: זה מסך של המפעיל, לא של הקהל. */
+.set-form,
+.set-grid,
+.set-strip {
+  font-family: 'Kanuba', 'Heebo', 'Assistant', 'Rubik', 'Segoe UI', system-ui, sans-serif;
+}
+
+/* ---- הטופס המלא ---- */
+.settings-screen--form { overflow: hidden; }
+/* שתי הילות צבע רכות מאחורי התוכן */
+.set-orb {
+  position: absolute;
+  z-index: 0;
+  width: 780px;
+  height: 780px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.set-orb--a {
+  top: -330px;
+  inset-inline-start: -230px;
+  background: radial-gradient(circle, rgba(139, 92, 246, 0.3), transparent 66%);
+}
+.set-orb--b {
+  bottom: -380px;
+  inset-inline-end: -250px;
+  background: radial-gradient(circle, rgba(236, 72, 153, 0.22), transparent 66%);
+}
+.set-form {
+  color: var(--set-text);
+  gap: 24px;
+  padding: 32px 0;
+}
+
+.set-hero {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  animation: set-rise 0.45s ease both;
+}
+.set-hero-badge {
+  flex: 0 0 auto;
+  width: 92px;
+  height: 92px;
+  border-radius: 30px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: linear-gradient(140deg, var(--set-accent-a), var(--set-accent-b));
+  box-shadow: 0 18px 46px rgba(236, 72, 153, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.set-hero-badge svg {
+  width: 54px;
+  height: 54px;
+  animation: set-gear-in 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.set-hero-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+.set-hero-title { font-size: 58px; font-weight: 900; line-height: 1; }
+.set-hero-chips { display: flex; flex-wrap: wrap; gap: 10px; }
+.set-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 980px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 19px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.set-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  width: 1640px;
+  max-width: 100%;
+  align-items: start;
+  color: var(--set-text);
+}
+.set-col { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+
+.set-card {
+  background: var(--set-card-bg);
+  border: 1px solid var(--set-card-border);
+  border-radius: 28px;
+  box-shadow: var(--set-card-shadow);
+  padding: 22px 30px 8px;
+  animation: set-rise 0.45s ease both;
+}
+.set-col:nth-child(2) .set-card { animation-delay: 0.05s; }
+.set-col .set-card + .set-card { animation-delay: 0.1s; }
+.set-card-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--set-divider);
+}
+.set-card-icon {
+  flex: 0 0 auto;
+  width: 54px;
+  height: 54px;
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  font-size: 28px;
+  line-height: 1;
+  background: var(--set-tone-bg);
+  box-shadow: inset 0 0 0 1px var(--set-tone-ring);
+}
+.set-card--violet {
+  --set-tone-bg: linear-gradient(140deg, rgba(139, 92, 246, 0.42), rgba(139, 92, 246, 0.12));
+  --set-tone-ring: rgba(167, 139, 250, 0.5);
+}
+.set-card--rose {
+  --set-tone-bg: linear-gradient(140deg, rgba(236, 72, 153, 0.42), rgba(236, 72, 153, 0.12));
+  --set-tone-ring: rgba(244, 114, 182, 0.5);
+}
+.set-card--sky {
+  --set-tone-bg: linear-gradient(140deg, rgba(56, 189, 248, 0.42), rgba(56, 189, 248, 0.12));
+  --set-tone-ring: rgba(125, 211, 252, 0.5);
+}
+.set-card-titles { min-width: 0; }
+.set-card-title { font-size: 28px; font-weight: 900; line-height: 1.15; }
+.set-card-sub { margin-top: 3px; font-size: 17px; line-height: 1.35; color: var(--set-muted); }
+
+/* שורה: הטקסט מימין, הפקד בקצה השמאלי, קו דק בין שורות */
+.set-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 66px;
+  padding: 12px 0;
+}
+.set-row + .set-row { border-top: 1px solid var(--set-divider); }
+.set-row-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  cursor: pointer;
+}
+.set-row--field .set-row-text { cursor: default; }
+.set-row-title { font-size: 22px; font-weight: 700; line-height: 1.25; }
+.set-row-hint { font-size: 16px; line-height: 1.35; color: var(--set-muted); }
+.set-row-extra { flex: 0 0 auto; transition: opacity 0.2s ease; }
+.set-row:not(.set-row--on) .set-row-extra { opacity: 0.45; }
+.set-row-control { flex: 0 0 auto; display: flex; align-items: center; }
+.set-row--disabled .set-row-text { opacity: 0.55; }
+
+/* מתג: כבוי = הכפתור מימין; דולק = משמאל, ירוק */
+.set-switch { position: relative; flex: 0 0 auto; width: 66px; height: 38px; }
+.set-switch input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.set-switch input:disabled { cursor: not-allowed; }
+.set-switch-track {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--set-off);
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+.set-switch-knob {
+  position: absolute;
+  top: 4px;
+  inset-inline-start: 4px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  transition: inset-inline-start 0.22s cubic-bezier(0.4, 0.2, 0.2, 1);
+}
+.set-switch input:checked + .set-switch-track {
+  background: linear-gradient(140deg, var(--set-on-a), var(--set-on-b));
+  box-shadow: 0 0 20px rgba(16, 185, 129, 0.4);
+}
+.set-switch input:checked + .set-switch-track .set-switch-knob { inset-inline-start: 32px; }
+.set-switch input:focus-visible + .set-switch-track { outline: 3px solid var(--set-focus); outline-offset: 3px; }
+.set-switch input:disabled + .set-switch-track { opacity: 0.45; }
+
+.set-input {
+  width: 270px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  border: 1.5px solid var(--set-input-border);
+  background: var(--set-input-bg);
+  color: var(--set-text);
+  font: inherit;
+  font-size: 20px;
+  font-weight: 700;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.set-input::placeholder { color: var(--set-muted); font-weight: 400; opacity: 0.7; }
+/* שדה מספר (dir=ltr) ריק: הדוגמה בעברית מיושרת לימין כמו שאר המסך */
+.set-input[dir='ltr']:placeholder-shown { direction: rtl; }
+.set-input:focus { outline: none; border-color: var(--set-accent-b); box-shadow: 0 0 0 4px var(--set-focus); }
+.set-input--num { width: 110px; text-align: center; }
+.set-seconds,
+.set-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--set-muted);
+}
+.set-seconds .set-input { width: 84px; padding: 7px 8px; font-size: 19px; }
+.set-voters { display: inline-flex; align-items: center; gap: 16px; }
+.set-voters .set-range { width: 260px; }
+
+/* פס גרירה: מתמלא מימין (המינימום ב-RTL) עד הערך, ‎--fill‎ באחוזים */
+.set-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to left,
+    var(--set-accent-a),
+    var(--set-accent-b) var(--fill, 50%),
+    var(--set-track) var(--fill, 50%)
+  );
+  cursor: pointer;
+  outline: none;
+}
+.set-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid var(--set-accent-b);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  transition: transform 0.15s ease;
+}
+.set-range::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid var(--set-accent-b);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+.set-range:hover::-webkit-slider-thumb { transform: scale(1.08); }
+.set-range:focus-visible { box-shadow: 0 0 0 4px var(--set-focus); }
+.set-range:disabled { cursor: not-allowed; filter: grayscale(1); opacity: 0.45; }
+
+.set-volume { display: inline-flex; align-items: center; gap: 12px; width: 400px; color: var(--set-muted); }
+.set-volume .set-range { flex: 1 1 auto; min-width: 0; }
+/* הרמקולים פונים שמאלה, כמו כל המסך ב-RTL */
+.set-volume-icon { flex: 0 0 auto; width: 38px; height: 38px; color: var(--set-text); opacity: 0.85; transform: scaleX(-1); }
+.set-volume-value {
+  flex: 0 0 auto;
+  min-width: 68px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--set-pill-bg);
+  color: var(--set-text);
+  font-size: 18px;
+  font-weight: 800;
+  text-align: center;
+}
+.set-volume--off .set-volume-icon,
+.set-volume--off .set-volume-value { opacity: 0.5; }
+
+/* פעולות: «המשך משחק» בולט, «התחלה מחדש» משני ועדין, ומסך המנחה מתחתם */
+.set-footer {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 20px;
-  height: 100%;
+  gap: 14px;
+  animation: set-rise 0.45s 0.12s ease both;
 }
-
-.demo-title {
-  font-size: 60px;
-  font-weight: 900;
-  line-height: 1;
-  margin: 0;
-  text-align: center;
+.set-actions { display: flex; align-items: center; justify-content: center; gap: 18px; flex-wrap: wrap; }
+.set-btn {
+  border-radius: 999px;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 800;
+  transition: transform 0.15s ease, filter 0.15s ease, background 0.15s ease;
 }
-
-.demo-game-name { font-size: 24px; opacity: 0.9; margin: 0; }
-
-/* שתי עמודות בפריסה שממלאת את רוחב הבמה בלי לגלוש */
-.demo-columns {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 28px;
-  width: 1560px;
-  max-width: 96%;
-  align-items: start;
-}
-
-.demo-col {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  background: rgba(0, 0, 0, 0.32);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 18px;
-  padding: 22px 30px;
-}
-
-.demo-col-title {
-  font-weight: 900;
-  font-size: 26px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
-}
-/* כותרת-משנה בתוך עמודה (למשל אזור ה-QR) */
-.demo-col-title--sub {
-  font-size: 22px;
-  margin-top: 8px;
-  padding-top: 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.18);
-  border-bottom: none;
-  padding-bottom: 0;
-}
-
-.demo-field {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  font-size: 21px;
-}
-
-.demo-field input[type='number'],
-.demo-field input[type='text'],
-.demo-field select {
-  background: #1d2440;
+.set-btn--primary {
+  padding: 16px 66px;
+  border: none;
   color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  border-radius: 8px;
-  padding: 8px 12px;
-  font-size: 19px;
-  max-width: 360px;
+  font-size: 30px;
+  background: linear-gradient(140deg, var(--set-accent-a), var(--set-accent-b));
+  box-shadow: 0 16px 40px rgba(236, 72, 153, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+.set-btn--primary:hover { transform: translateY(-2px); filter: brightness(1.07); }
+.settings-screen .set-actions .set-btn--danger {
+  padding: 13px 34px;
+  border: 2px solid rgba(255, 143, 168, 0.5);
+  background: rgba(255, 90, 120, 0.06);
+  color: #ffc4d0;
+  font-size: 22px;
+}
+.settings-screen .set-actions .set-btn--danger:hover { background: rgba(255, 90, 120, 0.16); }
+.set-footer .settings-host-link {
+  margin-top: 0;
+  padding: 8px 20px;
+  border-radius: 999px;
+  border-color: rgba(255, 255, 255, 0.18);
+  color: rgba(255, 255, 255, 0.72);
+  font-family: inherit;
+}
+.set-footer .settings-host-link:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.set-footer .settings-pick-another { font-family: inherit; }
+
+/* ---- פס הקריינות במסכי הפתיחה הבהירים ---- */
+.set-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 22px 10px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--set-card-border);
+  background: var(--set-card-bg);
+  color: var(--set-text);
+}
+.demo-intro-screen .set-strip,
+.online-start-screen .set-strip {
+  background: #fff;
+  box-shadow: 0 10px 26px rgba(20, 20, 40, 0.08);
+}
+.set-strip-icon { font-size: 26px; line-height: 1; }
+.set-strip-label { font-size: 22px; font-weight: 800; cursor: pointer; }
+.set-strip-divider { width: 1px; height: 30px; margin-inline: 4px; background: var(--set-divider); }
+.set-strip .set-volume { width: 350px; }
+/* «איך משחקים?» עם פס הקריינות: הכרטיס צפוף מעט יותר, כדי שייכנס גם עם הודעה */
+.clicker-intro-card--compact { padding-top: 48px; padding-bottom: 36px; gap: 20px; }
+
+/* ---- בחלון ההגדרות המתקדמות (בהיר) ---- */
+.settings-modal .set-grid { width: 100%; }
+
+@keyframes set-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes set-gear-in {
+  from { opacity: 0; transform: rotate(-120deg) scale(0.7); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .set-hero,
+  .set-card,
+  .set-footer,
+  .set-hero-badge svg { animation: none; }
 }
 
-.demo-field input[type='range'] { accent-color: #4ade80; }
-
-/* שורת סליידר + תיבת מספר */
-.demo-field-inline { display: flex; align-items: center; gap: 12px; }
-.demo-field-inline input[type='range'] { flex: 1; }
-.demo-field-inline input[type='number'] { width: 96px; max-width: 96px; }
-
-.demo-hint { font-size: 16px; opacity: 0.72; line-height: 1.3; }
-
-/* שדה בשורה (צ׳קבוקס + טקסט) */
-.demo-field--row { flex-direction: row; align-items: center; gap: 12px; flex-wrap: wrap; }
-.demo-field--row input[type='checkbox'] { width: 24px; height: 24px; flex: 0 0 auto; accent-color: #4ade80; }
-.demo-field--row > span { flex: 1; min-width: 0; }
-
-.demo-field--auto-next input[type='number'] { width: 78px; max-width: 78px; flex: 0 0 auto; }
 
 .demo-start { font-weight: 700; font-size: 32px; padding: 16px 56px; margin-top: 4px; }
 
@@ -4253,40 +4577,6 @@ body {
 .online-max b { color: #2ec94f; }
 /* שורת "מספר שלטים" עצמאית מתחת לכרטיס ההוראות (במקום בתוך כרטיס הטלפון/קוד). */
 .online-max--standalone { margin-top: 0; font-size: 26px; }
-.online-field { display: flex; flex-direction: column; gap: 8px; font-size: 24px; font-weight: 700; }
-.online-field input {
-  border: 2px solid #7fb2ff;
-  border-radius: 30px;
-  padding: 9px 20px;
-  font-size: 20px;
-  color: #171a2b;
-  background: #fff;
-}
-.online-note { color: #e5326b; font-size: 15px; line-height: 1.4; margin: 8px 0 16px; }
-.online-check { display: flex; align-items: center; gap: 12px; font-size: 22px; font-weight: 600; margin-top: 12px; }
-.online-check input[type='checkbox'] { width: 24px; height: 24px; flex: 0 0 auto; }
-/* כותרת-משנה בתוך המודאל (למשל "מעברים אוטומטיים") */
-.online-subhead {
-  margin: 22px 0 4px;
-  font-size: 20px;
-  font-weight: 800;
-  color: #2a3a86;
-  border-top: 1px solid rgba(20, 20, 40, 0.12);
-  padding-top: 16px;
-}
-/* שורת "מעבר אוטומטי לשקופית הבאה — לאחר [N] שניות" עם קלט מספר משובץ */
-.online-check--auto-next { flex-wrap: wrap; }
-.online-check--auto-next input[type='number'] {
-  width: 80px;
-  border: 2px solid #7fb2ff;
-  border-radius: 16px;
-  padding: 4px 10px;
-  font-size: 19px;
-  font-weight: 700;
-  color: #171a2b;
-  background: #fff;
-  text-align: center;
-}
 .online-actions { display: flex; justify-content: center; align-items: center; gap: 26px; flex-wrap: wrap; }
 
 /* כפתורי הגדרות באמצע משחק: "התחל מחדש" + "המשך משחק" */

@@ -1,13 +1,16 @@
 /**
- * מסך ההגדרות. שני מצבי תצוגה:
- *   • משחק דמה, מסך פתיחה (mode 'start' + allowDemo) — מסך אינטרו ידידותי:
- *     כרטיס הסבר "זהו משחק לדוגמא", הוראות הפעלה, כפתור "התחל משחק", וכפתור
- *     "הגדרות מתקדמות" שחושף את הגדרות הדמה המפורטות. המעברים האוטומטיים
+ * מסך ההגדרות. מצבי התצוגה:
+ *   • EXE לפני המשחק — «איך משחקים?»: בחירת מקור ההצבעות, והגדרות מתקדמות בחלון.
+ *   • משחק דמה אונליין — מסך אינטרו ידידותי: כרטיס הסבר "זהו משחק לדוגמא",
+ *     כפתור "התחל משחק", וכפתור "הגדרות מתקדמות" (חלון). המעברים האוטומטיים
  *     בדמה נלקחים מה-JSON.
- *   • שאר המצבים (‏⚙ באמצע משחק, או משחק אונליין אמיתי) — הטופס המלא.
+ *   • משחק טלפונים אונליין — הוראות הפעלה, והגדרות מתקדמות בחלון.
+ *   • שאר המצבים (‏⚙ באמצע משחק ב-EXE, או משחק אונליין בלי קוד) — הטופס המלא:
+ *     כרטיסים עם מתגים («שחקנים והצבעה», «קריינות», «מעברים אוטומטיים»).
+ * במשחק עם קריינות יש בכל אחד מהם מתג קריינות ועוצמה (narration), שחלים מיד.
  */
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
 import type { GameFile } from '../engine/index.ts';
 import { type AutoTransition, type GameSettings } from '../app/urlParams.ts';
 import {
@@ -67,6 +70,19 @@ interface SettingsScreenProps {
    * "איך משחקים?" נשאר רק מצב דמה, עם ההסבר הזה.
    */
   demoOnly?: string;
+  /** רק במשחק עם קריינות (hasNarration): מתג הקריינות והעוצמה, כמו בתפריט ESC. */
+  narration?: NarrationControl;
+}
+
+/**
+ * הקריינות במסך ההגדרות: ההשתקה נשמרת למשחק הזה והעוצמה למחשב (narrationPrefs.ts).
+ * שתיהן חלות מיד, כמו בתפריט ESC, ולא רק ב«המשך משחק».
+ */
+export interface NarrationControl {
+  muted: boolean;
+  volume: number;
+  onMutedChange: (muted: boolean) => void;
+  onVolumeChange: (volume: number) => void;
 }
 
 export function SettingsScreen({
@@ -89,6 +105,7 @@ export function SettingsScreen({
   sealConfig,
   sources,
   demoOnly,
+  narration,
 }: SettingsScreenProps) {
   // אונליין-דמו (‎?demo=1‎, לא אופליין): הקהל המדומה תמיד פעיל. אופליין: תלוי
   // בהקשר — ב-EXE עם קליקרים (RF317) הקהל כבוי (מקור ההצבעות הוא הקליקרים);
@@ -183,16 +200,14 @@ export function SettingsScreen({
   const startWithDemo = () =>
     onSave(buildSettings({ crowdEnabled: true, voteClickers: false, votePhones: false }));
 
-  // הגדרת חסימת-הטעינה — מוצגת בשני סוגי המסכים המתקדמים (className שונה).
-  const loadBlockField = (cls: string) => (
-    <label className={cls}>
-      <input
-        type="checkbox"
-        checked={allowStartBeforeLoad}
-        onChange={(e) => setAllowStartBeforeLoad(e.target.checked)}
-      />
-      <span>אפשר להתחיל את המשחק מיד — בלי לחסום עד סיום טעינת המדיה</span>
-    </label>
+  // התחלה בלי לחכות לטעינת המדיה: גם בטופס המלא וגם בחלון ההגדרות המתקדמות.
+  const loadBlockRow = (
+    <ToggleRow
+      title="התחלה בלי לחכות לטעינה"
+      hint="אפשר להתחיל את המשחק לפני שכל המדיה נטענה"
+      checked={allowStartBeforeLoad}
+      onChange={setAllowStartBeforeLoad}
+    />
   );
 
   const limitNumber = game.setting.limit.number;
@@ -255,294 +270,238 @@ export function SettingsScreen({
     </>
   );
 
-  // הטופס המפורט — שתי עמודות (שחקנים והצבעה · מעברים אוטומטיים והתחברות)
-  const columns = (
-    <div className="demo-columns">
-      <section className="demo-form demo-col">
-        <div className="demo-col-title">שחקנים והצבעה</div>
-
-        {crowdEnabled ? (
-          // קהל מדומה פעיל (דמו): רק כמה שחקני-דמה לדמות.
-          <label className="demo-field">
-            <span>כמות שחקני דמה: {clampedVoters.toLocaleString()}</span>
-            <div className="demo-field-inline">
+  // כרטיס «שחקנים והצבעה»: מה שמופיע בו תלוי במקור ההצבעות.
+  const hostHint = 'לא חובה. ההקשות שלו הן פקודות מנחה (0 קדימה, 2 אחורה, 1 מובילים) ולא הצבעות';
+  const playersCard = (
+    <SetCard
+      icon="👥"
+      tone="violet"
+      title="שחקנים והצבעה"
+      subtitle={
+        crowdEnabled
+          ? 'מצב דמה: משתתפים מדומים מצביעים במקום הקהל'
+          : clickerMode
+            ? 'ההצבעות מגיעות מהשלטים (RF317, פורט 8090)'
+            : 'השחקנים מצביעים מהטלפון או מהשלט'
+      }
+    >
+      {crowdEnabled ? (
+        <FieldRow title="כמות שחקני דמה" hint="כמה משתתפים מדומים יצביעו בכל שאלה">
+          {(id) => (
+            <span className="set-voters">
               <input
+                className="set-range"
                 type="range"
                 min="1"
                 max="5000"
                 step="1"
+                aria-label="כמות שחקני דמה"
                 value={clampedVoters}
+                style={rangeFill(((clampedVoters - 1) / 4999) * 100)}
                 onChange={(e) => setVoterCount(Number(e.target.value))}
               />
               <input
+                id={id}
+                className="set-input set-input--num"
                 type="number"
                 min="1"
                 max="5000"
                 value={clampedVoters}
                 onChange={(e) => setVoterCount(Number(e.target.value))}
               />
-            </div>
-          </label>
-        ) : clickerMode ? (
-          // EXE עם קליקרים — ההצבעות מגיעות מהשלטים (RF317) דרך השרת המקומי.
-          <>
-            <p className="demo-hint">מצב קליקרים — ההצבעות מגיעות מהשלטים (RF317, פורט 8090).</p>
-            <label className="demo-field">
-              <span>מספר שלט מנחה (אופציונלי)</span>
-              <input
-                type="text"
-                dir="ltr"
-                placeholder="למשל: 305"
-                value={hostVoterId}
-                onChange={(e) => setHostVoterId(e.target.value)}
-              />
-              <span className="demo-hint">
-                הקשות השלט הזה הן פקודות מנחה (0 קדימה, 2 אחורה, 1 מובילים...) — לא משתתף בהצבעות
+            </span>
+          )}
+        </FieldRow>
+      ) : clickerMode ? (
+        <FieldRow title="מספר שלט מנחה" hint={hostHint}>
+          {(id) => (
+            <input
+              id={id}
+              className="set-input"
+              type="text"
+              dir="ltr"
+              placeholder="למשל: 305"
+              value={hostVoterId}
+              onChange={(e) => setHostVoterId(e.target.value)}
+            />
+          )}
+        </FieldRow>
+      ) : (
+        <>
+          <FieldRow title="קצב עדכוני ההצבעות" hint="במילישניות. השרת האמיתי שולח בערך כל 250">
+            {(id) => (
+              <span className="set-unit">
+                <input
+                  id={id}
+                  className="set-input set-input--num"
+                  type="number"
+                  min="50"
+                  max="2000"
+                  step="50"
+                  value={intervalMs}
+                  onChange={(e) => setIntervalMs(Number(e.target.value))}
+                />
+                <span>ms</span>
               </span>
-            </label>
-          </>
-        ) : (
-          <>
-            <p className="demo-hint">משחק אונליין — השחקנים מצביעים מהטלפון/קליקר האמיתי.</p>
-
-            <label className="demo-field">
-              <span>קצב עדכוני הצבעות (ms; השרת האמיתי ≈250)</span>
+            )}
+          </FieldRow>
+          <FieldRow title="שלט או טלפון מנחה" hint={hostHint}>
+            {(id) => (
               <input
-                type="number"
-                min="50"
-                max="2000"
-                step="50"
-                value={intervalMs}
-                onChange={(e) => setIntervalMs(Number(e.target.value))}
-              />
-            </label>
-
-            <label className="demo-field">
-              <span>שלט מנחה — מזהה קליקר / מספר טלפון (אופציונלי)</span>
-              <input
+                id={id}
+                className="set-input"
                 type="text"
                 dir="ltr"
                 placeholder="למשל: 0501234567"
                 value={hostVoterId}
                 onChange={(e) => setHostVoterId(e.target.value)}
               />
-              <span className="demo-hint">
-                ההקשות שלו הן פקודות מנחה (0 קדימה, 2 אחורה, 1 מובילים...) — לא משתתף בהצבעות
-              </span>
-            </label>
-          </>
-        )}
-
-        {loadBlockField('demo-field demo-field--row')}
-      </section>
-
-      <section className="demo-form demo-col">
-        <div className="demo-col-title">מעברים אוטומטיים</div>
-        <label className="demo-field demo-field--row">
-          <input
-            type="checkbox"
-            checked={autoTransition.showAnswersAfterQuestion}
-            onChange={(e) => patchAuto({ showAnswersAfterQuestion: e.target.checked })}
-          />
-          <span>הצגת התשובות אוטומטית לאחר הצגת השאלה</span>
-        </label>
-        <label className="demo-field demo-field--row">
-          <input
-            type="checkbox"
-            checked={autoTransition.startTimerAfterLastAnswer}
-            onChange={(e) => patchAuto({ startTimerAfterLastAnswer: e.target.checked })}
-          />
-          <span>התחלת הטיימר אוטומטית לאחר התשובה האחרונה</span>
-        </label>
-        <label className="demo-field demo-field--row">
-          <input
-            type="checkbox"
-            checked={autoTransition.showCorrectAnswerAfterTimer}
-            onChange={(e) => patchAuto({ showCorrectAnswerAfterTimer: e.target.checked })}
-          />
-          <span>הצגת התשובה הנכונה אוטומטית לאחר סיום הטיימר</span>
-        </label>
-        <label className="demo-field demo-field--row demo-field--auto-next">
-          <input
-            type="checkbox"
-            checked={autoTransition.nextSlide.active}
-            onChange={(e) =>
-              patchAuto({ nextSlide: { ...autoTransition.nextSlide, active: e.target.checked } })
-            }
-          />
-          <span>מעבר אוטומטי לשקופית הבאה — לאחר</span>
-          <input
-            type="number"
-            min="1"
-            max="120"
-            value={autoTransition.nextSlide.seconds}
-            onChange={(e) =>
-              patchAuto({
-                nextSlide: {
-                  ...autoTransition.nextSlide,
-                  seconds: Math.max(1, Math.min(120, Number(e.target.value) || 6)),
-                },
-              })
-            }
-          />
-          <span>שניות</span>
-        </label>
-        <label className="demo-field demo-field--row demo-field--auto-next">
-          <input
-            type="checkbox"
-            checked={autoTransition.media.image.active}
-            onChange={(e) => patchAutoImage({ active: e.target.checked })}
-          />
-          <span>מעבר אוטומטי בתמונת מדיה — לאחר</span>
-          <input
-            type="number"
-            min="1"
-            max="120"
-            value={autoTransition.media.image.seconds}
-            onChange={(e) =>
-              patchAutoImage({ seconds: Math.max(1, Math.min(120, Number(e.target.value) || 5)) })
-            }
-          />
-          <span>שניות</span>
-        </label>
-        <label className="demo-field demo-field--row">
-          <input
-            type="checkbox"
-            checked={autoTransition.media.video.playToEnd}
-            onChange={(e) => patchAutoVideo(e.target.checked)}
-          />
-          <span>סרטון מדיה מתנגן עד הסוף ואז עובר אוטומטית</span>
-        </label>
-
-        {showQrOption && (
-          <>
-            <div className="demo-col-title demo-col-title--sub">התחברות שחקנים</div>
-            <label className="demo-field demo-field--row">
-              <input type="checkbox" checked={showQr} onChange={(e) => setShowQr(e.target.checked)} />
-              <span>הצג QR להתחברות מטלפונים חכמים</span>
-            </label>
-          </>
-        )}
-      </section>
-    </div>
+            )}
+          </FieldRow>
+        </>
+      )}
+      {showQrOption && (
+        <ToggleRow
+          title="קוד QR להצטרפות"
+          hint="הצגת QR להתחברות מטלפונים חכמים"
+          checked={showQr}
+          onChange={setShowQr}
+        />
+      )}
+      {loadBlockRow}
+    </SetCard>
   );
 
-  // שדות ההגדרות המתקדמות למשחק טלפונים (מוצגים בתוך המודאל)
-  const phoneAdvancedFields = (
-    <>
-      <label className="online-field">
-        <span>מספר פלאפון מנחה</span>
-        <input type="text" dir="ltr" value={hostVoterId} onChange={(e) => setHostVoterId(e.target.value)} />
-      </label>
-      <p className="online-note">
-        שימו לב כי פלאפון מנחה אינו יכול להשתתף במשחק והקשותיו מבצעות פעולה שונה
-      </p>
-      <label className="online-check">
-        <input
-          type="checkbox"
-          checked={showBottomInstructions}
-          onChange={(e) => {
-            setShowBottomInstructions(e.target.checked);
-            if (e.target.checked) setShowBottomButtons(false); // סותר את שורת הכפתורים
-          }}
-        />
-        <span>הצג הנחיות בתחתית המסך</span>
-      </label>
-      <label className="online-check">
-        <input
-          type="checkbox"
-          checked={showBottomButtons}
-          onChange={(e) => {
-            setShowBottomButtons(e.target.checked);
-            if (e.target.checked) setShowBottomInstructions(false); // סותר את ההנחיות
-          }}
-        />
-        <span>הצג שורת כפתורי פקודה בתחתית המסך</span>
-      </label>
-      <label className="online-check">
-        <input type="checkbox" checked={showQr} onChange={(e) => setShowQr(e.target.checked)} />
-        <span>הצגת QR / קוד</span>
-      </label>
-      {loadBlockField('online-check')}
+  // משחק טלפונים (בחלון ההגדרות המתקדמות): פלאפון המנחה ומה שמוצג בתחתית המסך.
+  const phoneHostCard = (
+    <SetCard icon="📱" tone="violet" title="מנחה ותצוגה" subtitle="פלאפון המנחה ומה שמוצג בתחתית המסך">
+      <FieldRow
+        title="מספר פלאפון מנחה"
+        hint="לא חובה. פלאפון המנחה אינו משתתף במשחק, וההקשות שלו מפעילות פקודות מנחה"
+      >
+        {(id) => (
+          <input
+            id={id}
+            className="set-input"
+            type="text"
+            dir="ltr"
+            placeholder="למשל: 0501234567"
+            value={hostVoterId}
+            onChange={(e) => setHostVoterId(e.target.value)}
+          />
+        )}
+      </FieldRow>
+      <ToggleRow
+        title="הנחיות בתחתית המסך"
+        hint="מספר החיוג והקוד, לאורך כל המשחק"
+        checked={showBottomInstructions}
+        onChange={(on) => {
+          setShowBottomInstructions(on);
+          if (on) setShowBottomButtons(false); // סותר את שורת הכפתורים
+        }}
+      />
+      <ToggleRow
+        title="שורת כפתורי פקודה בתחתית המסך"
+        hint="כפתורים קטנים לפקודות המנחה. לא יחד עם ההנחיות"
+        checked={showBottomButtons}
+        onChange={(on) => {
+          setShowBottomButtons(on);
+          if (on) setShowBottomInstructions(false); // סותר את ההנחיות
+        }}
+      />
+      <ToggleRow title="הצגת QR / קוד" checked={showQr} onChange={setShowQr} />
+      {loadBlockRow}
+    </SetCard>
+  );
 
-      {/* מעברים אוטומטיים — ברירת המחדל מקובץ המשחק, ניתנת לשינוי למשחק הזה */}
-      <div className="online-subhead">מעברים אוטומטיים</div>
-      <label className="online-check">
-        <input
-          type="checkbox"
-          checked={autoTransition.showAnswersAfterQuestion}
-          onChange={(e) => patchAuto({ showAnswersAfterQuestion: e.target.checked })}
-        />
-        <span>הצגת התשובות אוטומטית לאחר הצגת השאלה</span>
-      </label>
-      <label className="online-check">
-        <input
-          type="checkbox"
-          checked={autoTransition.startTimerAfterLastAnswer}
-          onChange={(e) => patchAuto({ startTimerAfterLastAnswer: e.target.checked })}
-        />
-        <span>התחלת הטיימר אוטומטית לאחר התשובה האחרונה</span>
-      </label>
-      <label className="online-check">
-        <input
-          type="checkbox"
-          checked={autoTransition.showCorrectAnswerAfterTimer}
-          onChange={(e) => patchAuto({ showCorrectAnswerAfterTimer: e.target.checked })}
-        />
-        <span>הצגת התשובה הנכונה אוטומטית לאחר סיום הטיימר</span>
-      </label>
-      <label className="online-check online-check--auto-next">
-        <input
-          type="checkbox"
-          checked={autoTransition.nextSlide.active}
-          onChange={(e) =>
-            patchAuto({ nextSlide: { ...autoTransition.nextSlide, active: e.target.checked } })
-          }
-        />
-        <span>מעבר אוטומטי לשקופית הבאה — לאחר</span>
-        <input
-          type="number"
-          min="1"
-          max="120"
-          value={autoTransition.nextSlide.seconds}
-          onChange={(e) =>
-            patchAuto({
-              nextSlide: {
-                ...autoTransition.nextSlide,
-                seconds: Math.max(1, Math.min(120, Number(e.target.value) || 6)),
-              },
-            })
-          }
-        />
-        <span>שניות</span>
-      </label>
-      <label className="online-check online-check--auto-next">
-        <input
-          type="checkbox"
-          checked={autoTransition.media.image.active}
-          onChange={(e) => patchAutoImage({ active: e.target.checked })}
-        />
-        <span>מעבר אוטומטי בתמונת מדיה — לאחר</span>
-        <input
-          type="number"
-          min="1"
-          max="120"
-          value={autoTransition.media.image.seconds}
-          onChange={(e) =>
-            patchAutoImage({ seconds: Math.max(1, Math.min(120, Number(e.target.value) || 5)) })
-          }
-        />
-        <span>שניות</span>
-      </label>
-      <label className="online-check">
-        <input
-          type="checkbox"
-          checked={autoTransition.media.video.playToEnd}
-          onChange={(e) => patchAutoVideo(e.target.checked)}
-        />
-        <span>סרטון מדיה מתנגן עד הסוף ואז עובר אוטומטית</span>
-      </label>
-    </>
+  // מעברים אוטומטיים: ברירת המחדל מקובץ המשחק, וכאן משנים אותה למשחק הזה.
+  const autoCard = (
+    <SetCard icon="⏩" tone="sky" title="מעברים אוטומטיים" subtitle="מה מתקדם לבד, בלי ללחוץ על רווח">
+      <ToggleRow
+        title="הצגת התשובות לאחר הצגת השאלה"
+        checked={autoTransition.showAnswersAfterQuestion}
+        onChange={(on) => patchAuto({ showAnswersAfterQuestion: on })}
+      />
+      <ToggleRow
+        title="התחלת הטיימר לאחר התשובה האחרונה"
+        checked={autoTransition.startTimerAfterLastAnswer}
+        onChange={(on) => patchAuto({ startTimerAfterLastAnswer: on })}
+      />
+      <ToggleRow
+        title="הצגת התשובה הנכונה בסוף הטיימר"
+        checked={autoTransition.showCorrectAnswerAfterTimer}
+        onChange={(on) => patchAuto({ showCorrectAnswerAfterTimer: on })}
+      />
+      <ToggleRow
+        title="מעבר לשקופית הבאה"
+        checked={autoTransition.nextSlide.active}
+        onChange={(on) => patchAuto({ nextSlide: { ...autoTransition.nextSlide, active: on } })}
+        extra={
+          <SecondsInput
+            label="מעבר לשקופית הבאה, לאחר כמה שניות"
+            value={autoTransition.nextSlide.seconds}
+            fallback={6}
+            onChange={(seconds) => patchAuto({ nextSlide: { ...autoTransition.nextSlide, seconds } })}
+          />
+        }
+      />
+      <ToggleRow
+        title="מעבר בתמונת מדיה"
+        checked={autoTransition.media.image.active}
+        onChange={(on) => patchAutoImage({ active: on })}
+        extra={
+          <SecondsInput
+            label="מעבר בתמונת מדיה, לאחר כמה שניות"
+            value={autoTransition.media.image.seconds}
+            fallback={5}
+            onChange={(seconds) => patchAutoImage({ seconds })}
+          />
+        }
+      />
+      <ToggleRow
+        title="סרטון מדיה מתנגן עד הסוף ואז ממשיך"
+        checked={autoTransition.media.video.playToEnd}
+        onChange={patchAutoVideo}
+      />
+    </SetCard>
+  );
+
+  // קריינות (רק במשחק שיש בו): ההשתקה והעוצמה חלות מיד, כמו בתפריט ESC.
+  const narrationCard = narration ? (
+    <SetCard icon="🎙️" tone="rose" title="קריינות" subtitle="חל מיד, גם באמצע המשחק">
+      <ToggleRow
+        title="קריינות פעילה"
+        hint={
+          narration.muted
+            ? 'הקריין שותק במשחק הזה. משחקים אחרים לא מושפעים'
+            : 'הקריין מקריא את השאלות, התשובות ומהלך המשחק'
+        }
+        checked={!narration.muted}
+        onChange={(on) => narration.onMutedChange(!on)}
+      />
+      <FieldRow title="עוצמת הקריינות" hint="נפרדת מעוצמת הסאונד של המשחק" dim={narration.muted}>
+        {(id) => (
+          <VolumeSlider
+            id={id}
+            value={narration.volume}
+            disabled={narration.muted}
+            onChange={narration.onVolumeChange}
+          />
+        )}
+      </FieldRow>
+    </SetCard>
+  ) : null;
+
+  // הכרטיסים בשתי עמודות: בטופס המלא, ובחלון ההגדרות המתקדמות (בלי הקריינות,
+  // שבמסכים האלה יש לה פס משלה במסך עצמו).
+  const settingsGrid = (withNarration: boolean) => (
+    <div className="set-grid">
+      <div className="set-col">
+        {onlinePhone ? phoneHostCard : playersCard}
+        {withNarration && narrationCard}
+      </div>
+      <div className="set-col">{autoCard}</div>
+    </div>
   );
 
   const advancedButton = (
@@ -613,7 +572,7 @@ export function SettingsScreen({
           </button>
         </div>
         <div className="settings-modal-body">
-          {onlinePhone ? phoneAdvancedFields : columns}
+          {settingsGrid(false)}
           <MediaCachePanel />
         </div>
         <button className="picker-button settings-modal-done" onClick={() => setAdvancedOpen(false)}>
@@ -623,6 +582,9 @@ export function SettingsScreen({
     </div>
   ) : null;
 
+  // במסכים הבהירים (איך משחקים? · דמה · טלפונים) הקריינות היא פס קטן במסך עצמו.
+  const narrationStrip = narration ? <NarrationStrip narration={narration} /> : null;
+
   // מסך בחירת מצב הפעלה — אופליין/EXE עם גשר קליקרים, לפני תחילת המשחק.
   // "האם הריסיבר מחובר?" כן ⇒ הפעלת השלטים (RF317); לא ⇒ מצב דמה.
   if (clickerCapable && mode === 'start') {
@@ -630,7 +592,7 @@ export function SettingsScreen({
       <div className="screen settings-screen clicker-intro-screen">
         {overlay}
         <div className="screen-content clicker-intro">
-          <div className="clicker-intro-card">
+          <div className={`clicker-intro-card${narration ? ' clicker-intro-card--compact' : ''}`}>
             <div className="clicker-intro-icon" aria-hidden="true">
               🎛️
             </div>
@@ -689,6 +651,8 @@ export function SettingsScreen({
               </button>
             </div>
 
+            {narrationStrip}
+
             <div className="clicker-intro-advanced">
               {guideButton}
               {advancedButton}
@@ -724,6 +688,8 @@ export function SettingsScreen({
               להפעלת המשחק דוגמא יש ללחוץ על ״התחל משחק״ ומקש רווח להתקדמות כל שלב במשחק
             </p>
           </div>
+
+          {narrationStrip}
 
           <div className="demo-intro-actions">
             {actionButtons}
@@ -761,6 +727,8 @@ export function SettingsScreen({
             מספר שלטים מקסימלי להפעלה: <b>{maxParticipants}</b>
           </div>
 
+          {narrationStrip}
+
           <div className="online-actions">
             {advancedButton}
             {actionButtons}
@@ -773,18 +741,273 @@ export function SettingsScreen({
 
   // הטופס המלא — ⚙ באמצע משחק, או מסך פתיחה של משחק אונליין בלי קוד
   return (
-    <div className="screen settings-screen">
+    <div className="screen settings-screen settings-screen--form">
+      <span className="set-orb set-orb--a" aria-hidden="true" />
+      <span className="set-orb set-orb--b" aria-hidden="true" />
       {overlay}
-      <div className="screen-content demo-settings">
-        <h1 className="demo-title">הגדרות משחק ⚙</h1>
-        <p className="demo-game-name">
-          משחק: <strong>{game.name}</strong> · {game.questions.length} שקופיות
-        </p>
-        {columns}
-        {actionButtons}
-        {guideButton}
-        {pickAnotherLink}
+      <div className="screen-content set-form">
+        <header className="set-hero">
+          <span className="set-hero-badge" aria-hidden="true">
+            <GearIcon />
+          </span>
+          <div className="set-hero-text">
+            <h1 className="set-hero-title">הגדרות משחק</h1>
+            <div className="set-hero-chips">
+              <span className="set-chip set-chip--game" title={game.name}>
+                🎮 <bdi>{game.name}</bdi>
+              </span>
+              <span className="set-chip">{game.questions.length} שקופיות</span>
+            </div>
+          </div>
+        </header>
+
+        {settingsGrid(true)}
+
+        <footer className="set-footer">
+          <div className="set-actions">
+            {mode === 'ingame' ? (
+              <>
+                <button className="set-btn set-btn--primary" onClick={save}>
+                  ▶ המשך משחק
+                </button>
+                <button
+                  className="set-btn set-btn--danger settings-restart"
+                  onClick={() => onRestart?.(buildSettings())}
+                >
+                  🔄 התחלת המשחק מחדש
+                </button>
+              </>
+            ) : (
+              <button className="set-btn set-btn--primary" onClick={save}>
+                ▶ התחל משחק
+              </button>
+            )}
+          </div>
+          {hostScreenLink}
+          {guideButton}
+          {pickAnotherLink}
+        </footer>
       </div>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// אבני הבניין של המסך: כרטיס, שורת מתג, שורת שדה, עוצמה ופס הקריינות.
+// הצבעים במשתני CSS (‎--set-*‎), כך שאותם רכיבים כהים בטופס המלא ובהירים
+// במסכי הפתיחה ובחלון ההגדרות המתקדמות.
+// ---------------------------------------------------------------------------
+
+/** מילוי פס הגרירה עד הערך (‎--fill‎, באחוזים). */
+function rangeFill(percent: number): CSSProperties {
+  return { '--fill': `${Math.min(100, Math.max(0, percent))}%` } as CSSProperties;
+}
+
+interface SetCardProps {
+  icon: string;
+  tone: 'violet' | 'rose' | 'sky';
+  title: string;
+  subtitle?: string;
+  children: ReactNode;
+}
+
+/** כרטיס הגדרות: אייקון, כותרת ושורת הסבר, ומתחתם שורות מופרדות בקו. */
+function SetCard({ icon, tone, title, subtitle, children }: SetCardProps) {
+  return (
+    <section className={`set-card set-card--${tone}`}>
+      <header className="set-card-head">
+        <span className="set-card-icon" aria-hidden="true">
+          {icon}
+        </span>
+        <div className="set-card-titles">
+          <h2 className="set-card-title">{title}</h2>
+          {subtitle !== undefined && <p className="set-card-sub">{subtitle}</p>}
+        </div>
+      </header>
+      <div className="set-rows">{children}</div>
+    </section>
+  );
+}
+
+interface SwitchProps {
+  id: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  disabled?: boolean;
+}
+
+/** מתג (checkbox עם role="switch"): הכפתור עובר לשמאל כשהוא דולק, כמו ב-RTL בטלפון. */
+function Switch({ id, checked, onChange, disabled = false }: SwitchProps) {
+  return (
+    <span className="set-switch">
+      <input
+        id={id}
+        type="checkbox"
+        role="switch"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span className="set-switch-track" aria-hidden="true">
+        <span className="set-switch-knob" />
+      </span>
+    </span>
+  );
+}
+
+interface ToggleRowProps {
+  title: string;
+  hint?: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  disabled?: boolean;
+  /** פקד נוסף בשורה (מספר שניות), בין הטקסט למתג; מעומעם כשהמתג כבוי. */
+  extra?: ReactNode;
+}
+
+/** שורה עם מתג: הטקסט מימין (לחיצה עליו מחליפה), המתג בקצה השמאלי. */
+function ToggleRow({ title, hint, checked, onChange, disabled = false, extra }: ToggleRowProps) {
+  const id = useId();
+  return (
+    <div className={`set-row${checked ? ' set-row--on' : ''}${disabled ? ' set-row--disabled' : ''}`}>
+      <label className="set-row-text" htmlFor={id}>
+        <span className="set-row-title">{title}</span>
+        {hint !== undefined && <span className="set-row-hint">{hint}</span>}
+      </label>
+      {extra !== undefined && <span className="set-row-extra">{extra}</span>}
+      <Switch id={id} checked={checked} onChange={onChange} disabled={disabled} />
+    </div>
+  );
+}
+
+interface FieldRowProps {
+  title: string;
+  hint?: string;
+  /** מעומעם (למשל עוצמת קריינות מושתקת). */
+  dim?: boolean;
+  /** הפקד עצמו; מקבל את ה-id שהתווית מצביעה עליו. */
+  children: (id: string) => ReactNode;
+}
+
+/** שורה עם שדה (טקסט, מספר או פס גרירה) בקצה השמאלי. */
+function FieldRow({ title, hint, dim = false, children }: FieldRowProps) {
+  const id = useId();
+  return (
+    <div className={`set-row set-row--field${dim ? ' set-row--disabled' : ''}`}>
+      <label className="set-row-text" htmlFor={id}>
+        <span className="set-row-title">{title}</span>
+        {hint !== undefined && <span className="set-row-hint">{hint}</span>}
+      </label>
+      <span className="set-row-control">{children(id)}</span>
+    </div>
+  );
+}
+
+interface SecondsInputProps {
+  label: string;
+  value: number;
+  /** ערך ריק או לא מספרי. */
+  fallback: number;
+  onChange: (seconds: number) => void;
+}
+
+/** «לאחר [N] שניות» בשורת מעבר אוטומטי (1–120). */
+function SecondsInput({ label, value, fallback, onChange }: SecondsInputProps) {
+  return (
+    <span className="set-seconds">
+      <span>לאחר</span>
+      <input
+        className="set-input set-input--num"
+        type="number"
+        min="1"
+        max="120"
+        aria-label={label}
+        value={value}
+        onChange={(e) => onChange(Math.max(1, Math.min(120, Number(e.target.value) || fallback)))}
+      />
+      <span>שניות</span>
+    </span>
+  );
+}
+
+interface VolumeSliderProps {
+  id?: string;
+  value: number;
+  disabled: boolean;
+  onChange: (volume: number) => void;
+}
+
+/** עוצמה 0–1: רמקול שקט מימין (המינימום ב-RTL), רמקול חזק משמאל, והאחוז. */
+function VolumeSlider({ id, value, disabled, onChange }: VolumeSliderProps) {
+  const percent = Math.round(value * 100);
+  return (
+    <span className={`set-volume${disabled ? ' set-volume--off' : ''}`}>
+      <SpeakerIcon loud={false} />
+      <input
+        {...(id !== undefined ? { id } : { 'aria-label': 'עוצמת הקריינות' })}
+        className="set-range"
+        type="range"
+        min="0"
+        max="1"
+        step="0.05"
+        value={value}
+        disabled={disabled}
+        aria-valuetext={`${percent}%`}
+        style={rangeFill(percent)}
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
+      <SpeakerIcon loud />
+      <span className="set-volume-value" dir="ltr">
+        {percent}%
+      </span>
+    </span>
+  );
+}
+
+/** פס הקריינות במסכים הבהירים: מתג ועוצמה בשורה אחת. */
+function NarrationStrip({ narration }: { narration: NarrationControl }) {
+  const id = useId();
+  return (
+    <div className={`set-strip${narration.muted ? ' set-strip--muted' : ''}`} role="group" aria-label="קריינות">
+      <span className="set-strip-icon" aria-hidden="true">
+        🎙️
+      </span>
+      <label className="set-strip-label" htmlFor={id}>
+        קריינות
+      </label>
+      <Switch id={id} checked={!narration.muted} onChange={(on) => narration.onMutedChange(!on)} />
+      <span className="set-strip-divider" aria-hidden="true" />
+      <VolumeSlider value={narration.volume} disabled={narration.muted} onChange={narration.onVolumeChange} />
+    </div>
+  );
+}
+
+/** רמקול (SVG, זהה בכל מחשב); עם גל שני כשהוא «חזק». */
+function SpeakerIcon({ loud }: { loud: boolean }) {
+  return (
+    <svg className="set-volume-icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M3.5 9.2h3.6L12 5.1v13.8l-4.9-4.1H3.5z" fill="currentColor" />
+      <path d="M15.4 9.3a3.8 3.8 0 0 1 0 5.4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+      {loud && (
+        <path d="M18.2 6.6a7.6 7.6 0 0 1 0 10.8" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+      )}
+    </svg>
+  );
+}
+
+/** גלגל שיניים לכותרת המסך (SVG, זהה בכל מחשב). */
+function GearIcon() {
+  return (
+    <svg viewBox="0 0 48 48" aria-hidden="true">
+      <g fill="currentColor">
+        {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
+          <rect key={deg} x="20.5" y="4" width="7" height="11" rx="2.2" transform={`rotate(${deg} 24 24)`} />
+        ))}
+        <path
+          fillRule="evenodd"
+          d="M24 10.5a13.5 13.5 0 1 0 0 27a13.5 13.5 0 1 0 0-27zm0 8a5.5 5.5 0 1 1 0 11a5.5 5.5 0 1 1 0-11z"
+        />
+      </g>
+    </svg>
   );
 }
