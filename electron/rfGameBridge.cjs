@@ -28,7 +28,7 @@ const QUIZ_SINGLE = { quiz: 2, p1: 10, p2: -1, newQuiz: 1 };
 const STATUS_CODES = { connected: 9, disconnected: 10, connecting: 11, not_connected: 12 };
 
 /**
- * @typedef {{ type: number, min: number, max: number, path: string | null, sn: string | null }} SavedSlot
+ * @typedef {{ type: number, min: number, max: number, path: string | null, sn: string | null, skip305?: boolean }} SavedSlot
  * @typedef {{ enabled: boolean, slots: SavedSlot[] }} RfGameConfig
  */
 
@@ -67,6 +67,7 @@ function normalizeConfig(raw) {
         max,
         path: typeof r.path === 'string' && r.path !== '' ? r.path : null,
         sn: typeof r.sn === 'string' && r.sn !== '' ? r.sn : null,
+        ...(type === 3 && r.skip305 === true ? { skip305: true } : {}),
       });
     }
   }
@@ -129,7 +130,7 @@ function createRfGameBridge(opts) {
   const setI = opts.setInterval ?? setInterval;
   const clearI = opts.clearInterval ?? clearInterval;
   const setT = opts.setTimeout ?? setTimeout;
-  /** @type {{ id: string, cfg: SavedSlot, path: string | null, sn: string | null, open: boolean }[]} */
+  /** @type {{ id: string, cfg: SavedSlot, path: string | null, sn: string | null, open: boolean, snTried?: boolean }[]} */
   let slots = [];
   let active = false;
   let scanning = false;
@@ -192,13 +193,14 @@ function createRfGameBridge(opts) {
   }
 
   /**
-   * @param {{ id: string, cfg: SavedSlot, path: string | null, sn: string | null, open: boolean }} slot
+   * @param {{ id: string, cfg: SavedSlot, path: string | null, sn: string | null, open: boolean, snTried?: boolean }} slot
    * @param {string} path
    * @param {string} via
    */
   async function openSlot(slot, path, via) {
     const { type, min, max } = slot.cfg;
-    const r = await opts.host.send({ cmd: 'open', rid: slot.id, path, type, min, max });
+    const skip305 = slot.cfg.skip305 === true ? 1 : 0;
+    const r = await opts.host.send({ cmd: 'open', rid: slot.id, path, type, min, max, skip305 });
     if (r.ok !== true) {
       log(`[rf-game] ${slot.id}: הפתיחה נכשלה (${String(r.error ?? '')})`);
       return;
@@ -206,7 +208,9 @@ function createRfGameBridge(opts) {
     slot.path = path;
     slot.open = true;
     snByPath.delete(path);
-    if (slot.sn === null) {
+    // פעם אחת לכל חריץ: ריסיבר שלא עונה על SN (317) לא מעכב כל חזרה אחרי ניתוק.
+    if (slot.sn === null && !slot.snTried) {
+      slot.snTried = true;
       const s = await opts.host.send({ cmd: 'readSn', rid: slot.id });
       if (s.ok === true && typeof s.sn === 'string') slot.sn = s.sn;
     }

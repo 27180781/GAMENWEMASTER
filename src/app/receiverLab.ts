@@ -101,6 +101,8 @@ export interface RfGameSlot {
   max: number;
   path: string | null;
   sn: string | null;
+  /** 317 בלבד: הפתיחה מדלגת על הבדיקה של 303S/305V (מהירה יותר). חסר = כמו קודם. */
+  skip305?: boolean;
 }
 /** הבחירה של המחשב הזה: המשחק קולט דרך הרכיב החדש במקום RF317SocketForm. */
 export interface RfGameConfig {

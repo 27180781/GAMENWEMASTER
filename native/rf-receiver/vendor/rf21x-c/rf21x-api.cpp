@@ -92,6 +92,10 @@ extern char g_rf21x_lastSnReply[160];
 // rf-receiver patch: the raw reply of the last serial-number read.
 const char *rf21x_lastSnReply() { return g_rf21x_lastSnReply; }
 
+// rf-receiver patch: the next rf21x_open of a 219/317 skips the 303S/305V probe.
+extern bool g_rf219_skip305v;
+void rf21x_setSkip305v(int on) { g_rf219_skip305v = (on != 0); }
+
 // rf-receiver patch: the next package the receiver sent that did not become a
 // message ("<why> XX XX .."). 1 when one was copied into out, else 0.
 int rf21x_takeDropped(rf21x_Device device, char *out, int size)

@@ -8,6 +8,11 @@
 
 char AllIdQuData[100][110];
 
+// rf-receiver patch: when set, open() skips the 303S/305V probe and goes
+// straight to the 219/317 sequence (a 317 never answers the probe, and waiting
+// for it costs about half a second). Off by default: the probe stays as it was.
+bool g_rf219_skip305v = false;
+
 void RF219::dataRecvEvent(AbstractGsp *gsp, unsigned char *data, int length)
 {
     //printf("event\n");
@@ -463,6 +468,10 @@ bool RF219::open(const std::string port, int minId, int maxId)
 	unsigned char cmdStatus303s305v[]={0x71};
 	unsigned char retStatus303s305v[10]={0};
 
+	if (g_rf219_skip305v)
+	{
+		goto failsafe_219;
+	}
 	if (_sp.open(port, 750000) == false)
 	{
 		goto failsafe_219;
