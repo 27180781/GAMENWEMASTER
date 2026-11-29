@@ -38,8 +38,9 @@ describe('letterToButton', () => {
 });
 
 describe('normalizeConfig', () => {
-  it('דולק רק עם חריץ תקין אחד לפחות', () => {
-    expect(g.normalizeConfig({ enabled: true, slots: [] }).enabled).toBe(false);
+  it('דולק בלי חריצים = חיבור אוטומטי; כל דבר אחר כבוי', () => {
+    expect(g.normalizeConfig({ enabled: true, slots: [] })).toEqual({ enabled: true, slots: [] });
+    expect(g.normalizeConfig({ enabled: 'yes', slots: [] }).enabled).toBe(false);
     expect(g.normalizeConfig(null)).toEqual({ enabled: false, slots: [] });
     const c = g.normalizeConfig({ enabled: true, slots: [{ type: 3, min: 1, max: 40, path: 'p', sn: '12345678' }] });
     expect(c).toEqual({ enabled: true, slots: [{ type: 3, min: 1, max: 40, path: 'p', sn: '12345678' }] });
@@ -176,6 +177,47 @@ describe('createRfGameBridge', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(b.sent.filter((c) => c.cmd === 'open')).toHaveLength(2);
     expect(b.sent.filter((c) => c.cmd === 'readSn' && c.rid === 'g1')).toHaveLength(1);
+  });
+
+  it('חיבור אוטומטי: כל ריסיבר שמחובר נפתח ב-1–650, בלי קריאת SN', async () => {
+    const b = makeBridge([
+      { path: 'p1', receiver: true },
+      { path: 'p2', receiver: true },
+      { path: 'x', receiver: false },
+    ]);
+    await b.bridge.start({ enabled: true, slots: [] });
+    const opens = b.sent.filter((c) => c.cmd === 'open');
+    expect(opens).toHaveLength(2);
+    expect(opens[0]).toMatchObject({ rid: 'g1', path: 'p1', type: 3, min: 1, max: 650 });
+    expect(opens[1]).toMatchObject({ rid: 'g2', path: 'p2', type: 3, min: 1, max: 650 });
+    expect(b.sent.some((c) => c.cmd === 'readSn')).toBe(false);
+    expect(b.statuses.at(-1)).toBe('connected');
+  });
+
+  it('חיבור אוטומטי: בלי ריסיבר — מנותק, וכשמחברים אחד הוא נפתח לבד', async () => {
+    const devices: Record<string, unknown>[] = [];
+    const b = makeBridge(devices);
+    await b.bridge.start({ enabled: true, slots: [] });
+    expect(b.statuses).toEqual(['connecting', 'disconnected']);
+    devices.push({ path: 'p9', receiver: true });
+    b.bridge.handleEvent({ ev: 'gone', rid: 'none' }); // מפעיל סריקה
+    await new Promise((r) => setTimeout(r, 0));
+    expect(b.sent.find((c) => c.cmd === 'open')).toMatchObject({ rid: 'g1', path: 'p9' });
+    expect(b.statuses.at(-1)).toBe('connected');
+  });
+
+  it('חיבור אוטומטי: ריסיבר שנותק וחובר בכניסה אחרת חוזר לאותו חריץ', async () => {
+    const devices: Record<string, unknown>[] = [{ path: 'p1', receiver: true }];
+    const b = makeBridge(devices);
+    await b.bridge.start({ enabled: true, slots: [] });
+    devices.length = 0;
+    devices.push({ path: 'p2', receiver: true });
+    b.bridge.handleEvent({ ev: 'gone', rid: 'g1' });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(b.sent.filter((c) => c.cmd === 'open').map((c) => [c.rid, c.path])).toEqual([
+      ['g1', 'p1'],
+      ['g1', 'p2'],
+    ]);
   });
 
   it('ריסיבר שנותק → מנותק, ובסריקה הבאה חוזר', async () => {

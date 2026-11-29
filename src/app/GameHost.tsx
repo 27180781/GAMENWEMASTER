@@ -3893,7 +3893,12 @@ export function GameHost({
             שהוא מחובר *אלינו* — ראו clickerLink.ts. */}
         {useClicker && effClickerStatus !== 'connected' && clickerLinkHint !== null && (
           <div className="conn-warnings">
-            <div className="conn-warning conn-warning--error">⛔ {clickerLinkHint}</div>
+            {/* «…» בסוף = בתהליך (מתחבר), לא תקלה: חיווי רך במקום אדום. */}
+            {clickerLinkHint.endsWith('…') ? (
+              <div className="conn-warning conn-warning--warn">⏳ {clickerLinkHint}</div>
+            ) : (
+              <div className="conn-warning conn-warning--error">⛔ {clickerLinkHint}</div>
+            )}
           </div>
         )}
         {stage === 'opening' && (

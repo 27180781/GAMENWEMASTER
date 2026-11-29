@@ -19,13 +19,19 @@ export function useClickerLink(): string | null {
   const [dongle, setDongle] = useState<string | null>(null);
   const [software, setSoftware] = useState<boolean | null>(null);
   const [server, setServer] = useState<ClickerServerState | null>(null);
+  /** הרכיב החדש (rf-receiver) הוא שמחובר במקום RF317SocketForm. */
+  const [newReceiver, setNewReceiver] = useState(false);
 
   useEffect(() => {
     if (!isDesktopClicker()) return undefined;
     const offEvent = onClickerEvent((ev) => {
       if (ev.type === 'status') setDongle(ev.status);
     });
-    const offClient = onReceiverClient((info) => setSoftware(info.connected));
+    const offClient = onReceiverClient((info) => {
+      setSoftware(info.connected);
+      if (info.who === 'rf-receiver') setNewReceiver(true);
+      else if (info.connected) setNewReceiver(false);
+    });
     const offServer = onClickerServer(setServer);
     return () => {
       offEvent();
@@ -34,5 +40,5 @@ export function useClickerLink(): string | null {
     };
   }, []);
 
-  return clickerLinkMessage(software, dongle, server);
+  return clickerLinkMessage(software, dongle, server, newReceiver);
 }

@@ -1415,7 +1415,8 @@ function startRfGame(config) {
       host,
       onKey: (ev) => sendToRenderer('rf317:event', ev),
       onStatus: (ev) => sendToRenderer('rf317:event', ev),
-      onClient: (connected) => sendToRenderer('rf317:client', { connected, who: connected ? 'rf-receiver' : null }),
+      // who תמיד 'rf-receiver', גם בניתוק: המשחק יודע לפיו שההודעות הן של הרכיב החדש.
+      onClient: (connected) => sendToRenderer('rf317:client', { connected, who: 'rf-receiver' }),
       log: (msg) => console.log(msg),
     });
   }
