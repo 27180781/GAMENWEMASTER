@@ -40,6 +40,17 @@ import {
   pickAmbience,
   type AmbienceRotation,
 } from './ambience.ts';
+import {
+  emptyHostMemory,
+  generalRemark,
+  hostGateOpen,
+  introRemark,
+  remarkAbout,
+  revealRemark,
+  type HostMemory,
+  type HostRevealFacts,
+  type HostSetting,
+} from './hostRemarks.ts';
 
 /** השלב החיצוני של ה-host (HostStage ב-GameHost). */
 export type NarrationStage = 'opening' | 'playing' | 'winners' | 'scoreboard';
@@ -177,6 +188,17 @@ export interface DisplayedState {
   audioUnlocked: boolean;
   /** מילון הביטויים הקבועים של הקול (bank_key → url). */
   bank: Record<string, string>;
+  /**
+   * «המנחה האינטראקטיבי» (`setting.narration.host`, ראו hostRemarks.ts); null = אין,
+   * והקריין מתנהג בדיוק כמו קודם. השדות שאחריו נקראים רק כשהוא קיים.
+   */
+  host?: HostSetting | null;
+  /** מי המהיר ביותר שצדק ומי ברצף — רק ברגע חשיפת התשובה הנכונה. */
+  hostFacts?: HostRevealFacts | null;
+  /** שמות שלושת המובילים, באותו סדר כמו `leaderIds`. */
+  leaderNames?: string[];
+  /** שמות המחוברים כרגע (במסך ההתחברות) — להערות ההיכרות. */
+  connectedNames?: string[];
 }
 
 export interface NarrationMemory {
@@ -235,6 +257,8 @@ export interface NarrationMemory {
   /** קריאות חלון ההצבעה הנוכחי — מתאפסות עם כל פתיחת הצבעה. */
   ambVoting: boolean;
   ambHurry: boolean;
+  /** הזיכרון של המנחה האינטראקטיבי (אילו הערות נאמרו, ומתי האחרונה). */
+  host: HostMemory;
 }
 
 export interface NarrationDecision {
@@ -271,6 +295,7 @@ export function emptyNarrationMemory(seed = 0): NarrationMemory {
     topId: null,
     ambVoting: false,
     ambHurry: false,
+    host: emptyHostMemory(),
   };
 }
 
@@ -348,6 +373,8 @@ export interface NarrationEvent {
    * אותו מצב ולכן מסובבות ביניהן.
    */
   situation?: string;
+  /** הערה של המנחה האינטראקטיבי: הזיכרון שלו אחרי שהיא נאמרת. */
+  host?: HostMemory;
 }
 
 interface ResolvedParts {
@@ -475,6 +502,24 @@ function reactionEvent(s: DisplayedState): NarrationEvent | null {
 }
 
 /**
+ * הערת המנחה האינטראקטיבי אחרי חשיפת התשובה הנכונה (hostRemarks.ts). רק בשאלה
+ * מנוקדת רגילה (לא סקר, לא הימור), ורק כשהתדירות מתירה.
+ */
+function hostRevealEvent(s: DisplayedState, memory: NarrationMemory): NarrationEvent | null {
+  const host = s.host;
+  if (!host || s.questionOrdinal <= 0) return null;
+  if (s.slideType === 'bet' || s.slideType === 'survey') return null;
+  const facts = s.hostFacts ?? { fastest: null, streak: null };
+  const pick =
+    revealRemark(host, s.bank, memory.host, facts, s.questionOrdinal, memory.seed) ??
+    (hostGateOpen(host, memory.host, s.questionOrdinal)
+      ? generalRemark(host, memory.host, 'general', s.questionOrdinal)
+      : null);
+  if (pick === null) return null;
+  return { key: 'host', situation: 'host', parts: pick.urls.map((url) => ({ url })), host: pick.memory };
+}
+
+/**
  * האם "יאללה, מתחילים!" עדיין ממתין: או שהמעבר ממסך הפתיחה למשחק קורה בצעד
  * הזה, או שהוא זוהה קודם והקריאה טרם נאמרה (למשל בגלל מדיה חוסמת).
  */
@@ -569,6 +614,19 @@ function candidates(s: DisplayedState, memory: NarrationMemory): NarrationEvent[
         ...(clickers ? [] : ['amb_lobby_4']),
         ...(memory.lobbyLines < LOBBY_NEARLY_AFTER ? ['amb_lobby_nearly'] : []),
       ];
+      // הערת היכרות למשתתף שכבר התחבר (המנחה האינטראקטיבי) — במקום פטפוט רגיל,
+      // לא במקום מספר המחוברים או ההוראות.
+      const intro =
+        !counted && !repeatHowto && s.host ? introRemark(s.host, memory.host, s.connectedNames ?? []) : null;
+      if (intro !== null) {
+        events.push({
+          key: `lobby:${memory.lobbyLines}`,
+          situation: 'lobbyHost',
+          parts: intro.urls.map((url) => ({ url })),
+          host: intro.memory,
+        });
+        return events;
+      }
       events.push({
         key: `lobby:${memory.lobbyLines}`,
         situation: 'lobby',
@@ -664,7 +722,17 @@ function candidates(s: DisplayedState, memory: NarrationMemory): NarrationEvent[
     const topId = s.leaderIds[0];
     // "ניקוד יורד" נותן ניקוד שבור — אומרים את ההפרש המעוגל, ואפס אינו הפרש.
     const gap = Math.round((s.leaders[0] ?? 0) - (s.leaders[1] ?? 0));
-    if (topId !== undefined && memory.topId !== null && memory.topId !== topId) {
+    let hostMemory: HostMemory | undefined;
+    const leadChanged = topId !== undefined && memory.topId !== null && memory.topId !== topId;
+    // הובלה חדשה עם המנחה האינטראקטיבי: «[שם], במקום הראשון!» במקום «יש מוביל חדש».
+    const leadPick =
+      leadChanged && s.host && (s.leaderNames?.[0] ?? '') !== ''
+        ? remarkAbout(s.host, s.bank, memory.host, s.leaderNames![0]!, 'lead', s.questionOrdinal, memory.seed)
+        : null;
+    if (leadPick !== null) {
+      parts.push(...leadPick.urls.map((url) => ({ url })));
+      hostMemory = leadPick.memory;
+    } else if (leadChanged) {
       parts.push('amb_lead_change');
     } else if (s.leaders.length >= 2 && gap === 0) {
       parts.push('amb_tie_top');
@@ -673,7 +741,7 @@ function candidates(s: DisplayedState, memory: NarrationMemory): NarrationEvent[
     } else if (s.leaders.length >= 2 && gap > 0) {
       parts.push({ pre: 'amb_lead_gap_pre', tail: pointsClipKeys(gap) });
     }
-    events.push({ key: 'leaders', parts });
+    events.push({ key: 'leaders', parts, ...(hostMemory ? { host: hostMemory } : {}) });
     return events;
   }
 
@@ -760,8 +828,15 @@ function candidates(s: DisplayedState, memory: NarrationMemory): NarrationEvent[
   if (s.phase === 'results' && s.revealCorrect) {
     const parts = correctParts(s);
     if (parts.length > 0) events.push({ key: 'correct', parts });
-    const reaction = reactionEvent(s);
-    if (reaction !== null) events.push(reaction);
+    // המנחה האינטראקטיבי: רצף או המהיר ביותר, ובלעדיהם הערה כללית — במקום תגובת
+    // האווירה הרגילה, כדי שאחרי התשובה הנכונה יישמע משפט אחד ולא שניים.
+    const host = hostRevealEvent(s, memory);
+    if (host !== null) {
+      events.push(host);
+    } else {
+      const reaction = reactionEvent(s);
+      if (reaction !== null) events.push(reaction);
+    }
   }
 
   return events;
@@ -817,6 +892,7 @@ export function narrationStep(s: DisplayedState, memory: NarrationMemory): Narra
     topId: memory.topId,
     ambVoting: newWindow ? false : memory.ambVoting,
     ambHurry: newWindow ? false : memory.ambHurry,
+    host: memory.host ?? emptyHostMemory(),
   };
 
   // קריינות כבויה/מושתקת — שקט מוחלט, בלי לזכור דבר.
@@ -901,6 +977,7 @@ export function narrationStep(s: DisplayedState, memory: NarrationMemory): Narra
       next.rotation = resolved.rotation;
       if (event.key.startsWith('lobby:')) next.lastLobby = resolved.picked;
       if (resolved.urls.length === 0) continue; // אין ולו קטע אחד — מדלגים בשקט
+      if (event.host !== undefined) next.host = event.host;
       if (event.key === 'howto') {
         next.welcomeAt = s.lobbyElapsedMs;
         next.howtoLine = next.lobbyLines;

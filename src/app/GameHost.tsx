@@ -94,9 +94,12 @@ import {
   type NarrationGroupStanding,
   type NarrationOverlay,
 } from './narration/narrationDirector.ts';
+import { longestLiveStreak } from './narration/hostRemarks.ts';
 import {
   bankClips,
   groupNameClips,
+  hostClips,
+  playableHost,
   narrationAnswers,
   narrationFunctionAction,
   narrationRevealMatches,
@@ -2718,6 +2721,7 @@ export function GameHost({
     void narration.preload([
       ...bankClips(g),
       ...groupNameClips(g),
+      ...hostClips(g),
       ...(first ? slideNarrationClips(first) : []),
     ]);
   }, [narrationActive, engine, narration]);
@@ -2913,6 +2917,31 @@ export function GameHost({
     }
     // מחשבים ניקוד רק כשבאמת מציגים מובילים/מנצחים (מיון על כל המשתתפים).
     const leaderRows = narrationOverlay === 'leaders' ? engine.getWinners(3) : [];
+    // המנחה האינטראקטיבי (hostRemarks.ts): מי המהיר ביותר שצדק ומי ברצף — רק ברגע
+    // החשיפה, כשההצבעה כבר סגורה, ורק כשבקובץ יש מנחה.
+    const host = playableHost(g, (url) => narration.hasFailed(url));
+    let hostFacts: DisplayedState['hostFacts'] = null;
+    if (host !== null && correctCount !== null && correctCount > 0 && isVotableSlide(s)) {
+      const correctIds = new Set(s.question.answers.filter((a) => a.correct).map((a) => a.id));
+      const votes = state.votesBySlide[state.currentSlideId] ?? {};
+      const fastestId =
+        correctListOrder(voteOrderRef.current.ids, votes, correctIds, removedRef.current)[0] ?? null;
+      const played: { votes: Record<string, number>; correct: Set<number> }[] = [];
+      for (const q of g.questions) {
+        if (isVotableSlide(q) && q.type !== 'bet' && q.type !== 'survey' && !q.setting.majorityDecides) {
+          const v = state.votesBySlide[q.id];
+          if (v !== undefined) {
+            played.push({ votes: v, correct: new Set(q.question.answers.filter((a) => a.correct).map((a) => a.id)) });
+          }
+        }
+        if (q.id === state.currentSlideId) break;
+      }
+      const streak = longestLiveStreak(played);
+      hostFacts = {
+        fastest: fastestId !== null ? displayName(roster, fastestId) : null,
+        streak: streak !== null ? { name: displayName(roster, streak.voterId), count: streak.count } : null,
+      };
+    }
     // דירוג הקבוצות — רק כשמסך הקבוצות מוצג, ובאותה צורה שהמסך עצמו מציג.
     let groups: NarrationGroupStanding[] = [];
     if (narrationOverlay === 'groups') {
@@ -3005,6 +3034,10 @@ export function GameHost({
       // המסך שאותו אירוע פותח כבר נחשב פתוח, והשאלה הראשונה אינה נזרקת.
       audioUnlocked: narrationUnlocked || narration.isUnlocked(),
       bank: narrationSetting?.bank ?? {},
+      host,
+      hostFacts,
+      leaderNames: leaderRows.map((w) => displayName(roster, w.voterId)),
+      connectedNames: host !== null && stage === 'opening' ? connectedIds.map((id) => displayName(roster, id)) : [],
     };
     const decision = narrationStep(display, narrationMemoryRef.current);
     narrationMemoryRef.current = decision.memory;
