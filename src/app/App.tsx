@@ -10,7 +10,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { parseGameFileLenient, type DroppedSlide, type GameFile } from '../engine/index.ts';
+import { hasNarration, parseGameFileLenient, type DroppedSlide, type GameFile } from '../engine/index.ts';
 import { DebugApp } from '../debug/DebugApp.tsx';
 import { SettingsScreen } from '../render/SettingsScreen.tsx';
 import { Stage } from '../render/Stage.tsx';
@@ -19,6 +19,7 @@ import { GameHost } from './GameHost.tsx';
 import { prefetchBackup, resolveBackupConfig } from './backup.ts';
 import { useMediaPreload } from './useMediaPreload.ts';
 import { useClickerSave } from './useClickerSave.ts';
+import { useNarrationPrefs } from './useNarrationPrefs.ts';
 import { MediaLoadBar, MediaLoadDot } from '../render/MediaLoadBar.tsx';
 import { StartupOverlay } from '../render/StartupOverlay.tsx';
 import { ErrorScreen } from '../render/ErrorScreen.tsx';
@@ -432,6 +433,13 @@ export function App() {
   const [game, setGame] = useState<GameFile | null>(null);
   /** מספרי שלטים שנקלטו בלחיצה לשמות מהבונה — נשמרים בבונה (clickerSave.ts). */
   const clickerSave = useClickerSave(game ?? pendingGame, backupUrlOverride);
+  /**
+   * הקריינות במסך ההגדרות שלפני המשחק — אותם מפתחות שהמשחק קורא (narrationPrefs.ts),
+   * כך שהשתקה או עוצמה שנבחרו לפני «התחל» נשארות במשחק. בזמן המשחק המשחק הוא
+   * שמחזיק אותן (המפתח null), וכשחוזרים למסך הזה הן נקראות שוב מהאחסון.
+   */
+  const pendingNarration = useMemo(() => pendingGame !== null && hasNarration(pendingGame), [pendingGame]);
+  const narrationPrefs = useNarrationPrefs(game === null ? (pendingGame?.id ?? null) : null);
   /** האם המשחק נטען כמשחק אופליין (ZIP) — משפיע על באנר/רישיון במשחק. */
   const [offline, setOffline] = useState(false);
   /** בעיות מדיה שזוהו בטעינה (קישורים שבורים / נכסים חסרים). */
@@ -1570,6 +1578,16 @@ export function App() {
               }
             : {})}
           {...(offline ? { onOpenGuide: () => setGuideOpen(true) } : {})}
+          {...(pendingNarration
+            ? {
+                narration: {
+                  muted: narrationPrefs.muted,
+                  volume: narrationPrefs.volume,
+                  onMutedChange: narrationPrefs.setMuted,
+                  onVolumeChange: narrationPrefs.setVolume,
+                },
+              }
+            : {})}
           onSave={(saved) => {
             persistAndSetSettings(saved);
             // ברירת מחדל — חוסמים עד סיום טעינה (מסך פתיחה + ספירה); עם ההגדרה
