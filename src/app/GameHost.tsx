@@ -94,9 +94,12 @@ import {
   type NarrationGroupStanding,
   type NarrationOverlay,
 } from './narration/narrationDirector.ts';
+import { longestLiveStreak } from './narration/hostRemarks.ts';
 import {
   bankClips,
   groupNameClips,
+  hostClips,
+  playableHost,
   narrationAnswers,
   narrationFunctionAction,
   narrationRevealMatches,
@@ -205,16 +208,14 @@ import {
   type NarrationBusy,
 } from './narrationWait.ts';
 import { askConfirm } from '../render/ConfirmDialog.tsx';
+import { useNarrationPrefs } from './useNarrationPrefs.ts';
 
 type HostStage = 'opening' | 'playing' | 'winners' | 'scoreboard';
 
 const NO_REVEAL: RevealState = { questionShown: false, answersShown: 0, revealCorrect: false };
 
-/** העדפות הקריינות של המפעיל (ESC) — נשמרות בדפדפן, לא בקובץ המשחק. */
-const NARRATION_MUTE_KEY = 'trivia.narration.muted';
 /** כל כמה זמן נדגם שעון הלובי (ms) — תדר נמוך בכוונה, ראו lobbyElapsedMs. */
 const LOBBY_SAMPLE_MS = 5_000;
-const NARRATION_VOLUME_KEY = 'trivia.narration.volume';
 /** כמה מנמיכים את סאונד המשחק בזמן שהקריין מדבר (רק כש-duck דלוק בקובץ). */
 const NARRATION_DUCK = 0.25;
 
@@ -224,14 +225,6 @@ const NARRATION_DUCK = 0.25;
  */
 function narrationSeed(): number {
   return Math.floor(Math.random() * 1_000_000);
-}
-
-function readNarrationMuted(): boolean {
-  try {
-    return window.localStorage.getItem(NARRATION_MUTE_KEY) === '1';
-  } catch {
-    return false; // דפדפן בלי אחסון — ברירת המחדל: הקריינות פועלת
-  }
 }
 
 /**
@@ -255,16 +248,6 @@ function writeGroupRailHidden(gameId: string, hidden: boolean): void {
     else window.localStorage.removeItem(GROUP_RAIL_HIDDEN_KEY + gameId);
   } catch {
     /* דפדפן בלי אחסון — ההסתרה נשארת עד סוף המשחק בלבד */
-  }
-}
-
-function readNarrationVolume(): number {
-  try {
-    const raw = window.localStorage.getItem(NARRATION_VOLUME_KEY);
-    const value = raw === null ? NaN : Number(raw);
-    return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1;
-  } catch {
-    return 1;
   }
 }
 
@@ -686,13 +669,18 @@ export function GameHost({
   /**
    * קריינות אוטומטית: פעילה רק כשקובץ המשחק מביא אותה (setting.narration
    * דלוק עם ולו קטע אחד). בלי זה כל השכבה שקטה לגמרי והמשחק מתנהג כמו תמיד.
-   * ההשתקה והווליום הם העדפת מפעיל — נשמרים ב-localStorage בין משחקים.
+   * ההשתקה והעוצמה הן העדפת מפעיל (narrationPrefs.ts): ההשתקה לכל משחק, העוצמה
+   * לכל המחשב. נשמרות רק כשהמפעיל משנה אותן — במסך ההגדרות או בתפריט ESC.
    */
   const narrationActive = useMemo(() => hasNarration(game), [game]);
   /** כמה שקופיות שאלה יש במשחק — קבוע לכל המשחק, ולא מחושב מחדש בכל הצבעה. */
   const narrationQuestionTotal = useMemo(() => questionTotal(game), [game]);
-  const [narrationMuted, setNarrationMuted] = useState(() => readNarrationMuted());
-  const [narrationVolume, setNarrationVolume] = useState(() => readNarrationVolume());
+  const {
+    muted: narrationMuted,
+    volume: narrationVolume,
+    setMuted: setNarrationMuted,
+    setVolume: setNarrationVolume,
+  } = useNarrationPrefs(game.id);
   /** הקריין מדבר כרגע (הקול עצמו) — מנמיך את סאונד המשחק (duck). */
   const [narrationSpeaking, setNarrationSpeaking] = useState(false);
   /**
@@ -2653,25 +2641,15 @@ export function GameHost({
   // -------------------------------------------------------------------------
   // קריינות: ווליום/השתקה (העדפת מפעיל), מצב דיבור, ניקוי, וטעינה מוקדמת.
   // -------------------------------------------------------------------------
+  // השמירה עצמה רק בשינוי של המפעיל (setNarrationMuted / setNarrationVolume) —
+  // משחק בלי קריינות, או משחק שלא נגעו בו, לא כותב כלום לאחסון.
   useEffect(() => {
     narration.setVolume(narrationVolume);
-    if (!narrationActive) return; // משחק בלי קריינות לא נוגע בכלום, גם לא באחסון
-    try {
-      window.localStorage.setItem(NARRATION_VOLUME_KEY, String(narrationVolume));
-    } catch {
-      /* דפדפן בלי אחסון — ההעדפה פשוט לא נשמרת */
-    }
-  }, [narration, narrationActive, narrationVolume]);
+  }, [narration, narrationVolume]);
 
   useEffect(() => {
     narration.setMuted(narrationMuted);
-    if (!narrationActive) return;
-    try {
-      window.localStorage.setItem(NARRATION_MUTE_KEY, narrationMuted ? '1' : '0');
-    } catch {
-      /* כנ"ל */
-    }
-  }, [narration, narrationActive, narrationMuted]);
+  }, [narration, narrationMuted]);
 
   useEffect(() => narration.onSpeakingChange(setNarrationSpeaking), [narration]);
 
@@ -2718,6 +2696,7 @@ export function GameHost({
     void narration.preload([
       ...bankClips(g),
       ...groupNameClips(g),
+      ...hostClips(g),
       ...(first ? slideNarrationClips(first) : []),
     ]);
   }, [narrationActive, engine, narration]);
@@ -2913,6 +2892,31 @@ export function GameHost({
     }
     // מחשבים ניקוד רק כשבאמת מציגים מובילים/מנצחים (מיון על כל המשתתפים).
     const leaderRows = narrationOverlay === 'leaders' ? engine.getWinners(3) : [];
+    // המנחה האינטראקטיבי (hostRemarks.ts): מי המהיר ביותר שצדק ומי ברצף — רק ברגע
+    // החשיפה, כשההצבעה כבר סגורה, ורק כשבקובץ יש מנחה.
+    const host = playableHost(g, (url) => narration.hasFailed(url));
+    let hostFacts: DisplayedState['hostFacts'] = null;
+    if (host !== null && correctCount !== null && correctCount > 0 && isVotableSlide(s)) {
+      const correctIds = new Set(s.question.answers.filter((a) => a.correct).map((a) => a.id));
+      const votes = state.votesBySlide[state.currentSlideId] ?? {};
+      const fastestId =
+        correctListOrder(voteOrderRef.current.ids, votes, correctIds, removedRef.current)[0] ?? null;
+      const played: { votes: Record<string, number>; correct: Set<number> }[] = [];
+      for (const q of g.questions) {
+        if (isVotableSlide(q) && q.type !== 'bet' && q.type !== 'survey' && !q.setting.majorityDecides) {
+          const v = state.votesBySlide[q.id];
+          if (v !== undefined) {
+            played.push({ votes: v, correct: new Set(q.question.answers.filter((a) => a.correct).map((a) => a.id)) });
+          }
+        }
+        if (q.id === state.currentSlideId) break;
+      }
+      const streak = longestLiveStreak(played);
+      hostFacts = {
+        fastest: fastestId !== null ? displayName(roster, fastestId) : null,
+        streak: streak !== null ? { name: displayName(roster, streak.voterId), count: streak.count } : null,
+      };
+    }
     // דירוג הקבוצות — רק כשמסך הקבוצות מוצג, ובאותה צורה שהמסך עצמו מציג.
     let groups: NarrationGroupStanding[] = [];
     if (narrationOverlay === 'groups') {
@@ -3005,6 +3009,10 @@ export function GameHost({
       // המסך שאותו אירוע פותח כבר נחשב פתוח, והשאלה הראשונה אינה נזרקת.
       audioUnlocked: narrationUnlocked || narration.isUnlocked(),
       bank: narrationSetting?.bank ?? {},
+      host,
+      hostFacts,
+      leaderNames: leaderRows.map((w) => displayName(roster, w.voterId)),
+      connectedNames: host !== null && stage === 'opening' ? connectedIds.map((id) => displayName(roster, id)) : [],
     };
     const decision = narrationStep(display, narrationMemoryRef.current);
     narrationMemoryRef.current = decision.memory;
@@ -4219,6 +4227,16 @@ export function GameHost({
               onSettingsChange(saved);
               restartGame(demoOnly || saved.crowdEnabled);
             }}
+            {...(narrationActive
+              ? {
+                  narration: {
+                    muted: narrationMuted,
+                    volume: narrationVolume,
+                    onMutedChange: setNarrationMuted,
+                    onVolumeChange: setNarrationVolume,
+                  },
+                }
+              : {})}
           />
         )}
 
