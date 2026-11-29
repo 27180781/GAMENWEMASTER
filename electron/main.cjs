@@ -1206,7 +1206,8 @@ function launchReceiver() {
   if (process.platform !== 'win32') return; // התוכנה היא Windows בלבד
   // מחשב שבחר ב«הרכיב החדש במשחק» (מסך «בדיקת ריסיברים»): בלי RF317SocketForm.
   const rfCfg = readRfGameConfig();
-  if (rfCfg.enabled) {
+  // אחרי שהרכיב החדש לא הצליח (rfGameFallen) — הרכיב הישן עד סוף ההפעלה.
+  if (rfCfg.enabled && !rfGameFallen) {
     startRfGame(rfCfg);
     return;
   }
@@ -1372,15 +1373,23 @@ function stopRfLab() {
 const rfGameBridge = require('./rfGameBridge.cjs');
 const rfGameFile = () => path.join(app.getPath('userData'), 'rf-game.json');
 
-/** @returns {import('./rfGameBridge.cjs').RfGameConfig} */
+/**
+ * ברירת המחדל (מ-2026-11-29, בקשת נסים): הרכיב החדש בחיבור אוטומטי, בכל מחשב —
+ * גם בלי קובץ, וגם בקובץ פגום. רק מי שכיבה את המתג במסך «בדיקת ריסיברים»
+ * (`enabled: false` בקובץ) נשאר עם RF317SocketForm. כלי החתימה אינו מריץ משחקים.
+ * @returns {import('./rfGameBridge.cjs').RfGameConfig}
+ */
 function readRfGameConfig() {
   if (isSealerBuild()) return { enabled: false, slots: [] };
   try {
     return rfGameBridge.normalizeConfig(JSON.parse(fs.readFileSync(rfGameFile(), 'utf8')));
   } catch {
-    return { enabled: false, slots: [] };
+    return { ...rfGameBridge.DEFAULT_CONFIG, slots: [] };
   }
 }
+
+/** הרכיב החדש לא הצליח בהפעלה הזו (רשת הביטחון של הגשר): RF317SocketForm עד שהתוכנה נסגרת. */
+let rfGameFallen = false;
 
 /** @type {ReturnType<typeof rfGameBridge.createRfGameBridge> | null} */
 let rfGame = null;
@@ -1418,6 +1427,11 @@ function startRfGame(config) {
       // who תמיד 'rf-receiver', גם בניתוק: המשחק יודע לפיו שההודעות הן של הרכיב החדש.
       onClient: (connected) => sendToRenderer('rf317:client', { connected, who: 'rf-receiver' }),
       log: (msg) => console.log(msg),
+      onFallback: (reason) => {
+        console.warn(`[rf-game] חוזר ל-RF317SocketForm: ${reason}`);
+        rfGameFallen = true;
+        launchReceiver();
+      },
     });
   }
   rfGameConfig = config;
@@ -1438,6 +1452,8 @@ function saveRfGameConfig(raw) {
   } catch (err) {
     return { ok: false, error: /** @type {Error} */ (err).message };
   }
+  // בחירה מפורשת ברכיב החדש מבטלת את החזרה לרכיב הישן מקודם בהפעלה הזו.
+  if (cfg.enabled) rfGameFallen = false;
   // כבוי בזמן שהרכיב החדש מחובר למשחק: חוזרים ל-RF317SocketForm בסגירת המסך.
   if (!cfg.enabled && rfGame?.isActive() === true) {
     stopRfGame();

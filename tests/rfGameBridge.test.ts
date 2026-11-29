@@ -11,6 +11,7 @@ type Cfg = {
   slots: { type: number; min: number; max: number; path: string | null; sn: string | null; skip305?: boolean }[];
 };
 const g = require('../electron/rfGameBridge.cjs') as {
+  DEFAULT_CONFIG: Cfg;
   letterToButton: (d: unknown) => number | null;
   normalizeConfig: (raw: unknown) => Cfg;
   planOpen: (
@@ -22,6 +23,7 @@ const g = require('../electron/rfGameBridge.cjs') as {
     stop: () => void;
     handleEvent: (ev: Record<string, unknown>) => void;
     isActive: () => boolean;
+    helperExited: (cfg: Cfg) => void;
   };
 };
 
@@ -40,8 +42,11 @@ describe('letterToButton', () => {
 describe('normalizeConfig', () => {
   it('דולק בלי חריצים = חיבור אוטומטי; כל דבר אחר כבוי', () => {
     expect(g.normalizeConfig({ enabled: true, slots: [] })).toEqual({ enabled: true, slots: [] });
-    expect(g.normalizeConfig({ enabled: 'yes', slots: [] }).enabled).toBe(false);
-    expect(g.normalizeConfig(null)).toEqual({ enabled: false, slots: [] });
+    // ברירת המחדל (2026-11-29): הרכיב החדש. רק false מפורש מכבה.
+    expect(g.normalizeConfig({ enabled: false, slots: [] }).enabled).toBe(false);
+    expect(g.normalizeConfig({ slots: [] }).enabled).toBe(true);
+    expect(g.normalizeConfig(null)).toEqual({ enabled: true, slots: [] });
+    expect(g.DEFAULT_CONFIG).toEqual({ enabled: true, slots: [] });
     const c = g.normalizeConfig({ enabled: true, slots: [{ type: 3, min: 1, max: 40, path: 'p', sn: '12345678' }] });
     expect(c).toEqual({ enabled: true, slots: [{ type: 3, min: 1, max: 40, path: 'p', sn: '12345678' }] });
   });
@@ -243,5 +248,116 @@ describe('createRfGameBridge', () => {
     expect(b.clients).toEqual([true, false]);
     b.bridge.handleEvent({ ev: 'msg', rid: 'g1', mtype: 2, keypad: 5, data: 'A' });
     expect(b.keys).toEqual([]);
+  });
+});
+
+describe('רשת ביטחון: חזרה לרכיב הישן', () => {
+  function rig(opts: { startOk?: boolean; openOk?: boolean; devices?: Record<string, unknown>[] }) {
+    const timers: (() => void)[] = [];
+    const fallbacks: string[] = [];
+    let t = 0;
+    const sent: Record<string, unknown>[] = [];
+    let stopped = 0;
+    const bridge = g.createRfGameBridge({
+      host: {
+        start: async () => opts.startOk ?? true,
+        stop: () => void (stopped += 1),
+        isRunning: () => true,
+        send: async (cmd: Record<string, unknown>) => {
+          sent.push(cmd);
+          if (cmd.cmd === 'list') return { ok: true, devices: opts.devices ?? [{ path: 'p1', receiver: true }] };
+          if (cmd.cmd === 'open') return opts.openOk === false ? { ok: false, error: 'busy' } : { ok: true };
+          return { ok: true };
+        },
+      },
+      onKey: () => undefined,
+      onStatus: () => undefined,
+      onClient: () => undefined,
+      onFallback: (r: string) => fallbacks.push(r),
+      now: () => t,
+      setInterval: () => 1,
+      clearInterval: () => undefined,
+      setTimeout: (fn: () => void) => (timers.push(fn), 1),
+    });
+    const flush = async () => {
+      while (timers.length > 0) {
+        timers.shift()?.();
+        await new Promise((r) => setTimeout(r, 0));
+      }
+    };
+    return { bridge, timers, fallbacks, flush, sent, stopped: () => stopped, advance: (ms: number) => (t += ms) };
+  }
+
+  it('הרכיב לא עולה פעמיים ברצף → חוזר לרכיב הישן, פעם אחת, ונעצר', async () => {
+    const r = rig({ startOk: false });
+    await r.bridge.start({ enabled: true, slots: [] });
+    expect(r.fallbacks).toEqual([]);
+    await r.flush();
+    expect(r.fallbacks).toHaveLength(1);
+    expect(r.bridge.isActive()).toBe(false);
+    expect(r.stopped()).toBe(1);
+  });
+
+  it('ריסיבר מחובר שלא נפתח 3 פעמים → חוזר; בלי ריסיבר מחובר — לא', async () => {
+    const r = rig({ openOk: false });
+    const cfg = { enabled: true, slots: [] };
+    await r.bridge.start(cfg);
+    r.bridge.handleEvent({ ev: 'gone', rid: 'x' });
+    await new Promise((x) => setTimeout(x, 0));
+    expect(r.fallbacks).toEqual([]);
+    r.bridge.handleEvent({ ev: 'gone', rid: 'x' });
+    await new Promise((x) => setTimeout(x, 0));
+    expect(r.fallbacks).toHaveLength(1);
+
+    const n = rig({ openOk: false, devices: [] });
+    await n.bridge.start(cfg);
+    for (let i = 0; i < 5; i++) {
+      n.bridge.handleEvent({ ev: 'gone', rid: 'x' });
+      await new Promise((x) => setTimeout(x, 0));
+    }
+    expect(n.fallbacks).toEqual([]);
+    expect(n.bridge.isActive()).toBe(true);
+  });
+
+  it('3 קריסות בתוך 5 דקות → חוזר; קריסות מפוזרות — מתאושש בכל פעם', async () => {
+    const cfg = { enabled: true, slots: [] };
+    const r = rig({});
+    await r.bridge.start(cfg);
+    for (let i = 0; i < 3; i++) {
+      r.bridge.helperExited(cfg);
+      await r.flush();
+      r.advance(60_000);
+    }
+    expect(r.fallbacks).toHaveLength(1);
+
+    const s = rig({});
+    await s.bridge.start(cfg);
+    for (let i = 0; i < 6; i++) {
+      s.bridge.helperExited(cfg);
+      await s.flush();
+      s.advance(3 * 60_000);
+    }
+    expect(s.fallbacks).toEqual([]);
+    expect(s.bridge.isActive()).toBe(true);
+  });
+});
+
+describe('עומס: לחיצות רבות בשנייה', () => {
+  it('100,000 לחיצות משני ריסיברים — כולן עוברות, בסדר, ומהר', async () => {
+    const b = makeBridge([
+      { path: 'p1', receiver: true },
+      { path: 'p2', receiver: true },
+    ]);
+    await b.bridge.start({ enabled: true, slots: [] });
+    const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+    const t0 = performance.now();
+    for (let i = 0; i < 100_000; i++) {
+      b.bridge.handleEvent({ ev: 'msg', rid: i % 2 ? 'g2' : 'g1', mtype: 2, keypad: (i % 650) + 1, data: letters[i % 8] });
+    }
+    const ms = performance.now() - t0;
+    expect(b.keys).toHaveLength(100_000);
+    expect(b.keys[99_999]).toEqual({ type: 'key', button: 8, remoteId: (99_999 % 650) + 1 });
+    // הרבה מעבר לכל קהל אמיתי (650 שלטים × כמה לחיצות בשנייה).
+    expect(ms).toBeLessThan(2000);
   });
 });
