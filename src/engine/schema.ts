@@ -58,6 +58,12 @@ export const narrationSettingSchema = z
      * את הביטוי הכללי בלי השם.
      */
     groups: z.record(z.string()).optional().default({}),
+    /**
+     * «המנחה האינטראקטיבי» (ENGINE-narration.md §4): תדירות, קטעי שמות המשתתפים
+     * והערות שנכתבו מראש. נקרא דרך readHostSetting (app/narration/hostRemarks.ts),
+     * שזורק בשקט כל דבר פגום — ולכן כאן בלי סכמה מחמירה.
+     */
+    host: z.unknown().optional(),
   })
   .passthrough();
 

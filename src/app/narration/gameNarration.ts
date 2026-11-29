@@ -7,6 +7,7 @@
 import { isVotableSlide, type GameFile, type Slide } from '../../engine/index.ts';
 import { isNarratedQuestionType, type NarrationAnswerView } from './narrationDirector.ts';
 import { isDoubleSlide } from '../villaDouble.ts';
+import { readHostSetting, type HostSetting } from './hostRemarks.ts';
 
 /** כל כתובות הקריינות של שקופית (שאלה, תשובות, תשובה נכונה), בלי ריקים. */
 export function slideNarrationClips(slide: Slide): string[] {
@@ -31,6 +32,27 @@ export function groupNameClips(game: GameFile): string[] {
   const groups = game.setting.narration?.groups;
   if (!groups) return [];
   return Object.values(groups).filter((url) => url !== '');
+}
+
+/** כל קטעי המנחה האינטראקטיבי (שמות המשתתפים וההערות), לטעינה מוקדמת. */
+export function hostClips(game: GameFile): string[] {
+  const host = readHostSetting(game.setting.narration?.host);
+  if (host === null) return [];
+  return [...Object.values(host.names), ...host.remarks.map((r) => r.url)].filter((url) => url !== '');
+}
+
+/**
+ * המנחה האינטראקטיבי מהקובץ, בלי שמות והערות שהטעינה שלהם נכשלה (כמו
+ * playableGroupClips): שם בלי קטע = לא אומרים עליו משפט, הערה שנכשלה = לא קיימת.
+ */
+export function playableHost(game: GameFile, failed: (url: string) => boolean): HostSetting | null {
+  const host = readHostSetting(game.setting.narration?.host);
+  if (host === null) return null;
+  return {
+    frequency: host.frequency,
+    names: Object.fromEntries(Object.entries(host.names).filter(([, url]) => !failed(url))),
+    remarks: host.remarks.filter((r) => !failed(r.url)),
+  };
 }
 
 /**
