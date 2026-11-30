@@ -319,3 +319,22 @@ describe('engine.getLiveVoters', () => {
     expect(engine.getState().votesBySlide[1]).toEqual({ a: 2 });
   });
 });
+
+describe('visible — הלשוניות מוצגות רק אחרי חשיפת התשובה (בקשת נסים 2026-11-30)', () => {
+  const cases: [string, Slide, GamePhase, boolean, boolean][] = [
+    ['לפני ההצבעה', TRIVIA, 'showing', false, false],
+    ['בזמן ההצבעה', TRIVIA, 'voting', false, false],
+    ['סקר עם מונה חי בזמן ההצבעה', SURVEY_LIVE, 'voting', false, false],
+    ['אחרי הסגירה ולפני החשיפה', TRIVIA, 'results', false, false],
+    ['טריוויה אחרי החשיפה', TRIVIA, 'results', true, true],
+    ['סקר אחרי החשיפה', SURVEY, 'results', true, true],
+  ];
+  for (const [name, slide, phase, revealCorrect, visible] of cases) {
+    it(name, () => {
+      const rail = buildGroupRail(input({ slide, phase, revealCorrect }));
+      expect(rail).not.toBeNull();
+      expect(rail!.visible).toBe(visible);
+    });
+  }
+});
+

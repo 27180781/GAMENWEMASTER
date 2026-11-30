@@ -1,29 +1,23 @@
 /**
- * פס הקבוצות בצד מסך השאלה — התצוגה של src/app/groupRail.ts (שם הכללים: מה
- * מוצג בכל שלב, ממי נספרים האחוזים, ולמה הניקוד קפוא עד החשיפה).
+ * לשוניות הקבוצות בצד מסך השאלה — התצוגה של src/app/groupRail.ts (שם הכללים:
+ * ממי נספרים האחוזים, ולמה הניקוד קפוא עד החשיפה).
  *
- * שורה לכל קבוצה: המקום, השם והניקוד, ולצדם עיגול לשאלה הנוכחית — טבעת עם
- * אחוז (כמה מהקבוצה ענו בזמן ההצבעה, כמה צדקו בחשיפה), או עוגה קטנה בצבעי
- * התשובות (סקר, וכל שקופית בלי תשובה נכונה). לפני ההצבעה — הדירוג בלבד.
+ * בקשת נסים 2026-11-30: הלשוניות מופיעות רק אחרי חשיפת התשובה, נכנסות מהצד אחת
+ * אחרי השנייה, ויושבות מעל המסך הקיים בלי לדחוף אותו. הן בשוליים הימניים, שם
+ * גריד התשובות (עד 1520px) לא מגיע. לכל קבוצה: המקום, השם, ופס ירוק/אדום — כמה
+ * מהקבוצה צדקו וכמה לא (טעו או לא ענו), מתוך החברים שבמשחק. בסקר, ובכל שקופית
+ * בלי תשובה נכונה, הפס מחולק בצבעי התשובות.
  *
- * כל שורה ממוקמת לפי המקום שלה (top לפי --i), והשורות נשארות ב-DOM בסדר קבוע
- * (לפי מזהה הקבוצה): כשהדירוג משתנה בחשיפה הן גולשות למקומן החדש. סידור מחדש
- * של הצמתים עצמם היה מבטל את המעבר בחלק מהשורות.
+ * כל לשונית ממוקמת לפי המקום שלה (top לפי --i), והלשוניות נשארות ב-DOM בסדר
+ * קבוע (לפי מזהה הקבוצה): כשהדירוג משתנה הן גולשות למקומן החדש.
  */
 
 import type { CSSProperties } from 'react';
 import type { GroupRailData, GroupRailMode, GroupRailRow } from '../app/groupRail.ts';
 import { FitText } from './FitText.tsx';
 
-const TITLES: Record<GroupRailMode, string> = {
-  standings: '🏆 דירוג הקבוצות',
-  answered: '✋ כמה מכל קבוצה ענו',
-  correct: '✅ כמה מכל קבוצה צדקו',
-  split: '📊 מה כל קבוצה ענתה',
-};
-
-/** עוגה קטנה: כמה מהקבוצה בחרו בכל תשובה, בצבעי המטבעות. */
-function railPieBackground(split: readonly number[], colors: readonly string[]): string | null {
+/** פס מחולק בצבעי התשובות: כמה מהקבוצה בחרו בכל תשובה. */
+function splitBackground(split: readonly number[], colors: readonly string[]): string | null {
   const total = split.reduce((sum, v) => sum + v, 0);
   if (total === 0) return null;
   let acc = 0;
@@ -32,50 +26,45 @@ function railPieBackground(split: readonly number[], colors: readonly string[]):
     acc += (value / total) * 100;
     return `${colors[i % colors.length]} ${from}% ${acc}%`;
   });
-  return `conic-gradient(${stops.join(', ')})`;
+  return `linear-gradient(to left, ${stops.join(', ')})`;
 }
 
-function Figure({ row, mode, colors }: { row: GroupRailRow; mode: GroupRailMode; colors: readonly string[] }) {
-  if (row.out) {
-    return (
-      <span className="gr-fig gr-fig--out" title="השאלה הזאת לקבוצה אחרת">
-        🔒
-      </span>
-    );
-  }
+function Bar({ row, mode, colors }: { row: GroupRailRow; mode: GroupRailMode; colors: readonly string[] }) {
+  if (row.out) return <span className="gr-bar gr-bar--out">🔒 לא משתתפת</span>;
   if (mode === 'split') {
-    const background = railPieBackground(row.split ?? [], colors);
+    const background = splitBackground(row.split ?? [], colors);
     return (
-      <span
-        className={`gr-fig gr-pie${background === null ? ' gr-pie--empty' : ''}`}
-        style={background === null ? undefined : { background }}
-      />
-    );
-  }
-  if (mode === 'answered' || mode === 'correct') {
-    return (
-      <span className={`gr-fig gr-ring gr-ring--${mode}`} style={{ '--gr-p': row.pct ?? 0 } as CSSProperties}>
-        <span className={`gr-ring-num${row.pct === 100 ? ' gr-ring-num--full' : ''}`}>
-          {row.pct === null ? '–' : `${row.pct}%`}
-        </span>
+      <span className={`gr-bar gr-bar--split${background === null ? ' gr-bar--empty' : ''}`}>
+        {background !== null && <span className="gr-bar-fill" style={{ background }} />}
       </span>
     );
   }
-  return null;
+  if (row.pct === null) return <span className="gr-bar gr-bar--empty">אין עונים</span>;
+  return (
+    <span className="gr-bar" style={{ '--gr-p': row.pct } as CSSProperties}>
+      <span className="gr-bar-ok" />
+      <span className="gr-bar-num gr-bar-num--ok">{row.pct}%</span>
+      {row.pct < 100 && <span className="gr-bar-num gr-bar-num--bad">{100 - row.pct}%</span>}
+    </span>
+  );
 }
 
 export function GroupRail({ data, colors }: { data: GroupRailData; colors: readonly string[] }) {
   // סדר קבוע ב-DOM; המקום נקבע ב---i (ראו בראש הקובץ).
   const stable = [...data.rows].sort((a, b) => (a.groupId < b.groupId ? -1 : a.groupId > b.groupId ? 1 : 0));
-  const dense = data.rows.length >= 8;
   return (
-    <aside className={`gr-rail gr-rail--${data.mode}${dense ? ' gr-rail--dense' : ''}`} aria-label="דירוג הקבוצות">
+    <aside className={`gr-rail gr-rail--${data.mode}`} aria-label="הקבוצות בשאלה">
       <div className="gr-head">
-        <span className="gr-head-title">{TITLES[data.mode]}</span>
+        {data.mode === 'split' ? (
+          <span className="gr-head-title">📊 מה ענו</span>
+        ) : (
+          <span className="gr-head-title">
+            <i className="gr-dot gr-dot--ok" /> צדקו <i className="gr-dot gr-dot--bad" /> טעו
+          </span>
+        )}
         {data.categoryCount > 1 && <span className="gr-head-cat">{data.categoryName}</span>}
       </div>
-      {/* גובה השורה מתחלק לפחות לארבע — כך שתיים-שלוש קבוצות לא נמתחות לגובה כל הפס. */}
-      <ol className="gr-rows" style={{ '--gr-n': Math.max(4, data.rows.length) } as CSSProperties}>
+      <ol className="gr-rows" style={{ '--gr-n': data.rows.length } as CSSProperties}>
         {stable.map((row) => (
           <li
             key={row.groupId}
@@ -83,17 +72,14 @@ export function GroupRail({ data, colors }: { data: GroupRailData; colors: reado
             style={{ '--i': row.rank - 1 } as CSSProperties}
           >
             <span className={`gr-rank${row.rank <= 3 ? ` gr-rank--${row.rank}` : ''}`}>{row.rank}</span>
-            <FitText className="gr-name" min={14}>
+            <FitText className="gr-name" min={13}>
               {row.name}
             </FitText>
-            <span className="gr-score">
-              <span dir="ltr">{row.score.toLocaleString('en-US')}</span> נק׳
-            </span>
-            <Figure row={row} mode={data.mode} colors={colors} />
+            <Bar row={row} mode={data.mode} colors={colors} />
           </li>
         ))}
       </ol>
-      {data.more > 0 && <div className="gr-more">ועוד {data.more} קבוצות</div>}
+      {data.more > 0 && <div className="gr-more">ועוד {data.more}</div>}
     </aside>
   );
 }

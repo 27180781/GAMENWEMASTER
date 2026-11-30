@@ -269,6 +269,8 @@ function liveGroupRail(
   if (rail.mode === 'split' && !at.revealed && !(at.voting && at.liveCounts)) return null;
   return {
     mode: rail.mode,
+    // הלשוניות מוצגות רק אחרי החשיפה, כמו במסך הראשי.
+    visible: at.revealed && rail.visible !== false,
     categoryName: rail.categoryName,
     categoryCount: rail.categoryCount,
     more: rail.more,
