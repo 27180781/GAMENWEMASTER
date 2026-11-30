@@ -18,6 +18,7 @@ import { doubleView } from '../app/villaDouble.ts';
 import { RaffleOverlay } from '../render/RaffleOverlay.tsx';
 import { SnakesLaddersBoard } from '../render/SnakesLaddersBoard.tsx';
 import { GroupConnectScreen } from '../render/GroupConnectScreen.tsx';
+import { StartupOverlay } from '../render/StartupOverlay.tsx';
 import type { RailPlayer, RevealState } from '../render/QuestionSlide.tsx';
 import type { TimerView } from '../render/TimerRing.tsx';
 import { JOIN_DIAL_DISPLAY } from '../app/urlParams.ts';
@@ -460,6 +461,39 @@ function winnersShot(style: WinnersStyle, count: number): ScreenDef {
 }
 
 export const SCREENS: ScreenDef[] = [
+  {
+    id: 'startup-loading',
+    label: 'פתיחת המשחק — טעינת המדיה',
+    build: (ctx) => ({
+      game: makeGame(ctx, [Q4]),
+      node: (
+        <StartupOverlay
+          logo={IMAGES.logo}
+          preload={{ total: 50, loaded: 31, failed: 1, done: false }}
+          retrying={false}
+          countdown={null}
+          countdownFrom={3}
+          onStartAnyway={noop}
+        />
+      ),
+    }),
+  },
+  {
+    id: 'startup-countdown',
+    label: 'פתיחת המשחק — ספירה לאחור',
+    build: (ctx) => ({
+      game: makeGame(ctx, [Q4]),
+      node: (
+        <StartupOverlay
+          logo={IMAGES.logo}
+          preload={{ total: 50, loaded: 50, failed: 0, done: true }}
+          retrying={false}
+          countdown={2}
+          countdownFrom={3}
+        />
+      ),
+    }),
+  },
   {
     id: 'lobby',
     label: 'לובי (25 מחוברים)',
