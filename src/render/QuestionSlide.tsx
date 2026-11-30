@@ -530,7 +530,7 @@ export function QuestionSlide({
   );
 
   return (
-    <div className={`q-screen${groupRail !== null ? ' q-screen--rail' : ''}${hasImage ? ' q-screen--side-image' : ''}`}>
+    <div className={`q-screen${groupRail !== null ? ' q-screen--groups' : ''}${hasImage ? ' q-screen--side-image' : ''}`}>
       <div className="q-content" ref={contentRef}>
         {/* כותרת */}
         <div className="q-header" ref={headerRef}>
@@ -716,7 +716,8 @@ export function QuestionSlide({
           ) : null}
         </div>
 
-        {groupRail !== null && <GroupRail data={groupRail} colors={RAIL_COLORS} />}
+        {/* לשוניות הקבוצות — רק אחרי החשיפה, מעל המסך ובלי לדחוף אותו (groupRail.ts) */}
+        {groupRail !== null && groupRail.visible !== false && <GroupRail data={groupRail} colors={RAIL_COLORS} />}
       </div>
 
       {/* אווטרים מתעופפים */}

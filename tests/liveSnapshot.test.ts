@@ -454,7 +454,8 @@ describe('מצב המסך למסך הצפייה', () => {
     const engine = votingOnFirst();
     const groupRail = railData('answered');
     const snap = new LiveSnapshotBuilder().build(input(engine, { groupRail }));
-    expect(snap.groupRail).toEqual(groupRail);
+    // בזמן ההצבעה הנתונים עוברים (כדי לשמור להן מקום), אבל הלשוניות מוסתרות
+    expect(snap.groupRail).toEqual({ ...groupRail, visible: false });
     expect(snap.groupRail).not.toBe(groupRail);
     const json = JSON.stringify(snap.groupRail);
     for (const phone of PHONES) expect(json).not.toContain(phone);
@@ -472,6 +473,7 @@ describe('מצב המסך למסך הצפייה', () => {
     const revealed = { reveal: { questionShown: true, answersShown: 4, revealCorrect: true } };
     expect(build('correct', revealed)?.mode).toBe('correct');
     expect(build('split', revealed)?.mode).toBe('split');
+    expect(build('correct', revealed)?.visible).toBe(true);
   });
 
   it('דירוג הקבוצות (מקש 4) עובר גם מעל מסכי הסיום, עם הקבוצות והבונוס', () => {
