@@ -1509,6 +1509,7 @@ export function App() {
             preload={mediaPreload}
             retrying={preloadRetrying}
             countdown={countdown}
+            countdownFrom={STARTUP_COUNTDOWN}
             {...(canSkipWait && countdown === null
               ? { onStartAnyway: () => setCountdown(0) }
               : {})}

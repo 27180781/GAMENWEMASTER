@@ -424,7 +424,7 @@
    בצבע הראשי סביב האותיות — אותו זוג צבעים כמו בתיבות, ולכן קריא בכל רקע של
    ערכה. בלי זה ברירת המחדל (טקסט כחול כהה) נבלעת ברקעים הכהים של אולפן וזכוכית. */
 .game-root[data-visual-theme] :is(
-  .opening-title, .lobby-title, .winners-title, .winners-col-title, .gconn-title, .startup-countdown,
+  .opening-title, .lobby-title, .winners-title, .winners-col-title, .gconn-title,
   .leader-score, .score-pts, .votes-question, .votes-col-count, .gs-title, .gs-score-num,
   .gs-leader-score, .sl-title, .sl-dice-who, .sl-win-title, .sl-result-pct
 ) {

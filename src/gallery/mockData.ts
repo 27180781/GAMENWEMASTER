@@ -34,6 +34,8 @@ export const COLOR_PRESETS: Record<string, { main: string; secondary: string }> 
   contrast: { main: '#f5c518', secondary: '#111111' },
   // בחירה גרועה של בעלים — חייבת להישאר שמישה
   'light-on-light': { main: '#e0f2fe', secondary: '#ffffff' },
+  // תיבות קרם וטקסט שחור — הספרות של ספירת הפתיחה נבלעו ברקע השחור (2026-11-30)
+  'black-text': { main: '#F5EEDC', secondary: '#000000' },
 };
 
 const NAMES = [
