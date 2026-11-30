@@ -11,6 +11,8 @@ interface GroupConnectScreenProps {
   /** groupId → כמה הצטרפו. */
   counts: Record<string, number>;
   total: number;
+  /** שורת הסבר למפעיל ולקהל (למשל בפתיחת «סולמות וחבלים»: רווח מתחיל). */
+  hint?: string | undefined;
   /** בלי פעולות (מסך הצפייה) — אין כפתורי סגירה ואיפוס. */
   onReset?: (() => void) | undefined;
   onClose?: (() => void) | undefined;
@@ -34,6 +36,7 @@ export function GroupConnectScreen({
   groups,
   counts,
   total,
+  hint,
   onReset,
   onClose,
 }: GroupConnectScreenProps) {
@@ -64,6 +67,8 @@ export function GroupConnectScreen({
           })}
           {groups.length === 0 && <p className="gconn-empty">אין קבוצות בקטגוריה זו</p>}
         </div>
+
+        {hint !== undefined && <p className="gconn-hint">{hint}</p>}
 
         <div className="gconn-footer">
           <span className="gconn-total">סה״כ מחוברים: <b>{total}</b></span>

@@ -15,7 +15,7 @@
  */
 
 import type { RosterData } from './roster.ts';
-import { playerGroupNames } from './roster.ts';
+import { addCategory, addGroup, assignGroup, playerGroupNames } from './roster.ts';
 
 /** מספר המשבצות בלוח ברירת המחדל. */
 export const BOARD_SIZE = 30;
@@ -63,6 +63,8 @@ export interface GroupProgress {
   position: number;
   /** האם הקבוצה סיימה את הלוח. */
   finished: boolean;
+  /** המקום במרוץ, מ-1. קבוצות באותה משבצת (שלא סיימו) חולקות מקום. */
+  place: number;
 }
 
 export interface GroupRoundResult {
@@ -86,6 +88,12 @@ export interface GroupRoundResult {
   to: number;
   /** 'ladder' = טיפס בסולם · 'snake' = החליק בחבל · null = תזוזה רגילה. */
   jump: 'ladder' | 'snake' | null;
+  /**
+   * הקבוצה הגיעה לסוף הלוח **בסבב הזה**. קבוצה שסיימה בסבב קודם נשארת בסוף
+   * (from = to = סוף הלוח) ואינה מסומנת שוב — אחרת מסך «הקבוצה המנצחת» חזר
+   * אחרי כל שאלה עד סוף המשחק.
+   */
+  finishedNow: boolean;
 }
 
 /** מצב הלוח: מיקום כל קבוצה + תוצאות הסבב האחרון (לאנימציה). */
@@ -98,6 +106,12 @@ export interface BoardState {
   lastDice: number | null;
   /** מזהה הקבוצה שזכתה בהטלה (מצב 'dice'), או null. */
   diceWinner: string | null;
+  /**
+   * סדר הקבוצות שהגיעו לסוף הלוח (הראשונה ראשונה). קבוצות שסיימו באותו סבב
+   * מסודרות לפי אחוז ההצלחה בסבב, ואז לפי סדר הקבוצות. אופציונלי כדי שלוח
+   * ממסך צפייה ישן ייקרא כרגיל.
+   */
+  finishOrder?: string[];
 }
 
 export const EMPTY_BOARD: BoardState = {
@@ -106,6 +120,7 @@ export const EMPTY_BOARD: BoardState = {
   lastRound: [],
   lastDice: null,
   diceWinner: null,
+  finishOrder: [],
 };
 
 /**
@@ -130,6 +145,59 @@ export function membersByGroup(
 /** הקטגוריה שמשמשת כחלוקה לקבוצות במשחק (הראשונה שיש בה קבוצות). */
 export function boardCategoryId(roster: RosterData): string | null {
   return roster.categories.find((c) => c.groups.length > 0)?.id ?? null;
+}
+
+/**
+ * הקבוצות שהבונה הגדיר למרוץ («שמות הקבוצות», setting.gameTypeSettings.
+ * snakesLadders.teams) נכנסות למרשם, בקטגוריה של קבוצות המשחק (אותה קטגוריה
+ * שאליה נכנסים גם השיוכים של המשתתפים מהבונה), לפי הסדר — כך הקבוצה הראשונה
+ * היא מספר 1 במסך ההתחברות. קבוצה שכבר קיימת בשם הזה לא נוספת שוב, ושום דבר
+ * לא נמחק. בלי שמות מחזיר את אותו האובייקט.
+ */
+export function ensureBoardTeams(roster: RosterData, teams: readonly string[], categoryName: string): RosterData {
+  if (teams.length === 0) return roster;
+  let r = roster;
+  let cat = r.categories.find((c) => c.name === categoryName);
+  if (cat === undefined) {
+    r = addCategory(r, categoryName);
+    cat = r.categories[r.categories.length - 1]!;
+    // הקטגוריה של המרוץ היא הראשונה שיש בה קבוצות (boardCategoryId). קטגוריה
+    // חדשה עוברת לראש הרשימה, כדי שקטגוריה ישנה מהמחשב לא תתפוס את מקומה.
+    r = { ...r, categories: [cat, ...r.categories.slice(0, -1)] };
+  }
+  const catId = cat.id;
+  for (const name of teams) {
+    const current = r.categories.find((c) => c.id === catId)!;
+    if (!current.groups.some((g) => g.name === name)) r = addGroup(r, catId, name);
+  }
+  return r;
+}
+
+/**
+ * «מי שלא בחר קבוצה משובץ לבד» (החלטת נסים 2026-11-30): כל מצביע שאינו משויך
+ * לקבוצה בקטגוריית המרוץ נכנס לקבוצה הקטנה ביותר באותו רגע (בתיקו — הקבוצה
+ * הראשונה בסדר). המצביעים מטופלים לפי סדר המזהים, כך שאותו קלט נותן תמיד אותו
+ * שיבוץ. בלי שינוי מחזיר את אותו האובייקט.
+ */
+export function autoAssignToTeams(roster: RosterData, categoryId: string, voterIds: Iterable<string>): RosterData {
+  const category = roster.categories.find((c) => c.id === categoryId);
+  if (!category || category.groups.length === 0) return roster;
+  const groupIds = new Set(category.groups.map((g) => g.id));
+  const counts = new Map(category.groups.map((g) => [g.id, 0]));
+  for (const byCat of Object.values(roster.memberships)) {
+    const g = byCat[categoryId];
+    if (g !== undefined && groupIds.has(g)) counts.set(g, (counts.get(g) ?? 0) + 1);
+  }
+  let r = roster;
+  for (const voterId of [...new Set(voterIds)].sort()) {
+    const g = r.memberships[voterId]?.[categoryId];
+    if (g !== undefined && groupIds.has(g)) continue;
+    let target = category.groups[0]!.id;
+    for (const grp of category.groups) if ((counts.get(grp.id) ?? 0) < (counts.get(target) ?? 0)) target = grp.id;
+    r = assignGroup(r, voterId, categoryId, target);
+    counts.set(target, (counts.get(target) ?? 0) + 1);
+  }
+  return r;
 }
 
 /** מחולל פסאודו-אקראי דטרמיניסטי (mulberry32) — הטלת קובייה משוחזרת. */
@@ -213,13 +281,18 @@ export function playRound(input: RoundInput): BoardState {
     return { groupId: g.id, name: g.name, correct, answered, members: members.length, percent };
   });
 
+  // קבוצה שכבר הגיעה לסוף הלוח יצאה מהמרוץ: היא לא זזה ולא מתחרה על הקובייה
+  // (אחרת, במצב קובייה, קבוצה שסיימה ועונה הכי טוב «זכתה» בכל הטלה ואף קבוצה
+  // אחרת לא התקדמה עד סוף המשחק).
+  const done = (groupId: string) => (board.positions[groupId] ?? 0) >= boardSize;
+
   // שלב ב׳: כמה צעדים כל קבוצה מתקדמת.
   let lastDice: number | null = null;
   let diceWinner: string | null = null;
   const stepsByGroup: Record<string, number> = {};
   if (progression === 'dice') {
     // רק המובילה מטילה. שובר-שוויון: מי שענתה יותר, ואז סדר הקבוצות (יציב).
-    const best = [...base].sort(
+    const best = base.filter((g) => !done(g.groupId)).sort(
       (a, b) => b.percent - a.percent || b.answered - a.answered || a.groupId.localeCompare(b.groupId),
     )[0];
     // קבוצה שאיש בה לא ענה נכון לא "מנצחת" את ההטלה — אין התקדמות בסבב.
@@ -230,7 +303,7 @@ export function playRound(input: RoundInput): BoardState {
     }
     for (const g of base) stepsByGroup[g.groupId] ??= 0;
   } else {
-    for (const g of base) stepsByGroup[g.groupId] = stepsForPercent(g.percent);
+    for (const g of base) stepsByGroup[g.groupId] = done(g.groupId) ? 0 : stepsForPercent(g.percent);
   }
 
   // שלב ג׳: הזזה על הלוח + סולמות/חבלים.
@@ -258,13 +331,22 @@ export function playRound(input: RoundInput): BoardState {
       delete lastSnake[g.groupId];
     }
     positions[g.groupId] = to;
-    return { ...g, steps, from, landed, to, jump };
+    return { ...g, steps, from, landed, to, jump, finishedNow: from < boardSize && to >= boardSize };
   });
 
-  return { positions, lastSnake, lastRound, lastDice, diceWinner };
+  const finishOrder = [...(board.finishOrder ?? [])];
+  const finishedNow = lastRound
+    .filter((r) => r.finishedNow && !finishOrder.includes(r.groupId))
+    .sort((a, b) => b.percent - a.percent);
+  for (const r of finishedNow) finishOrder.push(r.groupId);
+
+  return { positions, lastSnake, lastRound, lastDice, diceWinner, finishOrder };
 }
 
-/** דירוג הקבוצות לפי מיקום בלוח (המוביל ראשון). */
+/**
+ * דירוג הקבוצות במרוץ: קודם מי שהגיעו לסוף, לפי סדר ההגעה, ואחריהן השאר לפי
+ * המשבצת (הרחוקה ראשונה). קבוצות שלא סיימו באותה משבצת חולקות מקום.
+ */
 export function boardStandings(
   roster: RosterData,
   categoryId: string,
@@ -273,12 +355,41 @@ export function boardStandings(
 ): GroupProgress[] {
   const category = roster.categories.find((c) => c.id === categoryId);
   if (!category) return [];
-  return category.groups
+  const order = board.finishOrder ?? [];
+  const rankOf = (groupId: string) => {
+    const i = order.indexOf(groupId);
+    return i === -1 ? order.length : i;
+  };
+  const sorted = category.groups
     .map((g) => {
       const position = board.positions[g.id] ?? 0;
       return { groupId: g.id, name: g.name, position, finished: position >= boardSize };
     })
-    .sort((a, b) => b.position - a.position || a.name.localeCompare(b.name, 'he'));
+    .sort(
+      (a, b) =>
+        Number(b.finished) - Number(a.finished) ||
+        (a.finished ? rankOf(a.groupId) - rankOf(b.groupId) : 0) ||
+        b.position - a.position ||
+        a.name.localeCompare(b.name, 'he'),
+    );
+  const out: GroupProgress[] = [];
+  sorted.forEach((g, i) => {
+    const prev = out[i - 1];
+    const tie = prev !== undefined && !g.finished && !prev.finished && prev.position === g.position;
+    out.push({ ...g, place: tie ? prev.place : i + 1 });
+  });
+  return out;
+}
+
+/**
+ * האם יש מרוץ: יש קטגוריה עם לפחות שתי קבוצות ולפחות שני חברים משויכים
+ * (אחרת אין עם מי להתחרות, והלוח לא נפתח או נפתח עם קבוצה אחת).
+ */
+export function boardRaceReady(roster: RosterData): boolean {
+  const catId = boardCategoryId(roster);
+  if (catId === null) return false;
+  const byGroup = membersByGroup(roster, catId);
+  return Object.values(byGroup).filter((m) => m.length > 0).length >= 2;
 }
 
 /** האם קבוצה כלשהי סיימה את הלוח (סוף המשחק הקבוצתי). */

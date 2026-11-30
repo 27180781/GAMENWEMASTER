@@ -16,13 +16,13 @@ import { CorrectListOverlay } from '../render/CorrectListOverlay.tsx';
 import { DoubleResultOverlay } from '../render/DoubleResultOverlay.tsx';
 import { doubleView } from '../app/villaDouble.ts';
 import { RaffleOverlay } from '../render/RaffleOverlay.tsx';
-import { SnakesLaddersBoard } from '../render/SnakesLaddersBoard.tsx';
+import { SnakesLaddersBoard, SnakesLaddersFinale } from '../render/SnakesLaddersBoard.tsx';
 import { GroupConnectScreen } from '../render/GroupConnectScreen.tsx';
 import { StartupOverlay } from '../render/StartupOverlay.tsx';
 import type { RailPlayer, RevealState } from '../render/QuestionSlide.tsx';
 import type { TimerView } from '../render/TimerRing.tsx';
 import { JOIN_DIAL_DISPLAY } from '../app/urlParams.ts';
-import { playRound, EMPTY_BOARD } from '../app/snakesLadders.ts';
+import { playRound, EMPTY_BOARD, BOARD_SIZE, boardStandings } from '../app/snakesLadders.ts';
 import type { RosterData } from '../app/roster.ts';
 import { buildGroupRail, presentPlayers, type GroupRailData } from '../app/groupRail.ts';
 import {
@@ -936,6 +936,67 @@ export const SCREENS: ScreenDef[] = [
         () => <SnakesLaddersBoard board={board} groups={GROUP_LIST} progression="percent" onClose={noop} />,
         { setting: { gameType: 'snakes_ladders_team' }, roster },
       );
+    },
+  },
+  {
+    id: 'snakes-ladders-second',
+    label: 'סולמות וחבלים — קבוצה שנייה מגיעה לסוף',
+    settleMs: 5200,
+    build: (ctx) => {
+      const roster = makeRoster(true);
+      // קבוצה 1 כבר סיימה; קבוצה 2 על משבצת 29 ועונה הכי טוב — מגיעה שנייה.
+      const before = { ...EMPTY_BOARD, positions: { g1: BOARD_SIZE, g2: BOARD_SIZE - 1, g3: 11, g4: 6 }, finishOrder: ['g1'] };
+      const board = playRound({
+        roster,
+        categoryId: 'cat1',
+        votes: votesBy([4, 9, 3, 2], 30),
+        correctAnswerIds: [2],
+        progression: 'percent',
+        seed: 7,
+        board: before,
+      });
+      return withResults(
+        ctx,
+        () => <SnakesLaddersBoard board={board} groups={GROUP_LIST} progression="percent" onClose={noop} />,
+        { setting: { gameType: 'snakes_ladders_team' }, roster },
+      );
+    },
+  },
+  {
+    id: 'snakes-finale',
+    label: 'סולמות וחבלים — תוצאות המרוץ (תחילת מסך המנצחים)',
+    build: (ctx) => {
+      const roster = makeRoster(true);
+      const board = { ...EMPTY_BOARD, positions: { g1: BOARD_SIZE, g2: BOARD_SIZE, g3: 17, g4: 9 }, finishOrder: ['g2', 'g1'] };
+      const game = makeGame(ctx, [Q4]);
+      return {
+        game,
+        node: <SnakesLaddersFinale standings={boardStandings(roster, 'cat1', board)} groups={GROUP_LIST} onClose={noop} />,
+      };
+    },
+  },
+  {
+    id: 'snakes-connect',
+    label: 'סולמות וחבלים — הצטרפות לקבוצות בפתיחה',
+    build: (ctx) => {
+      const game = makeGame(ctx, [Q4]);
+      return {
+        game,
+        node: (
+          <>
+            <LobbyScreen engine={engineAt(game, 1, 'showing')} players={railPlayers(25)} />
+            <GroupConnectScreen
+              categoryName="חנוכה במשפחה"
+              groups={GROUP_LIST}
+              counts={{ g1: 4, g2: 6, g3: 3, g4: 5 }}
+              total={18}
+              hint="רווח כשכולם בחרו · מי שלא יבחר ישובץ לבד לקבוצה הקטנה"
+              onReset={noop}
+              onClose={noop}
+            />
+          </>
+        ),
+      };
     },
   },
   {

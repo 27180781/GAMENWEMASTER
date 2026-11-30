@@ -5,9 +5,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyJump,
+  autoAssignToTeams,
   BOARD_SIZE,
   boardCategoryId,
+  boardRaceReady,
   boardStandings,
+  ensureBoardTeams,
   DEFAULT_LADDERS,
   DEFAULT_SNAKES,
   EMPTY_BOARD,
@@ -292,5 +295,91 @@ describe('rebuildBoard — שחזור הלוח מגיבוי', () => {
     const b = rebuildBoard(slides, votes, new Set([1, 2]), diceOpts);
     expect(a.positions).toEqual(b.positions); // דטרמיניסטי
     expect(a.lastDice).not.toBeNull();
+  });
+});
+
+describe('קבוצה שהגיעה לסוף הלוח', () => {
+  const atEnd: BoardState = { ...EMPTY_BOARD, positions: { g1: BOARD_SIZE, g2: 3 }, finishOrder: ['g1'] };
+
+  it('מסומנת כמי שסיימה רק בסבב שבו הגיעה, ולא שוב בסבבים שאחריו', () => {
+    const b1 = round({ votes: { a: 2, b: 2 }, board: { ...EMPTY_BOARD, positions: { g1: BOARD_SIZE - 1 } } });
+    expect(b1.lastRound.find((r) => r.groupId === 'g1')!.finishedNow).toBe(true);
+    expect(b1.finishOrder).toEqual(['g1']);
+    const b2 = round({ votes: { a: 2, b: 2, c: 2 }, board: b1 });
+    expect(b2.lastRound.find((r) => r.groupId === 'g1')!.finishedNow).toBe(false);
+    expect(b2.finishOrder).toEqual(['g1']);
+  });
+
+  it('אינה זזה יותר (אחוזים)', () => {
+    const b = round({ votes: { a: 2, b: 2 }, board: atEnd });
+    const g1 = b.lastRound.find((r) => r.groupId === 'g1')!;
+    expect(g1.steps).toBe(0);
+    expect(b.positions.g1).toBe(BOARD_SIZE);
+  });
+
+  it('אינה מתחרה על הקובייה: ההטלה עוברת לקבוצה הטובה מבין השאר', () => {
+    const b = round({ progression: 'dice', votes: { a: 2, b: 2, c: 2 }, board: atEnd });
+    expect(b.diceWinner).toBe('g2');
+    expect(b.positions.g2).toBeGreaterThan(3);
+  });
+
+  it('הדירוג: מי שסיימה ראשונה במקום הראשון, גם כששתיים בסוף', () => {
+    const both: BoardState = { ...EMPTY_BOARD, positions: { g1: BOARD_SIZE, g2: BOARD_SIZE }, finishOrder: ['g2', 'g1'] };
+    const s = boardStandings(roster(), 'cat1', both);
+    expect(s.map((g) => [g.name, g.place])).toEqual([
+      ['כחול', 1],
+      ['אדום', 2],
+    ]);
+  });
+
+  it('קבוצות באותה משבצת שלא סיימו חולקות מקום', () => {
+    const s = boardStandings(roster(), 'cat1', { ...EMPTY_BOARD, positions: { g1: 5, g2: 5 } });
+    expect(s.map((g) => g.place)).toEqual([1, 1]);
+  });
+
+  it('שתי קבוצות שסיימו באותו סבב: לפי אחוז ההצלחה בסבב', () => {
+    const b = round({
+      votes: { a: 2, b: 1, c: 2, d: 2, e: 2 }, // אדום 50%, כחול 100%
+      board: { ...EMPTY_BOARD, positions: { g1: BOARD_SIZE - 1, g2: BOARD_SIZE - 1 } },
+    });
+    expect(b.finishOrder).toEqual(['g2', 'g1']);
+  });
+});
+
+describe('קבוצות מהבונה ושיבוץ אוטומטי', () => {
+  it('ensureBoardTeams מוסיף את הקבוצות לפי הסדר, פעם אחת, ובראש הקטגוריות', () => {
+    let r = addCategory(EMPTY_ROSTER, 'אחר', 'old');
+    r = addGroup(r, 'old', 'x', 'gx');
+    const a = ensureBoardTeams(r, ['ירוקים', 'אדומים'], 'המשחק');
+    expect(a.categories[0]!.name).toBe('המשחק');
+    expect(a.categories[0]!.groups.map((g) => g.name)).toEqual(['ירוקים', 'אדומים']);
+    expect(boardCategoryId(a)).toBe(a.categories[0]!.id);
+    const b = ensureBoardTeams(a, ['ירוקים', 'אדומים', 'כחולים'], 'המשחק');
+    expect(b.categories[0]!.groups.map((g) => g.name)).toEqual(['ירוקים', 'אדומים', 'כחולים']);
+    expect(ensureBoardTeams(b, ['ירוקים'], 'המשחק')).toBe(b);
+    expect(ensureBoardTeams(b, [], 'המשחק')).toBe(b);
+  });
+
+  it('autoAssignToTeams משבץ את מי שבלי קבוצה לקבוצה הקטנה, ולא נוגע במשויכים', () => {
+    // אדום: a,b · כחול: c,d,e
+    const r = autoAssignToTeams(roster(), 'cat1', ['c', 'x2', 'x1', 'x3']);
+    expect(r.memberships.c!.cat1).toBe('g2');
+    // לפי סדר המזהים: x1 → אדום (2<3), x2 → אדום? עכשיו 3=3 → הראשונה (אדום), x3 → כחול
+    expect(r.memberships.x1!.cat1).toBe('g1');
+    expect(r.memberships.x2!.cat1).toBe('g1');
+    expect(r.memberships.x3!.cat1).toBe('g2');
+    expect(autoAssignToTeams(r, 'cat1', ['a', 'x1'])).toBe(r);
+  });
+
+  it('boardRaceReady: צריך שתי קבוצות עם חברים', () => {
+    expect(boardRaceReady(roster())).toBe(true);
+    let r = addCategory(EMPTY_ROSTER, 'צבע', 'cat1');
+    r = addGroup(r, 'cat1', 'אדום', 'g1');
+    r = addGroup(r, 'cat1', 'כחול', 'g2');
+    expect(boardRaceReady(r)).toBe(false);
+    r = assignGroupByNumber(r, 'a', 'cat1', 1);
+    expect(boardRaceReady(r)).toBe(false);
+    r = assignGroupByNumber(r, 'b', 'cat1', 2);
+    expect(boardRaceReady(r)).toBe(true);
   });
 });

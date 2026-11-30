@@ -5316,6 +5316,7 @@ body {
 }
 .gconn-title { font-size: 60px; font-weight: 900; text-align: center; margin: 0; color: var(--secondary-color, #fff); }
 .gconn-sub { font-size: 26px; opacity: 0.85; text-align: center; margin: 0; }
+.gconn-hint { font-size: 24px; font-weight: 700; text-align: center; margin: 0; color: #ffd23f; }
 .gconn-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
@@ -7016,6 +7017,7 @@ body {
   50% { transform: translateY(-18px); }
 }
 .sl-win-name { font-size: 46px; font-weight: 900; color: #fff; }
+.sl-win-place { font-size: 30px; font-weight: 800; color: #ffd23f; }
 .sl-win-sub { font-size: 30px; opacity: 0.75; color: #fff; margin: 4px 0 0; }
 .sl-win-confetti { position: absolute; inset: -40px 0 0; overflow: hidden; pointer-events: none; }
 .sl-confetti {
@@ -7747,3 +7749,70 @@ body {
 .rlab-flags { color: #b25400; font-weight: 700; }
 .rlab-time { color: #8a80a8; font-variant-numeric: tabular-nums; }
 .rlab-raw { color: #a59fc0; font-family: monospace; font-size: 12px; }
+
+/* --- סיום המרוץ (הצעד הראשון של מסך המנצחים ב«סולמות וחבלים») --- */
+.sl-overlay--final {
+  background: radial-gradient(ellipse at 50% 15%, #5b2f94, #0d0620 72%);
+}
+.sl-final {
+  width: 1400px;
+  max-width: 100%;
+  max-height: 100%;
+  display: flex; flex-direction: column; align-items: center; gap: 16px;
+  color: #fff;
+  text-align: center;
+}
+.sl-final-crown { font-size: 96px; line-height: 1; animation: sl-crown 1.2s ease-out; }
+.sl-final-title {
+  margin: 0;
+  font-size: 72px;
+  font-weight: 900;
+  color: #ffd23f;
+  text-shadow: 0 6px 0 rgba(0, 0, 0, 0.35);
+  animation: sl-pop 0.6s ease-out 0.2s backwards;
+}
+.sl-final-sub { margin: 0; font-size: 28px; opacity: 0.8; }
+.sl-final-list {
+  list-style: none; margin: 10px 0 0; padding: 0;
+  width: 100%;
+  display: flex; flex-direction: column; gap: 14px;
+  overflow: hidden;
+}
+.sl-final-row {
+  display: grid;
+  grid-template-columns: 90px 96px minmax(0, 1.2fr) minmax(0, 1fr) 230px;
+  align-items: center;
+  gap: 22px;
+  padding: 14px 26px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  animation: sl-pop 0.5s ease-out backwards;
+}
+.sl-final-row:nth-child(2) { animation-delay: 0.12s; }
+.sl-final-row:nth-child(3) { animation-delay: 0.24s; }
+.sl-final-row:nth-child(n + 4) { animation-delay: 0.36s; }
+.sl-final-row.is-first {
+  background: rgba(255, 210, 63, 0.18);
+  border-color: #ffd23f;
+  box-shadow: 0 0 40px rgba(255, 210, 63, 0.35);
+}
+.sl-final-place { font-size: 60px; font-weight: 900; line-height: 1; }
+.sl-final-avatar {
+  width: 86px; height: 86px; border-radius: 50%;
+  border: 5px solid rgba(255, 255, 255, 0.95);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 46px;
+}
+.sl-final-name {
+  font-size: 46px; font-weight: 900; text-align: start;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.sl-final-track {
+  height: 22px; border-radius: 11px;
+  background: rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+  direction: rtl;
+}
+.sl-final-fill { display: block; height: 100%; border-radius: 11px; }
+.sl-final-pos { font-size: 32px; font-weight: 800; text-align: start; opacity: 0.9; }
