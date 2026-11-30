@@ -48,7 +48,7 @@ import {
   WinnersScreen,
 } from '../render/screens.tsx';
 import { SlideView } from '../render/SlideView.tsx';
-import { SnakesLaddersBoard } from '../render/SnakesLaddersBoard.tsx';
+import { SnakesLaddersBoard, SnakesLaddersFinale } from '../render/SnakesLaddersBoard.tsx';
 import { Stage } from '../render/Stage.tsx';
 import { themeRootProps } from '../render/theme.ts';
 import type { TimerView } from '../render/TimerRing.tsx';
@@ -792,7 +792,14 @@ function LiveScreen({
                 )}
                 {stage === 'playing' && overlays.double != null && <DoubleResultOverlay view={overlays.double} />}
                 {/* גם מעל מסכי הסיום, כמו במסך הראשי (מקש 4 במנצחים ובניקוד של כולם) */}
-                {stage !== 'opening' && overlays.groups !== null && (
+                {stage !== 'opening' && overlays.groups?.race !== undefined && (
+                  <SnakesLaddersFinale
+                    standings={overlays.groups.race.standings}
+                    groups={overlays.groups.race.groups}
+                    final={overlays.groups.race.final}
+                  />
+                )}
+                {stage !== 'opening' && overlays.groups !== null && overlays.groups.race === undefined && (
                   <GroupStandingsOverlay
                     roster={roster}
                     scores={state.scores}

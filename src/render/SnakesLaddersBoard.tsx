@@ -17,6 +17,7 @@ import {
   DEFAULT_LADDERS,
   DEFAULT_SNAKES,
   type BoardState,
+  type GroupProgress,
   type GroupRoundResult,
 } from '../app/snakesLadders.ts';
 
@@ -27,6 +28,12 @@ const ROWS = Math.ceil(BOARD_SIZE / COLS);
 const GROUP_COLORS = ['#e5326b', '#2fa8e0', '#38b24a', '#ffd23f', '#9b5de5', '#ff8c42'];
 /** אימוג'י הדמות לכל קבוצה (מחזורי). */
 const GROUP_AVATARS = ['🦁', '🐘', '🦊', '🐻', '🦄', '🐢'];
+
+/** המקום שבו קבוצה הגיעה לסוף הלוח (1 = הראשונה). */
+function finishPlace(board: BoardState, groupId: string): number {
+  const i = (board.finishOrder ?? []).indexOf(groupId);
+  return i === -1 ? 1 : i + 1;
+}
 
 /** מרכז המשבצת באחוזים (0..100) — משבצת 1 בפינה הימנית-תחתונה, נחש מעלה. */
 export function cellCenter(cell: number): { x: number; y: number } {
@@ -218,8 +225,12 @@ export function SnakesLaddersBoard({ board, groups, progression, onCue, onClose 
     return () => ro.disconnect();
   }, []);
 
-  /** קבוצות שסיימו את הלוח בסבב הזה. */
-  const finishers = board.lastRound.filter((r) => r.to >= BOARD_SIZE);
+  /**
+   * קבוצות שהגיעו לסוף הלוח **בסבב הזה**. קבוצה שסיימה קודם נשארת בסוף ולא
+   * נחשבת שוב (עד 2026-11 מסך «הקבוצה המנצחת» חזר אחרי כל שאלה). `finishedNow`
+   * חסר רק בלוח ממסך צפייה ישן — אז לפי התזוזה.
+   */
+  const finishers = board.lastRound.filter((r) => r.finishedNow ?? (r.from < BOARD_SIZE && r.to >= BOARD_SIZE));
 
   /** בהתקדמות בקובייה: האם ההטלה כבר נחתה (ורק אז מציגים למי היא שייכת). */
   const [diceLanded, setDiceLanded] = useState(false);
@@ -280,7 +291,14 @@ export function SnakesLaddersBoard({ board, groups, progression, onCue, onClose 
 
   // מסך "הקבוצה המנצחת" — משתלט בסוף האנימציה
   if (showWinner && finishers.length > 0) {
-    const winners = [...finishers].sort((a, b) => b.percent - a.percent);
+    const order = board.finishOrder ?? [];
+    const placeOf = (groupId: string) => {
+      const i = order.indexOf(groupId);
+      return i === -1 ? 1 : i + 1;
+    };
+    const winners = [...finishers].sort((a, b) => placeOf(a.groupId) - placeOf(b.groupId) || b.percent - a.percent);
+    // הראשונה שהגיעה היא המנצחת; מי שמגיעה אחריה מקבלת את המסך עם המקום שלה.
+    const firstWins = winners.some((w) => placeOf(w.groupId) === 1);
     return (
       <div className="sl-overlay sl-overlay--win" onClick={onClose}>
         <div className="sl-win" dir="rtl" onClick={(e) => e.stopPropagation()}>
@@ -300,7 +318,7 @@ export function SnakesLaddersBoard({ board, groups, progression, onCue, onClose 
           </div>
           <div className="sl-win-crown">👑</div>
           <h1 className="sl-win-title">
-            {winners.length > 1 ? 'הקבוצות המנצחות!' : 'הקבוצה המנצחת!'}
+            {firstWins ? (winners.length > 1 ? 'הקבוצות המנצחות!' : 'הקבוצה המנצחת!') : 'הגיעה לסוף הלוח!'}
           </h1>
           <div className="sl-win-groups">
             {winners.map((w) => (
@@ -309,10 +327,11 @@ export function SnakesLaddersBoard({ board, groups, progression, onCue, onClose 
                   {avatarOf(w.groupId)}
                 </span>
                 <span className="sl-win-name">{w.name}</span>
+                {!firstWins && <span className="sl-win-place">מקום {placeOf(w.groupId)}</span>}
               </div>
             ))}
           </div>
-          <p className="sl-win-sub">הגיעה לסוף הלוח 🏁</p>
+          <p className="sl-win-sub">{firstWins ? 'הגיעה לסוף הלוח 🏁' : 'המרוץ ממשיך על שאר המקומות 🏁'}</p>
           <div className="sl-foot">רווח להמשך</div>
         </div>
       </div>
@@ -418,11 +437,13 @@ export function SnakesLaddersBoard({ board, groups, progression, onCue, onClose 
                     <span className="sl-result-name">{r.name}</span>
                     <span className="sl-result-pct">{r.percent}%</span>
                     <span className="sl-result-steps">
-                      {r.steps > 0 ? `+${r.steps}` : '—'}
+                      {r.from >= BOARD_SIZE ? '🏁' : r.steps > 0 ? `+${r.steps}` : '—'}
                       {r.jump === 'ladder' && ' 🪜'}
                       {r.jump === 'snake' && ' 🐍'}
                     </span>
-                    <span className="sl-result-pos">משבצת {r.to}</span>
+                    <span className="sl-result-pos">
+                      {r.to >= BOARD_SIZE ? `סיימה · מקום ${finishPlace(board, r.groupId)}` : `משבצת ${r.to}`}
+                    </span>
                   </li>
                 ))}
             </ul>
@@ -430,6 +451,67 @@ export function SnakesLaddersBoard({ board, groups, progression, onCue, onClose 
         </div>
 
         <div className="sl-foot">רווח להמשך</div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// סיום המרוץ — מסך הפתיחה של מסך המנצחים במשחק «סולמות וחבלים»
+// ---------------------------------------------------------------------------
+
+interface FinaleProps {
+  /** הדירוג (boardStandings): מי שסיימו לפי סדר ההגעה, ואחריהן לפי המשבצת. */
+  standings: GroupProgress[];
+  /** הקבוצות לפי הסדר — הצבע והדמות של כל קבוצה, כמו על הלוח. */
+  groups: { id: string; name: string }[];
+  /** בסוף המשחק «תוצאות מרוץ הקבוצות»; באמצע (מקש 4) «מצב המרוץ». */
+  final?: boolean;
+  onClose?: (() => void) | undefined;
+}
+
+const PLACE_MEDAL = ['🥇', '🥈', '🥉'];
+
+/**
+ * «תוצאות המרוץ»: עד 2026-11 המשחק הסתיים במסך המנצחים האישי בלבד, והקבוצה
+ * שניצחה במרוץ לא הוכרזה בסוף. עכשיו זה הצעד הראשון של מסך המנצחים (כמו דירוג
+ * הקבוצות במשחק קלאסי עם קבוצות), ורווח עובר ממנו לפודיום האישי.
+ */
+export function SnakesLaddersFinale({ standings, groups, final = true, onClose }: FinaleProps) {
+  const indexOf = (groupId: string) => {
+    const i = groups.findIndex((g) => g.id === groupId);
+    return i === -1 ? 0 : i;
+  };
+  const anyFinished = standings.some((g) => g.finished);
+  return (
+    <div className="sl-overlay sl-overlay--final" onClick={onClose}>
+      <div className="sl-final" dir="rtl" onClick={(e) => e.stopPropagation()}>
+        <div className="sl-final-crown">🏁</div>
+        <h1 className="sl-final-title">{final ? 'תוצאות מרוץ הקבוצות' : 'מצב המרוץ'}</h1>
+        {final && !anyFinished && <p className="sl-final-sub">אף קבוצה לא הגיעה לסוף הלוח · מנצחת מי שהגיעה הכי רחוק</p>}
+        <ol className="sl-final-list">
+          {standings.map((g) => {
+            const i = indexOf(g.groupId);
+            const pct = Math.round((Math.min(g.position, BOARD_SIZE) / BOARD_SIZE) * 100);
+            return (
+              <li key={g.groupId} className={`sl-final-row${g.place === 1 ? ' is-first' : ''}`}>
+                <span className="sl-final-place">{PLACE_MEDAL[g.place - 1] ?? g.place}</span>
+                <span className="sl-final-avatar" style={{ background: GROUP_COLORS[i % GROUP_COLORS.length] }}>
+                  {GROUP_AVATARS[i % GROUP_AVATARS.length]}
+                </span>
+                <span className="sl-final-name">{g.name}</span>
+                <span className="sl-final-track" aria-hidden="true">
+                  <span
+                    className="sl-final-fill"
+                    style={{ width: `${pct}%`, background: GROUP_COLORS[i % GROUP_COLORS.length] }}
+                  />
+                </span>
+                <span className="sl-final-pos">{g.finished ? 'הגיעה לסוף' : g.position > 0 ? `משבצת ${g.position}` : 'בהתחלה'}</span>
+              </li>
+            );
+          })}
+        </ol>
+        {onClose !== undefined && <div className="sl-foot">רווח להמשך</div>}
       </div>
     </div>
   );

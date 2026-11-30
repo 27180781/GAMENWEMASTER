@@ -37,6 +37,7 @@ import { DeviceNotices, DevicePanel, type DeviceNotice } from '../render/DeviceP
 import { DeviceLockScreen } from '../render/DeviceLockScreen.tsx';
 import { licenseSources, type GameLicense } from './gameLicense.ts';
 import { newGameFile } from './newGame.ts';
+import { ensureBoardTeams } from './snakesLadders.ts';
 import {
   isDesktopClicker,
   isDesktopApp,
@@ -156,6 +157,16 @@ function mergeUsersIntoRoster(file: GameFile, opts: { sealed?: boolean } = {}): 
   if (result !== null) {
     saveRoster(file.id, result.roster);
     saveRosterSource(file.id, result.source);
+  }
+  // «סולמות וחבלים»: הקבוצות שהבונה הגדיר נכנסות למרשם גם בלי משתתפים, כדי
+  // שמסך ההתחברות לקבוצות ייפתח עם קבוצות גם במשחק טלפונים (snakesLadders.ts).
+  if (file.setting.gameType === 'snakes_ladders_team') {
+    const teams = file.setting.gameTypeSettings.snakesLadders.teams;
+    // אותו שם קטגוריה ש-syncRosterWithFile נותן לקבוצות שמגיעות מהמשתתפים.
+    const categoryName = file.name.trim() !== '' ? file.name.trim() : 'קבוצות המשחק';
+    const base = result?.roster ?? loadRoster(file.id);
+    const withTeams = ensureBoardTeams(base, teams, categoryName);
+    if (withTeams !== base) saveRoster(file.id, withTeams);
   }
   const settled = loadSettled(file.id);
   const pruned = pruneReleases(releases, parseGameUsers(file.users), (participantId, clickerId) => {

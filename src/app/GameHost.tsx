@@ -144,13 +144,17 @@ import {
   slideGroupRestriction,
 } from './groupRestriction.ts';
 import {
+  autoAssignToTeams,
   boardCategoryId,
+  boardRaceReady,
+  boardStandings,
   EMPTY_BOARD,
+  ensureBoardTeams,
   playRound,
   rebuildBoard,
   type BoardState,
 } from './snakesLadders.ts';
-import { SnakesLaddersBoard } from '../render/SnakesLaddersBoard.tsx';
+import { SnakesLaddersBoard, SnakesLaddersFinale } from '../render/SnakesLaddersBoard.tsx';
 import { MediaPauseContext } from '../render/mediaPause.ts';
 import { WinnersSoundContext } from '../render/winners/soundContext.ts';
 import {
@@ -480,6 +484,14 @@ export function GameHost({
   const [connectCategory, setConnectCategory] = useState<string | null>(null);
   const connectCategoryRef = useRef<string | null>(null);
   connectCategoryRef.current = connectCategory;
+  /**
+   * מסך ההתחברות נפתח לבד בתחילת «סולמות וחבלים» (ולא מהמרשם): רווח סוגר אותו
+   * ומתחיל, ומי שהתחבר ולא בחר קבוצה משובץ לבד (ראו closeBoardConnect).
+   */
+  const boardConnectRef = useRef(false);
+  const closeBoardConnectRef = useRef<() => void>(() => {});
+  /** «סולמות וחבלים» בלי שתי קבוצות: חלון הפתיחה שמציע ליצור קבוצות. */
+  const [boardSetupPrompt, setBoardSetupPrompt] = useState(false);
   /** מחיל הקשות של שחקנים כשיוך לקבוצה לפי מספר (לחיצה אחרונה קובעת), ושומר. */
   const applyGroupPresses = useCallback(
     (categoryId: string, voters: Record<string, number>) => {
@@ -1008,6 +1020,14 @@ export function GameHost({
   );
   const railAvailableRef = useRef(railAvailable);
   railAvailableRef.current = railAvailable;
+  /**
+   * האם מסך המנצחים נפתח בדירוג קבוצות: במשחק קלאסי עם קבוצות (פס הקבוצות),
+   * וב«סולמות וחבלים» עם מרוץ — שם הדירוג הוא «תוצאות מרוץ הקבוצות» לפי הלוח.
+   */
+  const isBoardGame = setting.gameType === 'snakes_ladders_team';
+  const finaleAvailable = railAvailable || (isBoardGame && boardRaceReady(roster));
+  const finaleAvailableRef = useRef(finaleAvailable);
+  finaleAvailableRef.current = finaleAvailable;
 
   // דירוג הקבוצות במעבר בין שלבים. במשחק עם קבוצות מסך המנצחים נפתח בו (משוב
   // לקוח, «מי בראש», 7.9: הקבוצות לפני המנצחים האישיים), ורווח עובר ממנו לפודיום
@@ -1018,7 +1038,7 @@ export function GameHost({
   const [groupsStage, setGroupsStage] = useState(stage);
   if (groupsStage !== stage) {
     setGroupsStage(stage);
-    setGroupsOverlay(stage === 'winners' && groupsStage !== 'scoreboard' && railAvailable);
+    setGroupsOverlay(stage === 'winners' && groupsStage !== 'scoreboard' && finaleAvailable);
   }
 
   // פענוח-מקדים של השקופית הבאה: כשמציגים שקופית, מפענחים כבר את המדיה של הבאה
@@ -1142,7 +1162,7 @@ export function GameHost({
    */
   const villaPrompt =
     stage === 'opening' && villaPlay && villaChoice === 'ask' && !backupChecking && resumePrompt === null;
-  const startupModal = resumePrompt !== null || (showLicenseWarning && !licenseAck) || villaPrompt;
+  const startupModal = resumePrompt !== null || (showLicenseWarning && !licenseAck) || villaPrompt || boardSetupPrompt;
   /** בקובץ יש שאלות דאבל וההפעלה הזאת בלעדיהן: למה (שורה למפעיל במסך הפתיחה). */
   const villaOffReason: 'declined' | 'demo' | 'used' | null =
     !villaPlay && hasVillaSlides(game)
@@ -2175,6 +2195,11 @@ export function GameHost({
    */
   const advance = useCallback(() => {
     const stage = stageRef.current;
+    // מסך ההתחברות של המרוץ (נפתח לבד בתחילת המשחק): «קדימה» סוגר אותו ומתחיל.
+    if (connectCategoryRef.current !== null && boardConnectRef.current) {
+      closeBoardConnectRef.current();
+      return;
+    }
     // מסכי הסיום קודם: השכבות שלמטה מוצגות רק בזמן המשחק. שכבה שנשארה פתוחה
     // מאחורי מסך המנצחים (W, «סיום משחק» בתפריט) נסגרה ברווח במקום שייחשף
     // מקום, והרווח נראה כאילו לא עשה כלום. דירוג הקבוצות הוא היוצא מן הכלל: הוא
@@ -2248,7 +2273,7 @@ export function GameHost({
     const stage = stageRef.current;
     // במשחק עם קבוצות דירוג הקבוצות הוא הצעד הראשון של מסך המנצחים: 2 בתחילת
     // הפודיום חוזר אליו, ו-2 בו ממשיך אחורה כמו מתחילת הפודיום.
-    const groupsStep = stage === 'winners' && winnersRevealedRef.current === 0 && railAvailableRef.current;
+    const groupsStep = stage === 'winners' && winnersRevealedRef.current === 0 && finaleAvailableRef.current;
     if (stage === 'playing') stepBack();
     else if (groupsOverlayRef.current && !groupsStep) {
       // דירוג הקבוצות פתוח מעל מסך סיום — אחורה סוגר אותו, במקום לשנות את המסך
@@ -2819,6 +2844,7 @@ export function GameHost({
     boardPending !== null || // הלוח מחושב וממתין לרווח — לא מדלגים עליו אוטומטית
     raffle !== null ||
     connectCategory !== null ||
+    boardSetupPrompt || // «אין קבוצות למרוץ» — ממתינים להחלטת המפעיל
     settingsOpen ||
     rosterOpen ||
     captureOn || // קליטת שלטים — המשחק ממתין, לא מתקדם מאחורי הגב
@@ -2848,6 +2874,7 @@ export function GameHost({
                 doubleOverlay ||
                 boardPending !== null ||
                 connectCategory !== null ||
+                boardSetupPrompt ||
                 settingsOpen ||
                 rosterOpen ||
                 captureOn ||
@@ -2919,7 +2946,9 @@ export function GameHost({
     }
     // דירוג הקבוצות — רק כשמסך הקבוצות מוצג, ובאותה צורה שהמסך עצמו מציג.
     let groups: NarrationGroupStanding[] = [];
-    if (narrationOverlay === 'groups') {
+    // ב«סולמות וחבלים» המסך מדרג לפי הלוח ולא לפי הניקוד: הקריין שותק בו, כדי
+    // שלא יכריז על הקבוצה המובילה בניקוד מעל קבוצה אחרת שניצחה במרוץ.
+    if (narrationOverlay === 'groups' && !(isBoardGame && boardRaceReady(roster))) {
       const cats = groupCategories(roster);
       const cat = cats.length > 0 ? cats[((groupsCatIndex % cats.length) + cats.length) % cats.length] : undefined;
       if (cat !== undefined) {
@@ -3046,6 +3075,7 @@ export function GameHost({
     groupsCatIndex,
     groupBonus,
     board,
+    isBoardGame,
     isComposite,
     useClicker,
     useSocket,
@@ -3437,10 +3467,18 @@ export function GameHost({
     const categoryId = boardCategoryId(rosterRef.current);
     if (categoryId === null) return; // אין חלוקה לקבוצות — אין מרוץ
     boardDoneRef.current = state.currentSlideId;
+    const votes = state.votesBySlide[state.currentSlideId] ?? {};
+    // מי שענה ועוד אינו בקבוצה (הצטרף אחרי מסך ההתחברות, או לא הקיש בו) משובץ
+    // עכשיו לקבוצה הקטנה, ונספר כבר בסבב הזה.
+    const assigned = autoAssignToTeams(rosterRef.current, categoryId, Object.keys(votes));
+    if (assigned !== rosterRef.current) {
+      rosterRef.current = assigned;
+      updateRoster(assigned);
+    }
     const next = playRound({
-      roster: rosterRef.current,
+      roster: assigned,
       categoryId,
-      votes: state.votesBySlide[state.currentSlideId] ?? {},
+      votes,
       correctAnswerIds: slide.question.answers.filter((a) => a.correct).map((a) => a.id),
       progression: engine.getGame().setting.gameTypeSettings.snakesLadders.progression,
       seed: state.currentSlideId, // דטרמיניסטי — רענון/גיבוי מציגים אותו לוח
@@ -3449,7 +3487,57 @@ export function GameHost({
     setBoard(next);
     // לא נפתח כאן: קודם התשובה הנכונה על המסך, והלוח ממתין לרווח הבא (advance).
     setBoardPending(state.currentSlideId);
-  }, [isSnakesGame, stage, state.phase, reveal.revealCorrect, state.currentSlideId, state.votesBySlide, engine]);
+  }, [isSnakesGame, stage, state.phase, reveal.revealCorrect, state.currentSlideId, state.votesBySlide, engine, updateRoster]);
+
+  /**
+   * פתיחת המרוץ: בכניסה הראשונה למשחק (לא בשחזור מאמצע) נפתח מסך ההתחברות
+   * לקבוצות, כדי שמי שמצטרף מהטלפון או מהשלט יבחר קבוצה במספר. כשהקבוצות כבר
+   * מלאות מהבונה (שני חברים לפחות בשתי קבוצות) הוא לא נפתח. בלי שתי קבוצות
+   * בכלל — חלון שמציע ליצור ארבע קבוצות או להמשיך בלי מרוץ.
+   */
+  const boardIntroDoneRef = useRef(false);
+  useEffect(() => {
+    if (!isSnakesGame || stage !== 'playing' || boardIntroDoneRef.current) return;
+    boardIntroDoneRef.current = true;
+    const st = engine.getState();
+    if (st.slidesCompleted.length > 0 || st.currentSlideIndex > 0) return; // שחזור מאמצע המשחק
+    const r = rosterRef.current;
+    if (boardRaceReady(r)) return;
+    const catId = boardCategoryId(r);
+    const cat = catId === null ? undefined : r.categories.find((c) => c.id === catId);
+    if (cat !== undefined && cat.groups.length >= 2) {
+      boardConnectRef.current = true;
+      setConnectCategory(cat.id);
+    } else setBoardSetupPrompt(true);
+  }, [isSnakesGame, stage, engine]);
+
+  /** «יצירת 4 קבוצות» בחלון הפתיחה: קבוצות 1–4 ומסך ההתחברות. */
+  const createBoardTeams = useCallback(() => {
+    const name = engine.getGame().name.trim() || 'קבוצות המשחק';
+    const next = ensureBoardTeams(rosterRef.current, ['קבוצה 1', 'קבוצה 2', 'קבוצה 3', 'קבוצה 4'], name);
+    rosterRef.current = next;
+    updateRoster(next);
+    setBoardSetupPrompt(false);
+    const catId = boardCategoryId(next);
+    if (catId !== null) {
+      boardConnectRef.current = true;
+      setConnectCategory(catId);
+    }
+  }, [engine, updateRoster]);
+
+  /** סגירת מסך ההתחברות של המרוץ: מי שמחובר ולא בחר קבוצה משובץ לקבוצה הקטנה. */
+  const closeBoardConnect = useCallback(() => {
+    const catId = connectCategoryRef.current;
+    boardConnectRef.current = false;
+    setConnectCategory(null);
+    if (catId === null) return;
+    const assigned = autoAssignToTeams(rosterRef.current, catId, connectedIdsRef.current);
+    if (assigned !== rosterRef.current) {
+      rosterRef.current = assigned;
+      updateRoster(assigned);
+    }
+  }, [updateRoster]);
+  closeBoardConnectRef.current = closeBoardConnect;
 
   // הלוח נסגר אוטומטית כשעוזבים את שלב החשיפה (מעבר שקופית וכו'), וגם ההמתנה
   // מתבטלת — כדי שלוח של שקופית קודמת לא ייפתח על השקופית הבאה.
@@ -3535,7 +3623,10 @@ export function GameHost({
       if (startupModal) return;
       // מסך התחברות קבוצות פתוח — חוסם שליטת מקלדת במשחק; Escape סוגר אותו
       if (connectCategory !== null) {
-        if (event.key === 'Escape') setConnectCategory(null);
+        if (boardConnectRef.current && (event.key === 'Escape' || event.key === ' ' || event.key === 'Enter')) {
+          event.preventDefault();
+          closeBoardConnectRef.current();
+        } else if (event.key === 'Escape') setConnectCategory(null);
         return;
       }
       // הגרלה מוצגת — כל המקשים חסומים חוץ מסגירה, שלא נתקדם בטעות במשחק.
@@ -3742,7 +3833,20 @@ export function GameHost({
         bet: betOverlay,
         correct: correctOverlay ? correctList : null,
         double: doubleOverlay ? doubleViewNow : null,
-        groups: groupsOverlay ? { categoryIndex: groupsCatIndex } : null,
+        groups: groupsOverlay
+          ? {
+              categoryIndex: groupsCatIndex,
+              ...(isBoardGame && boardRaceReady(roster)
+                ? {
+                    race: {
+                      standings: boardStandings(roster, boardCategoryId(roster)!, board),
+                      groups: roster.categories.find((c) => c.id === boardCategoryId(roster))?.groups ?? [],
+                      final: stage !== 'playing',
+                    },
+                  }
+                : {}),
+            }
+          : null,
         board: boardOverlay
           ? {
               board,
@@ -4023,7 +4127,15 @@ export function GameHost({
 
         {/* דירוג הקבוצות (פקודת מנחה 4) — קבוצה מובילה + מובילים בכל קבוצה; מקש 5 מחליף סוג.
             גם מעל מסכי הסיום (המנצחים והניקוד של כולם). */}
-        {stage !== 'opening' && groupsOverlay && (
+        {stage !== 'opening' && groupsOverlay && isBoardGame && boardRaceReady(roster) && (
+          <SnakesLaddersFinale
+            standings={boardStandings(roster, boardCategoryId(roster)!, board)}
+            groups={roster.categories.find((c) => c.id === boardCategoryId(roster))?.groups ?? []}
+            final={stage !== 'playing'}
+            onClose={() => setGroupsOverlay(false)}
+          />
+        )}
+        {stage !== 'opening' && groupsOverlay && !(isBoardGame && boardRaceReady(roster)) && (
           <GroupStandingsOverlay
             roster={roster}
             scores={state.scores}
@@ -4089,7 +4201,10 @@ export function GameHost({
                 counts={groupCounts(roster, connectCategory)}
                 total={categoryMemberTotal(roster, connectCategory)}
                 onReset={() => updateRoster(resetCategoryMemberships(roster, connectCategory))}
-                onClose={() => setConnectCategory(null)}
+                onClose={() => (boardConnectRef.current ? closeBoardConnect() : setConnectCategory(null))}
+                {...(boardConnectRef.current
+                  ? { hint: 'רווח כשכולם בחרו · מי שלא יבחר ישובץ לבד לקבוצה הקטנה' }
+                  : {})}
               />
             );
           })()}
@@ -4102,6 +4217,27 @@ export function GameHost({
               <h2>אין רישיון פעיל</h2>
               <p>למשחק זה אין קוד חדר — ניתן להפעיל אותו רק עם שחקני דמה.</p>
               <button onClick={() => setLicenseAck(true)}>הבנתי</button>
+            </div>
+          </div>
+        )}
+
+        {/* «סולמות וחבלים» בלי קבוצות: בלי שתי קבוצות אין מרוץ, ועד 2026-11 המשחק
+            פשוט רץ כקלאסי בלי שאיש אמר. מציעים ליצור ארבע קבוצות ולפתוח את מסך ההתחברות. */}
+        {boardSetupPrompt && (
+          <div className="license-modal">
+            <div className="license-modal-box" role="dialog" aria-labelledby="board-setup-title">
+              <div className="license-modal-icon">🎲</div>
+              <h2 id="board-setup-title">אין קבוצות למרוץ</h2>
+              <p>
+                «סולמות וחבלים» הוא מרוץ בין קבוצות, ולמשחק הזה עוד אין לפחות שתי קבוצות. אפשר ליצור עכשיו ארבע
+                קבוצות: המשתתפים יקישו את מספר הקבוצה שלהם, ומי שלא יבחר ישובץ לבד.
+              </p>
+              <div className="resume-actions">
+                <button onClick={createBoardTeams}>יצירת 4 קבוצות</button>
+                <button className="resume-new" onClick={() => setBoardSetupPrompt(false)}>
+                  להמשיך בלי מרוץ
+                </button>
+              </div>
             </div>
           </div>
         )}

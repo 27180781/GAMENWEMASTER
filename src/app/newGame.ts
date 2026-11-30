@@ -83,7 +83,7 @@ export function newGameFile({ name, license = DEFAULT_LICENSE, id, now }: NewGam
         media: { image: { active: false, seconds: 10 }, video: { playToEnd: true } },
       },
       gameType: 'classic',
-      gameTypeSettings: { snakesLadders: { progression: 'dice' } },
+      gameTypeSettings: { snakesLadders: { progression: 'dice', teams: [] } },
     },
     questions: [
       importedSlide(

@@ -716,12 +716,32 @@ export const globalSettingsSchema = z.object({
                 dice: 'הטלת קובייה לקבוצה המובילה',
               })}`,
             ),
+          /**
+           * שמות הקבוצות שהבונה הגדיר למרוץ («שמות הקבוצות» בעורך), לפי הסדר:
+           * הקבוצה הראשונה היא מספר 1 במסך ההתחברות לקבוצות. כך משחק טלפונים
+           * בלי רשימת משתתפים מראש עדיין מקבל קבוצות, והמשתתפים מצטרפים אליהן
+           * בהקשה. חסר/פגום = []; קבוצות שמגיעות מהמשתתפים (groupName) נוספות
+           * אחריהן. ריקות וכפולות נזרקות, עד 9 (מספר אחד בשלט).
+           */
+          teams: z
+            .array(z.unknown())
+            .optional()
+            .catch(undefined)
+            .transform((v) => {
+              const out: string[] = [];
+              for (const t of v ?? []) {
+                if (typeof t !== 'string') continue;
+                const name = t.trim().slice(0, 40);
+                if (name !== '' && !out.includes(name)) out.push(name);
+              }
+              return out.slice(0, 9);
+            }),
         })
         .optional()
-        .default({ progression: 'percent' }),
+        .default({ progression: 'percent', teams: [] }),
     })
     .optional()
-    .default({ snakesLadders: { progression: 'percent' } }),
+    .default({ snakesLadders: { progression: 'percent', teams: [] } }),
 });
 
 export type AutoTransition = z.infer<typeof autoTransitionSchema>;
