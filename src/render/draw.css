@@ -1,0 +1,248 @@
+/* ---- שקופית «הגרלה» (function · draw, DrawScreen.tsx) ---- */
+.draw-screen {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: #fff;
+}
+.draw-backdrop {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 50% 38%, color-mix(in srgb, var(--draw-main, #222b45) 70%, transparent), transparent 62%),
+    radial-gradient(ellipse at 50% 120%, color-mix(in srgb, var(--draw-main, #222b45) 45%, #000), #05060f 70%);
+}
+.draw-content {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 44px 80px 40px;
+  gap: 18px;
+  box-sizing: border-box;
+}
+.draw-head {
+  text-align: center;
+}
+.draw-title {
+  font-size: 54px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  color: #ffd23f;
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.45);
+}
+.draw-prize {
+  margin-top: 6px;
+  font-size: 46px;
+  font-weight: 800;
+  padding: 8px 36px;
+  border-radius: 999px;
+  background: var(--draw-main, #222b45);
+  color: var(--draw-text, #ffd23f);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+}
+.draw-stage {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+
+/* מי בהגרלה (לפני הסיבוב הראשון) */
+.draw-idle {
+  text-align: center;
+  animation: draw-in 0.4s ease-out;
+}
+.draw-idle-count {
+  font-size: 220px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--draw-text, #ffd23f);
+  -webkit-text-stroke: 3px color-mix(in srgb, var(--draw-main, #222b45) 70%, #000);
+  text-shadow: 0 12px 50px rgba(0, 0, 0, 0.5);
+}
+.draw-idle-label {
+  font-size: 48px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.86);
+}
+.draw-note {
+  font-size: 34px;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+/* שמות מתחלפים */
+.draw-names {
+  min-width: 1100px;
+  max-width: 92%;
+  padding: 50px 80px;
+  border-radius: 44px;
+  text-align: center;
+  background: var(--draw-main, #222b45);
+  color: var(--draw-text, #ffd23f);
+  border: 4px solid color-mix(in srgb, var(--draw-text, #ffd23f) 55%, transparent);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55);
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+.draw-names--done {
+  transform: scale(1.04);
+  box-shadow:
+    0 0 0 6px color-mix(in srgb, #ffd23f 70%, transparent),
+    0 30px 120px color-mix(in srgb, #ffd23f 35%, transparent);
+}
+.draw-winner-label {
+  font-size: 40px;
+  font-weight: 800;
+  opacity: 0.85;
+  margin-bottom: 8px;
+}
+.draw-person-name {
+  font-size: 92px;
+  font-weight: 900;
+  line-height: 1.12;
+  min-height: 112px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  word-break: break-word;
+}
+.draw-person--big .draw-person-name {
+  font-size: 128px;
+  min-height: 150px;
+}
+.draw-person--done .draw-person-name {
+  animation: draw-pop 0.5s cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+.draw-person-id {
+  font-size: 40px;
+  font-weight: 700;
+  opacity: 0.75;
+  letter-spacing: 0.06em;
+}
+.draw-bonus {
+  margin-top: 14px;
+  display: inline-block;
+  font-size: 40px;
+  font-weight: 800;
+  padding: 4px 26px;
+  border-radius: 999px;
+  background: #ffd23f;
+  color: #1b1b2f;
+}
+
+/* גלגל מזל */
+.draw-wheel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.draw-wheel-disc {
+  width: 520px;
+  height: 520px;
+  filter: drop-shadow(0 24px 60px rgba(0, 0, 0, 0.55));
+}
+.draw-wheel-pointer {
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 26px solid transparent;
+  border-right: 26px solid transparent;
+  border-top: 54px solid #ffd23f;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.5));
+  z-index: 2;
+}
+.draw-wheel-rim {
+  fill: #ffd23f;
+}
+.draw-wheel-slice {
+  stroke: rgba(255, 255, 255, 0.55);
+  stroke-width: 3;
+}
+.draw-wheel-slice--a {
+  fill: var(--draw-main, #222b45);
+}
+.draw-wheel-slice--b {
+  fill: color-mix(in srgb, var(--draw-main, #222b45) 55%, #fff);
+}
+.draw-wheel-label {
+  font-weight: 800;
+}
+.draw-wheel-label--a {
+  fill: var(--draw-text, #ffd23f);
+}
+.draw-wheel-label--b {
+  fill: color-mix(in srgb, var(--draw-main, #222b45) 70%, #000);
+}
+.draw-wheel-hub {
+  fill: #ffd23f;
+  stroke: rgba(0, 0, 0, 0.25);
+  stroke-width: 4;
+}
+.draw-wheel-result {
+  min-height: 130px;
+  margin-top: 6px;
+  text-align: center;
+}
+.draw-wheel-result .draw-person-name {
+  font-size: 84px;
+  min-height: 96px;
+  color: #ffd23f;
+  text-shadow: 0 6px 30px rgba(0, 0, 0, 0.55);
+}
+.draw-wheel--done .draw-wheel-disc {
+  filter: drop-shadow(0 0 40px color-mix(in srgb, #ffd23f 55%, transparent));
+}
+
+/* רשימת הזוכים */
+.draw-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px 18px;
+  max-width: 1700px;
+}
+.draw-list-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 24px 8px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--draw-main, #222b45) 85%, #000);
+  color: var(--draw-text, #ffd23f);
+  font-size: 32px;
+  font-weight: 800;
+  animation: draw-in 0.35s ease-out;
+}
+.draw-list-place {
+  min-width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #ffd23f;
+  color: #1b1b2f;
+  font-size: 28px;
+}
+
+@keyframes draw-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes draw-pop {
+  0% { transform: scale(0.8); }
+  60% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}

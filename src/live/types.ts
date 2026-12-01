@@ -7,6 +7,7 @@
  * מסך הצפייה מתרגם אותו לשעון שלו (ראו subscriber.ts).
  */
 
+import type { DrawView } from '../app/drawSlide.ts';
 import type {
   ActiveMedia,
   BetOutcome,
@@ -155,6 +156,8 @@ export interface LiveSnapshot {
    * יחד: השקופית אינה מסך כזה, או מסך ראשי מגרסה שבה המנצחים עלו שם יחד.
    */
   screenRevealed?: number;
+  /** שקופית «הגרלה»: הזוכים, הסיבוב הרץ והמאגר (שמות מוסווים). חסר — אינה כזו, או מסך ראשי ישן. */
+  draw?: DrawView;
   scoresPage: number;
   fn: { status: 'idle' | 'sending' | 'sent' | 'error'; detail: string };
   /** שכבה חוסמת פתוחה במסך הראשי — המדיה שם עצורה. */

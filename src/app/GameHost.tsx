@@ -201,6 +201,28 @@ import {
   screenWinnersTotal,
   type ScreenReveal,
 } from './screenWinners.ts';
+import {
+  DRAW_HOLD_MS,
+  DRAW_SETTLE_MS,
+  NAMES_MAX_ENTRIES,
+  drawAutoDelayMs,
+  drawBack,
+  drawBackupMeta,
+  drawConfigOf,
+  drawForward,
+  drawPending,
+  drawPool,
+  drawSpinMs,
+  drawTickets,
+  pickDrawWinner,
+  readDrawBackup,
+  wheelSegments,
+  winnersElsewhere,
+  type DrawConfig,
+  type DrawPerson,
+  type DrawView,
+  type DrawWinner,
+} from './drawSlide.ts';
 import { QrCode } from '../render/QrCode.tsx';
 import { DebugOverlay } from '../render/DebugOverlay.tsx';
 import { debugLog } from './debugLog.ts';
@@ -819,6 +841,25 @@ export function GameHost({
   const [screenReveal, setScreenReveal] = useState<ScreenReveal>(NO_SCREEN_REVEAL);
   const screenRevealRef = useRef(screenReveal);
   screenRevealRef.current = screenReveal;
+  /**
+   * שקופיות «הגרלה» (drawSlide.ts): הזוכים של כל שקופית (נשמרים בגיבוי), והסיבוב
+   * שרץ עכשיו. ה-ref מתעדכן מיד בכל צעד, כדי שלחיצה כפולה לא תגריל פעמיים.
+   */
+  const [drawResults, setDrawResults] = useState<Record<number, DrawWinner[]>>({});
+  const drawResultsRef = useRef(drawResults);
+  drawResultsRef.current = drawResults;
+  const [drawSpin, setDrawSpin] = useState<{
+    slideId: number;
+    run: number;
+    winnerId: string;
+    durationMs: number;
+    entries: string[];
+    winnerIndex: number;
+  } | null>(null);
+  const drawSpinRef = useRef(drawSpin);
+  drawSpinRef.current = drawSpin;
+  const drawRunRef = useRef(0);
+  const drawTimerRef = useRef<number | null>(null);
   /** מתי נחשף המקום הראשון (performance.now) — רווח מיד אחריו לא קוטע את התיפוף. */
   const championAtRef = useRef(-Infinity);
   /** שם המקום הראשון כבר על המסך, אחרי התיפוף של מסך המנצחים (הקריין ממתין לו). */
@@ -946,6 +987,137 @@ export function GameHost({
   }, [engine, hostVoterId]);
   const drawRaffleRef = useRef(drawRaffle);
   drawRaffleRef.current = drawRaffle;
+
+  /** כל מי שהמערכת מכירה לשקופית «הגרלה» — אותו מאגר כמו במקש R. */
+  const knownParticipants = useCallback((): string[] => {
+    const ids = new Set<string>();
+    for (const p of rosterRef.current.players) ids.add(p.id);
+    for (const id of connectedIdsRef.current) ids.add(id);
+    const st = engine.getState();
+    for (const id of Object.keys(st.scores)) ids.add(id);
+    for (const votes of Object.values(st.votesBySlide)) for (const id of Object.keys(votes)) ids.add(id);
+    ids.delete('');
+    if (hostVoterId !== '') ids.delete(hostVoterId);
+    for (const id of removedRef.current) ids.delete(id);
+    return [...ids];
+  }, [engine, hostVoterId]);
+
+  /** מי בהגרלה עכשיו בשקופית הנוכחית (בלי מי שכבר זכה בה). */
+  const currentDrawPool = useCallback(
+    (cfg: DrawConfig): string[] => {
+      const st = engine.getState();
+      const slideId = st.currentSlideId;
+      const results = drawResultsRef.current;
+      return drawPool({
+        config: cfg,
+        known: knownParticipants(),
+        scores: st.scores,
+        votesBySlide: st.votesBySlide,
+        game: engine.getGame(),
+        slideIndex: st.currentSlideIndex,
+        ranking: engine.getWinners(Number.MAX_SAFE_INTEGER).map((w) => w.voterId),
+        groupNamesOf: (id) => playerGroupNames(rosterRef.current, id),
+        takenHere: (results[slideId] ?? []).map((w) => w.id),
+        takenElsewhere: winnersElsewhere(results, slideId),
+      });
+    },
+    [engine, knownParticipants],
+  );
+
+  const clearDrawTimer = useCallback(() => {
+    if (drawTimerRef.current !== null) {
+      window.clearTimeout(drawTimerRef.current);
+      drawTimerRef.current = null;
+    }
+  }, []);
+
+  /** הגרלת הזוכה הבא בשקופית הנוכחית: הזוכה נקבע עכשיו, והסיבוב הוא תצוגה בלבד. */
+  const drawNext = useCallback(() => {
+    const s = engine.getCurrentSlide();
+    const cfg = drawConfigOf(s);
+    if (cfg === null || drawSpinRef.current !== null) return;
+    const slideId = s.id;
+    const results = drawResultsRef.current;
+    const here = results[slideId] ?? [];
+    if (here.length >= cfg.winners) return;
+    const pool = currentDrawPool(cfg);
+    const scores = engine.getState().scores;
+    const winnerId = pickDrawWinner(pool, (id) => drawTickets(cfg.weighted, scores[id]));
+    if (winnerId === null) {
+      debugLog('game', 'הגרלה — אין משתתפים שעומדים בתנאי ההגרלה');
+      return;
+    }
+    const bonus = cfg.bonusPoints;
+    if (bonus > 0) engine.adjustScore(winnerId, bonus);
+    const next = { ...results, [slideId]: [...here, { id: winnerId, bonus }] };
+    drawResultsRef.current = next;
+    setDrawResults(next);
+    const durationMs = drawSpinMs(cfg);
+    const seg = wheelSegments(pool, winnerId, Math.random, cfg.style === 'wheel' ? undefined : NAMES_MAX_ENTRIES);
+    drawRunRef.current += 1;
+    const spin = {
+      slideId,
+      run: drawRunRef.current,
+      winnerId,
+      durationMs,
+      entries: seg.ids,
+      winnerIndex: seg.winnerIndex,
+    };
+    drawSpinRef.current = spin;
+    setDrawSpin(spin);
+    clearDrawTimer();
+    drawTimerRef.current = window.setTimeout(() => {
+      drawTimerRef.current = null;
+      if (drawSpinRef.current?.run !== spin.run) return;
+      drawSpinRef.current = null;
+      setDrawSpin(null);
+    }, durationMs + DRAW_SETTLE_MS);
+    debugLog('game', `הגרלה — הוגרל ${nameOfRef.current(winnerId)}`, {
+      pool: pool.length,
+      place: here.length + 1,
+      bonus,
+    });
+  }, [engine, currentDrawPool, clearDrawTimer]);
+
+  /** ביטול הזוכה האחרון בשקופית הנוכחית (צעד אחורה), כולל הבונוס שלו. */
+  const drawUndo = useCallback(() => {
+    const slideId = engine.getState().currentSlideId;
+    const results = drawResultsRef.current;
+    const here = results[slideId] ?? [];
+    const last = here[here.length - 1];
+    if (last === undefined) return;
+    clearDrawTimer();
+    if (drawSpinRef.current !== null) {
+      drawSpinRef.current = null;
+      setDrawSpin(null);
+    }
+    if (last.bonus > 0) engine.adjustScore(last.id, -last.bonus);
+    const next = { ...results };
+    if (here.length <= 1) delete next[slideId];
+    else next[slideId] = here.slice(0, -1);
+    drawResultsRef.current = next;
+    setDrawResults(next);
+    debugLog('game', `הגרלה — בוטל הזוכה ${nameOfRef.current(last.id)}`);
+  }, [engine, clearDrawTimer]);
+
+  /** איפוס כל ההגרלות (התחלה מחדש, משחק אחר) או טעינה מגיבוי. */
+  const resetDraws = useCallback(
+    (next: Record<number, DrawWinner[]> = {}) => {
+      clearDrawTimer();
+      drawSpinRef.current = null;
+      setDrawSpin(null);
+      drawResultsRef.current = next;
+      setDrawResults(next);
+    },
+    [clearDrawTimer],
+  );
+  const resetDrawsRef = useRef(resetDraws);
+  resetDrawsRef.current = resetDraws;
+  // משחק אחר — ההגרלות של הקודם לא שייכות לו. וטיימר הסיבוב לא נשאר אחרי היציאה.
+  useEffect(() => {
+    resetDrawsRef.current();
+  }, [game.id]);
+  useEffect(() => () => clearDrawTimer(), [clearDrawTimer]);
   /**
    * מקור ההצבעות הפעיל, לתצוגה בתפריט המפעיל. הנוסח הישן ("שרת ההצבעות") היה
    * שגוי במשחק שלטים — ודווקא כאן חשוב שהמנחה יראה במדויק מאיפה מגיעות
@@ -980,6 +1152,58 @@ export function GameHost({
   const screenRevealPending = screenSlideOn && screenShown < screenTotal;
   /** אחרי החשיפה האחרונה: ההשהיה של המעבר האוטומטי נספרת מהרגע שהמקום הראשון על המסך. */
   const screenHoldMs = screenSlideOn ? screenAutoHoldMs(screenTotal) : 0;
+
+  // שקופית «הגרלה» (drawSlide.ts): כמה זוכים, כמה כבר הוגרלו, מי עוד בהגרלה, והאם
+  // סיבוב רץ — למסך עצמו, למסך הצפייה, לפס ההנחיות ולמעברים האוטומטיים.
+  const drawCfg = stage === 'playing' ? drawConfigOf(slide) : null;
+  const drawSlideOn = drawCfg !== null;
+  const drawHere = drawSlideOn ? (drawResults[state.currentSlideId] ?? []) : [];
+  const drawSpinning = drawSlideOn && drawSpin !== null && drawSpin.slideId === state.currentSlideId;
+  // מחושב בכל רינדור (מצב המשחק, המחוברים והמרשם משתנים), רק בשקופית הגרלה.
+  const drawPoolNow = drawCfg !== null ? currentDrawPool(drawCfg) : [];
+  const drawIsPending = drawCfg !== null && drawPending(drawHere.length, drawCfg.winners, drawPoolNow.length, drawSpinning);
+  const drawHoldMs = drawCfg !== null ? DRAW_HOLD_MS : 0;
+  const drawView: DrawView | null = useMemo(() => {
+    if (drawCfg === null) return null;
+    const person = (id: string): DrawPerson => {
+      const name = nameOf(id);
+      return { name, idLabel: id !== name ? id : '' };
+    };
+    const spinning = drawSpinning && drawSpin !== null;
+    const shown = spinning ? drawHere.slice(0, -1) : drawHere;
+    return {
+      style: drawCfg.style,
+      playSound: drawCfg.playSound,
+      prize: drawCfg.prize,
+      total: drawCfg.winners,
+      poolSize: drawPoolNow.length,
+      bonusPoints: drawCfg.bonusPoints,
+      winners: shown.map((w) => person(w.id)),
+      spin: spinning
+        ? {
+            run: drawSpin.run,
+            entries: drawSpin.entries.map(person),
+            winner: person(drawSpin.winnerId),
+            winnerIndex: drawSpin.winnerIndex,
+            durationMs: drawSpin.durationMs,
+          }
+        : null,
+    };
+    // drawPoolNow.length מספיק: הרשימה עצמה נבנית מחדש בכל רינדור
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drawCfg?.style, drawCfg?.playSound, drawCfg?.prize, drawCfg?.winners, drawCfg?.bonusPoints, drawPoolNow.length, drawHere, drawSpin, drawSpinning, nameOf]);
+  /** המעברים האוטומטיים ממתינים לחשיפה במסך המנצחים ולהגרלה שעוד לא הסתיימה. */
+  const autoRevealPending = screenRevealPending || drawIsPending;
+  const autoHoldMs = screenHoldMs + drawHoldMs;
+  /** פס ההנחיות: מה הרווח יעשה בשקופית הגרלה. */
+  const drawHint =
+    drawCfg === null
+      ? null
+      : drawSpinning
+        ? ({ kind: 'wait' } as const)
+        : drawIsPending
+          ? ({ kind: 'draw', place: drawHere.length + 1, total: drawCfg.winners } as const)
+          : null;
 
   /**
    * פס הקבוצות בצד מסך השאלה (groupRail.ts) — מופיע מעצמו בכל משחק עם קבוצות.
@@ -1191,6 +1415,7 @@ export function GameHost({
       [...removedRef.current], // הסרות משתתפים שורדות קריסה/רענון
       groupBonusRef.current, // ובונוסים ידניים לקבוצות
       engine.getRemovedScores(), // והניקוד של מי שהוסר, להחזרה
+      drawBackupMeta(drawResultsRef.current), // והזוכים בשקופיות «הגרלה»
     );
     if (backupCfg !== null) await saveBackup(backupCfg, engine.getGame().id, payload);
     else await saveDiskBackup(diskBackupKey(engine.getGame()), payload, false); // אופליין → דיסק
@@ -1245,6 +1470,7 @@ export function GameHost({
         // והניקוד שהיה להם, כדי ש«החזרת כל המשתתפים» תחזיר אותם איתו גם אחרי קריסה
         engine.setRemovedScores([...removedRef.current], data.meta.removedScores ?? {});
         setGroupBonus({ ...(data.meta.groupBonus ?? {}) }); // בונוסים קבוצתיים ידניים
+        resetDrawsRef.current(readDrawBackup(data.meta.drawWinners)); // הזוכים בשקופיות «הגרלה»
         // מסנכרנים את מונה טבלת המובילים למצב המשוחזר, כדי שלא תקפוץ מיד בשחזור.
         autoLeadersShownAtRef.current = completedQuestionCount(engine.getGame(), engine.getState().slidesCompleted);
         if (rosterRef.current.categories.length === 0 && rosterRef.current.players.length === 0) {
@@ -1302,7 +1528,7 @@ export function GameHost({
     return () => {
       if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
     };
-  }, [backupCfg, diskBackup, resumePrompt, stage, state.scores, state.phase, state.currentSlideId, state.votesBySlide, state.slidesCompleted]);
+  }, [backupCfg, diskBackup, resumePrompt, stage, state.scores, state.phase, state.currentSlideId, state.votesBySlide, state.slidesCompleted, drawResults]);
 
   // שאלות הדאבל מופיעות פעם אחת: ברגע ששאלת דאבל על המסך (כמו `display` בגיבוי,
   // שלפיו השרת מסמן אותן), החלון זוכר את ההפעלה, וכל הפעלה אחריה בו בלעדיהן.
@@ -1352,6 +1578,7 @@ export function GameHost({
             [...removedRef.current],
             groupBonusRef.current,
             engine.getRemovedScores(),
+            drawBackupMeta(drawResultsRef.current),
           );
           await saveDiskBackup(diskBackupKey(engine.getGame()), payload, true);
           // והתוצאות למערכת, כדי שיופיעו ב«האירועים שלי» כמו משחק טלפונים: לתור
@@ -1465,7 +1692,8 @@ export function GameHost({
     }
     const action = s.function?.action ?? 'api';
     // פעולת "מסך" מטופלת ברינדור (SlideView מציג מנצחים/מובילים) — בלי side effect.
-    if (action === 'screen') {
+    // וכך גם «הגרלה»: הרווח מגריל (drawNext), והמסך הוא DrawScreen.
+    if (action === 'screen' || action === 'draw') {
       setFunctionStatus('idle');
       return;
     }
@@ -2058,9 +2286,23 @@ export function GameHost({
       if (step === 'wait') return;
     }
 
+    // שקופית «הגרלה»: כל רווח מגריל את הזוכה הבא; בזמן סיבוב — ממתינים; אחרי
+    // הזוכה האחרון (או כשאין עוד מי להגריל) — לשקופית הבאה (drawSlide.ts).
+    const drawCfgNow = drawConfigOf(s);
+    if (drawCfgNow !== null) {
+      const drawn = (drawResultsRef.current[current.currentSlideId] ?? []).length;
+      const spinning = drawSpinRef.current !== null;
+      const step = drawForward(drawn, drawCfgNow.winners, currentDrawPool(drawCfgNow).length, spinning);
+      if (step === 'draw') {
+        drawNext();
+        return;
+      }
+      if (step === 'wait') return;
+    }
+
     // showing של שקופית מדיה/טקסט: מדיית פתיחה → השקופית הבאה
     engine.dispatch({ type: 'ADVANCE', at: now });
-  }, [engine, audio, sounds, releaseHeldVotes, stepScreen]);
+  }, [engine, audio, sounds, releaseHeldVotes, stepScreen, currentDrawPool, drawNext]);
 
   /**
    * כניסה מחדש לשקופית במצב "כל התשובות חשופות, טיימר טרם הופעל" — בלי
@@ -2151,11 +2393,19 @@ export function GameHost({
         return;
       }
     }
+    // שקופית «הגרלה»: מבטלים את הזוכה האחרון (גם באמצע סיבוב); בלי זוכים — לשקופית הקודמת.
+    if (drawConfigOf(s) !== null) {
+      const drawn = (drawResultsRef.current[current.currentSlideId] ?? []).length;
+      if (drawBack(drawn) === 'undo') {
+        drawUndo();
+        return;
+      }
+    }
     // בשקופית הראשונה אין קודמת: BACK היה מתחיל אותה מחדש, והכניסה מציגה שוב
     // את השאלה עם הצליל — «אחורה» שמקדם. יש לאן לחזור רק כשיש מדיית פתיחה.
     if (current.currentSlideIndex === 0 && s.openMedia.src === '') return;
     engine.dispatch({ type: 'BACK', at: now });
-  }, [engine, reenterAtAnswers, stepScreen]);
+  }, [engine, reenterAtAnswers, stepScreen, drawUndo]);
 
   /**
    * דילוג לשקופית הבאה (מקש N, וגם «⏭ דילוג לשקופית הבאה» במסך המנחה): לחיצה
@@ -3144,10 +3394,10 @@ export function GameHost({
     } else if (state.phase === 'showing' && !votable) {
       // «מסך מנצחים» שעוד חושף מקומות: החשיפה האוטומטית (אפקט נפרד, למטה) קודמת
       // למעבר, וההשהיה נספרת מהרגע שהמקום הראשון על המסך (screenWinners.ts).
-      if (autoT.nextSlide.active && !screenRevealPending) {
+      if (autoT.nextSlide.active && !autoRevealPending) {
         label = 'שקופית הבאה';
         action = () => engine.dispatch({ type: 'ADVANCE', at: Date.now() });
-        delayMs = Math.max(1, autoT.nextSlide.seconds) * 1000 + screenHoldMs;
+        delayMs = Math.max(1, autoT.nextSlide.seconds) * 1000 + autoHoldMs;
       }
     } else if (state.phase === 'results') {
       // חשיפת הפילוח/התשובה הנכונה אוטומטית לאחר הטיימר — לכל סוגי השקופיות
@@ -3208,7 +3458,7 @@ export function GameHost({
       fire();
     }, delayMs);
     return () => window.clearTimeout(timeout);
-  }, [stage, state.phase, state.currentSlideId, state.activeMedia, state.betOutcomes, reveal, autoT, overlayActive, engine, audio, sounds, narratorBusy, screenRevealPending, screenHoldMs]);
+  }, [stage, state.phase, state.currentSlideId, state.activeMedia, state.betOutcomes, reveal, autoT, overlayActive, engine, audio, sounds, narratorBusy, autoRevealPending, autoHoldMs]);
 
   // מעבר אוטומטי של השקופית (setting.automaticSkip, ראו autoSkip.ts): X שניות
   // אחרי שהשקופית סיימה את תפקידה — בשאלה, מחשיפת התשובה — ולא מתחת לשכבה
@@ -3221,8 +3471,8 @@ export function GameHost({
       answerRevealed: reveal.revealCorrect,
       covered: overlayActive,
       narratorWaitMs: narratorWaitMs(narratorBusy, Date.now()),
-      revealPending: screenRevealPending,
-      holdMs: screenHoldMs,
+      revealPending: autoRevealPending,
+      holdMs: autoHoldMs,
     });
     if (delay === null) return;
     const slideId = state.currentSlideId;
@@ -3245,8 +3495,8 @@ export function GameHost({
     overlayActive,
     narratorBusy,
     engine,
-    screenRevealPending,
-    screenHoldMs,
+    autoRevealPending,
+    autoHoldMs,
   ]);
 
   // «מסך מנצחים» בשקופית פונקציה במעבר אוטומטי (של המשחק או של השקופית): החשיפה
@@ -3282,6 +3532,28 @@ export function GameHost({
     engine,
     stepScreen,
   ]);
+
+  // שקופית «הגרלה» במעבר אוטומטי: הזוכים מוגרלים לבד, אחד אחרי השני
+  // (drawAutoDelayMs), ושני המעברים שלמעלה ממתינים עד שההגרלה הסתיימה.
+  const drawAutoDelay =
+    drawCfg !== null && screenAuto ? drawAutoDelayMs(drawHere.length, drawCfg.winners, drawPoolNow.length, drawSpinning) : null;
+  useEffect(() => {
+    if (drawAutoDelay === null || state.activeMedia !== null || overlayActive) return;
+    const slideId = state.currentSlideId;
+    const entry = state.slideEntry;
+    const timeout = window.setTimeout(
+      () => {
+        const now = engine.getState();
+        if (now.currentSlideId !== slideId || now.slideEntry !== entry || now.activeMedia !== null) return;
+        debugLog('auto', 'מעבר אוטומטי: הגרלת זוכה');
+        drawNext();
+      },
+      narrationSafeDelayMs(drawAutoDelay, narratorWaitMs(narratorBusy, Date.now())),
+    );
+    return () => window.clearTimeout(timeout);
+    // drawHere.length נכנס דרך drawAutoDelay; כל זוכה חדש מתזמן מחדש
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drawAutoDelay, drawHere.length, state.activeMedia, state.currentSlideId, state.slideEntry, overlayActive, narratorBusy, engine]);
 
   // במעבר אוטומטי — מסך תוצאות ההימור נסגר לבד אחרי זמן קריאה (ההשהיה של
   // "השקופית הבאה" ועוד שתי שניות), ואז האפקט שלמעלה ממשיך לשקופית הבאה.
@@ -3756,6 +4028,7 @@ export function GameHost({
     );
     engine.reset();
     removedRef.current = new Set(); // התחלה מחדש — משתתפים שהוסרו יכולים לחזור
+    resetDrawsRef.current(); // וההגרלות מתחילות מחדש
     autoLeadersShownAtRef.current = 0; // מונה טבלת המובילים האוטומטית מתאפס
     setStage('opening');
     setReveal(NO_REVEAL);
@@ -3867,6 +4140,7 @@ export function GameHost({
       },
       winnersRevealed,
       ...(screenSlideOn ? { screenRevealed: screenShown } : {}),
+      ...(drawView !== null ? { draw: drawView } : {}),
       functionStatus,
       functionDetail,
       paused: overlayActive,
@@ -3944,6 +4218,7 @@ export function GameHost({
               doublePending,
               doubleOverlay,
               screenNextPlace: screenSlideOn ? screenNextPlace(screenShown, screenTotal) : null,
+              drawNext: drawHint,
               ...(railAvailable ? { groupRail: !groupRailHidden } : {}),
             }).map((h) => (
               <span key={h.key} className="host-hint">
@@ -3976,6 +4251,7 @@ export function GameHost({
               doublePending,
               doubleOverlay,
               screenNextPlace: screenSlideOn ? screenNextPlace(screenShown, screenTotal) : null,
+              drawNext: drawHint,
               ...(railAvailable ? { groupRail: !groupRailHidden } : {}),
             })}
             onRun={runHintKey}
@@ -4055,6 +4331,7 @@ export function GameHost({
               onBlockingMediaEnded={onBlockingMediaEnded}
               groupRail={groupRail}
               {...(screenSlideOn ? { screenRevealed: screenShown } : {})}
+              draw={drawView}
             />
             {/* מיקום במשחק: שקופית נוכחית מתוך סה"כ */}
             <span className="slide-counter" dir="ltr">

@@ -49,6 +49,11 @@ export interface HostHintInput {
    * (3, 2, 1…); null או חסר — אין מה לחשוף, והרווח עובר לשקופית הבאה.
    */
   screenNextPlace?: number | null;
+  /**
+   * שקופית «הגרלה» (drawSlide.ts): מה הרווח עושה — מגריל (עם מספר הזוכה הבא),
+   * ממתין לסוף הסיבוב, או null/חסר כשאין מה להגריל.
+   */
+  drawNext?: { kind: 'draw'; place: number; total: number } | { kind: 'wait' } | null;
 }
 
 /** השקופיות שפס הקבוצות מופיע בהן (מסך השאלה) — רק בהן רמז המקש G. */
@@ -71,6 +76,10 @@ function spaceAction(a: HostHintInput): string {
   }
   if (a.phase === 'showing' && typeof a.screenNextPlace === 'number' && a.screenNextPlace > 0) {
     return a.screenNextPlace === 1 ? 'חשיפת המקום הראשון' : `חשיפת מקום ${a.screenNextPlace}`;
+  }
+  if (a.phase === 'showing' && a.drawNext) {
+    if (a.drawNext.kind === 'wait') return 'מגריל…';
+    return a.drawNext.total > 1 ? `הגרלת זוכה ${a.drawNext.place}` : 'הגרלה';
   }
   if (a.phase === 'showing') return a.hasNextSlide ? 'השקופית הבאה' : 'סיום המשחק';
   if (a.phase === 'voting') return bet ? 'סגירת ההימור' : 'סיום ההצבעה';
