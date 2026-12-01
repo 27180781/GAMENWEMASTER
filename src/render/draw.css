@@ -42,6 +42,27 @@
   color: var(--draw-text, #ffd23f);
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
 }
+.draw-group {
+  margin-top: 12px;
+  font-size: 38px;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+}
+.draw-person-group {
+  margin-top: 6px;
+  font-size: 40px;
+  font-weight: 800;
+  opacity: 0.85;
+}
+.draw-list-group {
+  font-size: 24px;
+  font-weight: 700;
+  padding: 2px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
 .draw-stage {
   flex: 1;
   min-height: 0;

@@ -3,9 +3,14 @@
  * המשתתפים באמצע המשחק, עם הגדרות מהבונה (function.draw):
  *
  *   • pool — מי משתתף: כולם (all), רק מי שהצביע במשחק (active), מי שענה נכון על
- *     השאלה המנוקדת האחרונה (correct_last), N המובילים בניקוד (top + topCount), או
+ *     השאלה המנוקדת האחרונה (correct_last), המובילים בניקוד (top: topMode "count" =
+ *     topCount הראשונים, "percent" = topPercent% הראשונים מבין המדורגים, לפחות אחד), או
  *     חברי קבוצות נבחרות (groups, לפי שם הקבוצה).
  *   • winners — כמה זוכים (1–20). כל רווח מגריל את הבא; אחרי האחרון הרווח ממשיך.
+ *   • perGroup — «זוכים מכל קבוצה»: winners זוכים לכל קבוצה (הקבוצות שנבחרו ב-groups,
+ *     ובכל pool אחר כל הקבוצות שיש להן משתתפים). כל רווח מגריל לקבוצה שיש לה הכי מעט
+ *     זוכים (בתיקו — לפי הסדר), מתוך חבריה שעומדים בתנאי ה-pool; קבוצה בלי מי להגריל
+ *     מדולגת. בלי קבוצות במשחק זו הגרלה רגילה.
  *   • excludePrevious — מי שזכה בשקופית הגרלה אחרת במשחק לא משתתף (ברירת מחדל דולק).
  *     באותה שקופית אף אחד לא זוכה פעמיים, תמיד.
  *   • weighted — סיכוי לפי הניקוד: כל משתתף מקבל כרטיסים כמספר הנקודות שלו
@@ -26,12 +31,16 @@ import { scoredLikeTrivia, type GameFile, type Slide } from '../engine/index.ts'
 
 export type DrawPool = 'all' | 'active' | 'correct_last' | 'top' | 'groups';
 export type DrawStyle = 'names' | 'wheel';
+export type DrawTopMode = 'count' | 'percent';
 
 export interface DrawConfig {
   pool: DrawPool;
   topCount: number;
+  topMode: DrawTopMode;
+  topPercent: number;
   groups: string[];
   winners: number;
+  perGroup: boolean;
   excludePrevious: boolean;
   weighted: boolean;
   style: DrawStyle;
@@ -69,10 +78,13 @@ export function drawConfigOf(slide: Slide | null | undefined): DrawConfig | null
   return {
     pool,
     topCount: clampInt(raw.topCount, 1, 9999, 10),
+    topMode: raw.topMode === 'percent' ? 'percent' : 'count',
+    topPercent: clampInt(raw.topPercent, 1, 100, 10),
     groups: Array.isArray(raw.groups)
       ? raw.groups.filter((g): g is string => typeof g === 'string' && g.trim() !== '').map((g) => g.trim())
       : [],
     winners: clampInt(raw.winners, 1, DRAW_MAX_WINNERS, 1),
+    perGroup: raw.perGroup === true,
     excludePrevious: raw.excludePrevious !== false,
     weighted: raw.weighted === true,
     style: raw.style === 'wheel' ? 'wheel' : 'names',
@@ -83,10 +95,11 @@ export function drawConfigOf(slide: Slide | null | undefined): DrawConfig | null
   };
 }
 
-/** זוכה שהוגרל: המזהה (שלט / טלפון) והבונוס שניתן לו בפועל. */
+/** זוכה שהוגרל: המזהה (שלט / טלפון), הבונוס שניתן לו בפועל, וב-perGroup — הקבוצה שעליה זכה. */
 export interface DrawWinner {
   id: string;
   bonus: number;
+  group?: string;
 }
 
 /** הזוכים של כל שקופית הגרלה: slideId → הזוכים לפי הסדר. */
@@ -145,12 +158,23 @@ export interface DrawPoolInput {
   groupNamesOf: (id: string) => string[];
   /** מי שכבר זכה בשקופית הזאת. */
   takenHere: readonly string[];
+  /** ב-perGroup: הקבוצה של כל זוכה ב-takenHere, באותו סדר ('' = בלי). */
+  takenHereGroups?: readonly string[];
   /** מי שזכה בשקופיות הגרלה אחרות (נספר רק עם excludePrevious). */
   takenElsewhere: ReadonlySet<string>;
 }
 
-/** מי בהגרלה עכשיו, בסדר יציב (לפי המזהה, כדי שההגרלה לא תלויה בסדר ההתחברות). */
-export function drawPool(input: DrawPoolInput): string[] {
+/** כמה מובילים בהגרלה מתוך n מדורגים: מספר קבוע, או אחוז (מעוגל למעלה, לפחות אחד). */
+export function topSize(config: Pick<DrawConfig, 'topMode' | 'topCount' | 'topPercent'>, ranked: number): number {
+  if (config.topMode === 'percent') {
+    if (ranked <= 0) return 0;
+    return Math.max(1, Math.ceil((ranked * config.topPercent) / 100));
+  }
+  return config.topCount;
+}
+
+/** מי עומד בתנאי ה-pool, לפני «כבר זכה» (בלי סדר מיוחד, בלי כפילויות). */
+function eligibleBase(input: DrawPoolInput): string[] {
   const { config } = input;
   const known = new Set(input.known.filter((id) => id !== ''));
   let base: string[];
@@ -166,9 +190,11 @@ export function drawPool(input: DrawPoolInput): string[] {
       base = last === null ? [] : correctVotersOf(last, input.votesBySlide[last.id]).filter((id) => known.has(id));
       break;
     }
-    case 'top':
-      base = input.ranking.filter((id) => known.has(id)).slice(0, config.topCount);
+    case 'top': {
+      const ranked = input.ranking.filter((id) => known.has(id));
+      base = ranked.slice(0, topSize(config, ranked.length));
       break;
+    }
     case 'groups': {
       const wanted = new Set(config.groups);
       base = [...known].filter((id) => input.groupNamesOf(id).some((g) => wanted.has(g.trim())));
@@ -177,10 +203,69 @@ export function drawPool(input: DrawPoolInput): string[] {
     default:
       base = [...known];
   }
+  return [...new Set(base)];
+}
+
+/**
+ * הקבוצות של «זוכים מכל קבוצה»: בבחירת קבוצות — אלה שנבחרו, לפי הסדר; אחרת כל
+ * הקבוצות של המשתתפים המוכרים, לפי האלף-בית. [] כש-perGroup כבוי או שאין קבוצות.
+ */
+export function drawGroups(input: Pick<DrawPoolInput, 'config' | 'known' | 'groupNamesOf'>): string[] {
+  const { config } = input;
+  if (!config.perGroup) return [];
+  if (config.pool === 'groups' && config.groups.length > 0) return [...new Set(config.groups)];
+  const names = new Set<string>();
+  for (const id of input.known) for (const g of input.groupNamesOf(id)) if (g.trim() !== '') names.add(g.trim());
+  return [...names].sort((a, b) => a.localeCompare(b));
+}
+
+/** כמה זוכים בשקופית בסך הכול: winners, או winners לכל קבוצה ב-perGroup. */
+export function drawTotal(config: DrawConfig, groups: readonly string[]): number {
+  return groups.length > 0 ? config.winners * groups.length : config.winners;
+}
+
+export interface DrawRound {
+  /** מי בהגרלה הבאה, בסדר יציב (לפי המזהה). */
+  pool: string[];
+  /** ב-perGroup: הקבוצה שעליה מגרילים עכשיו; אחרת null. */
+  group: string | null;
+  /** הקבוצות של perGroup ([] בלעדיו). */
+  groups: string[];
+  /** כמה זוכים בסך הכול. */
+  total: number;
+}
+
+/** ההגרלה הבאה בשקופית: על איזו קבוצה (ב-perGroup) ומי בהגרלה. */
+export function drawRound(input: DrawPoolInput): DrawRound {
+  const { config } = input;
   const here = new Set(input.takenHere);
-  return [...new Set(base)]
+  const eligible = eligibleBase(input)
     .filter((id) => !here.has(id) && !(config.excludePrevious && input.takenElsewhere.has(id)))
     .sort((a, b) => a.localeCompare(b));
+  const groups = drawGroups(input);
+  const total = drawTotal(config, groups);
+  if (groups.length === 0) return { pool: eligible, group: null, groups, total };
+  const wins = new Map<string, number>(groups.map((g) => [g, 0]));
+  (input.takenHereGroups ?? []).forEach((g) => {
+    if (wins.has(g)) wins.set(g, wins.get(g)! + 1);
+  });
+  const candidates = groups
+    .map((g, order) => ({
+      g,
+      order,
+      count: wins.get(g)!,
+      members: eligible.filter((id) => input.groupNamesOf(id).some((n) => n.trim() === g)),
+    }))
+    .filter((c) => c.count < config.winners && c.members.length > 0)
+    .sort((a, b) => a.count - b.count || a.order - b.order);
+  const target = candidates[0];
+  if (target === undefined) return { pool: [], group: null, groups, total };
+  return { pool: target.members, group: target.g, groups, total };
+}
+
+/** מי בהגרלה הבאה (ראו drawRound). */
+export function drawPool(input: DrawPoolInput): string[] {
+  return drawRound(input).pool;
 }
 
 /** כמה כרטיסים יש למשתתף: בלי סיכוי לפי ניקוד — אחד; עם — כמספר הנקודות, לפחות אחד. */
@@ -285,7 +370,7 @@ export function wheelStopAngle(winnerIndex: number, count: number, turns = 6): n
 export function drawBackupMeta(results: DrawResults): Record<string, DrawWinner[]> {
   const out: Record<string, DrawWinner[]> = {};
   for (const [key, list] of Object.entries(results)) {
-    if (list.length > 0) out[key] = list.map((w) => ({ id: w.id, bonus: w.bonus }));
+    if (list.length > 0) out[key] = list.map((w) => ({ id: w.id, bonus: w.bonus, ...(w.group ? { group: w.group } : {}) }));
   }
   return out;
 }
@@ -298,9 +383,13 @@ export function readDrawBackup(raw: unknown): Record<number, DrawWinner[]> {
     const slideId = Number(key);
     if (!Number.isFinite(slideId) || !Array.isArray(list)) continue;
     const winners = list
-      .filter((w): w is { id: unknown; bonus?: unknown } => w !== null && typeof w === 'object')
+      .filter((w): w is { id: unknown; bonus?: unknown; group?: unknown } => w !== null && typeof w === 'object')
       .filter((w) => typeof w.id === 'string' && w.id !== '')
-      .map((w) => ({ id: w.id as string, bonus: clampInt(w.bonus, 0, DRAW_MAX_BONUS, 0) }));
+      .map((w) => ({
+        id: w.id as string,
+        bonus: clampInt(w.bonus, 0, DRAW_MAX_BONUS, 0),
+        ...(typeof w.group === 'string' && w.group !== '' ? { group: w.group } : {}),
+      }));
     if (winners.length > 0) out[slideId] = winners;
   }
   return out;
@@ -314,6 +403,8 @@ export interface DrawPerson {
   name: string;
   /** מה להציג מתחת לשם (מספר שלט / טלפון מוסווה); '' = כלום. */
   idLabel: string;
+  /** ב-«זוכים מכל קבוצה»: הקבוצה שעליה זכה; '' = כלום. */
+  group?: string;
 }
 
 export interface DrawSpinView {
@@ -335,6 +426,8 @@ export interface DrawView {
   total: number;
   /** כמה עוד בהגרלה (לפני ההגרלה הבאה). */
   poolSize: number;
+  /** ב-«זוכים מכל קבוצה»: הקבוצה שעליה תהיה ההגרלה הבאה (או שרצה עכשיו); '' = כלום. */
+  group?: string;
   bonusPoints: number;
   /** הזוכים שכבר נחשפו (בלי זה שהסיבוב שלו רץ). */
   winners: DrawPerson[];

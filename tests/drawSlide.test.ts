@@ -14,7 +14,9 @@ import {
   drawForward,
   drawPending,
   drawPool,
+  drawRound,
   drawTickets,
+  topSize,
   pickDrawWinner,
   readDrawBackup,
   wheelSegments,
@@ -72,8 +74,11 @@ describe('drawConfigOf — ההגדרות מהבונה', () => {
     expect(drawConfigOf(g.questions[0]!)).toEqual({
       pool: 'top',
       topCount: 5,
+      topMode: 'count',
+      topPercent: 10,
       groups: [],
       winners: 3,
+      perGroup: false,
       excludePrevious: false,
       weighted: true,
       style: 'wheel',
@@ -300,5 +305,87 @@ describe('הגיבוי וההסוואה במסך הצפייה', () => {
     expect(masked.winners[0]!.name).not.toContain('1234');
     expect(masked.spin!.winner.idLabel).not.toContain('7654');
     expect(masked.spin!.winner.name).toBe('דני');
+  });
+});
+
+describe('המובילים לפי אחוז', () => {
+  it('topSize: אחוז מעוגל למעלה, לפחות אחד; מספר קבוע כמו שהוא', () => {
+    expect(topSize({ topMode: 'percent', topPercent: 10, topCount: 3 }, 25)).toBe(3);
+    expect(topSize({ topMode: 'percent', topPercent: 10, topCount: 3 }, 4)).toBe(1);
+    expect(topSize({ topMode: 'percent', topPercent: 50, topCount: 3 }, 0)).toBe(0);
+    expect(topSize({ topMode: 'count', topPercent: 50, topCount: 3 }, 100)).toBe(3);
+  });
+
+  it('pool top עם 50% — חצי המדורגים הראשונים', () => {
+    const config = { ...baseCfg, pool: 'top' as const, topMode: 'percent' as const, topPercent: 50 };
+    expect(drawPool(input({ config }))).toEqual(['a', 'b']);
+  });
+
+  it('נקרא מהקובץ: topMode ו-topPercent, עם חיתוך לטווח', () => {
+    const g = makeGame([drawSlide({ pool: 'top', topMode: 'percent', topPercent: 250 })]);
+    expect(drawConfigOf(g.questions[0]!)).toMatchObject({ topMode: 'percent', topPercent: 100 });
+    const g2 = makeGame([drawSlide({ pool: 'top', topMode: 'xyz' })]);
+    expect(drawConfigOf(g2.questions[0]!)).toMatchObject({ topMode: 'count', topPercent: 10 });
+  });
+});
+
+describe('זוכים מכל קבוצה (perGroup)', () => {
+  const cfg = { ...baseCfg, perGroup: true, winners: 1 };
+
+  it('בלי בחירת קבוצות — כל הקבוצות, לפי האלף-בית; סך הזוכים = זוכים × קבוצות', () => {
+    const r = drawRound(input({ config: cfg }));
+    expect(r.groups).toEqual(['אדומים', 'כחולים']);
+    expect(r.total).toBe(2);
+    expect(r.group).toBe('אדומים');
+    expect(r.pool).toEqual(['a', 'd']);
+  });
+
+  it('אחרי זוכה באדומים — ההגרלה הבאה בכחולים', () => {
+    const r = drawRound(input({ config: cfg, takenHere: ['a'], takenHereGroups: ['אדומים'] }));
+    expect(r.group).toBe('כחולים');
+    expect(r.pool).toEqual(['b', 'c']);
+  });
+
+  it('כל הקבוצות קיבלו את שלהן — אין עוד מי להגריל', () => {
+    const r = drawRound(input({ config: cfg, takenHere: ['a', 'b'], takenHereGroups: ['אדומים', 'כחולים'] }));
+    expect(r.pool).toEqual([]);
+    expect(r.group).toBeNull();
+    expect(drawForward(2, r.total, r.pool.length, false)).toBe('next');
+  });
+
+  it('שני זוכים לקבוצה מתחלפים בין הקבוצות', () => {
+    const c2 = { ...cfg, winners: 2 };
+    expect(drawRound(input({ config: c2, takenHere: ['a'], takenHereGroups: ['אדומים'] })).group).toBe('כחולים');
+    expect(
+      drawRound(input({ config: c2, takenHere: ['a', 'b'], takenHereGroups: ['אדומים', 'כחולים'] })).group,
+    ).toBe('אדומים');
+  });
+
+  it('בבחירת קבוצות — רק הנבחרות, לפי הסדר שנבחר', () => {
+    const r = drawRound(input({ config: { ...cfg, pool: 'groups', groups: ['כחולים', 'אדומים'] } }));
+    expect(r.groups).toEqual(['כחולים', 'אדומים']);
+    expect(r.group).toBe('כחולים');
+  });
+
+  it('קבוצה בלי מי שעומד בתנאי ההגרלה מדולגת', () => {
+    // correct_last: רק a ו-c צדקו; כש-a כבר זכה בהגרלה אחרת, לאדומים אין מי להגריל
+    const r = drawRound(
+      input({ config: { ...cfg, pool: 'correct_last' }, takenElsewhere: new Set(['a']) }),
+    );
+    expect(r.group).toBe('כחולים');
+    expect(r.pool).toEqual(['c']);
+  });
+
+  it('בלי קבוצות במשחק — הגרלה רגילה', () => {
+    const r = drawRound(input({ config: cfg, groupNamesOf: () => [] }));
+    expect(r.groups).toEqual([]);
+    expect(r.total).toBe(1);
+    expect(r.pool).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('הקבוצה של כל זוכה נשמרת בגיבוי ונקראת בחזרה', () => {
+    const meta = drawBackupMeta({ 3: [{ id: 'a', bonus: 0, group: 'אדומים' }, { id: 'b', bonus: 5 }] });
+    expect(meta).toEqual({ '3': [{ id: 'a', bonus: 0, group: 'אדומים' }, { id: 'b', bonus: 5 }] });
+    expect(readDrawBackup(meta)).toEqual({ 3: [{ id: 'a', bonus: 0, group: 'אדומים' }, { id: 'b', bonus: 5 }] });
   });
 });

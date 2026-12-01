@@ -237,6 +237,9 @@ export function DrawScreen({
         <div className="draw-head">
           <div className="draw-title">🎁 הגרלה</div>
           {view.prize !== '' && <div className="draw-prize">{view.prize}</div>}
+          {view.group !== undefined && view.group !== '' && (spin !== null || view.winners.length < view.total) && !(spin === null && view.poolSize === 0) && (
+            <div className="draw-group">{spin !== null ? 'מגרילים לקבוצה' : 'ההגרלה הבאה לקבוצה'}: {view.group}</div>
+          )}
         </div>
 
         <div className="draw-stage">
@@ -250,6 +253,7 @@ export function DrawScreen({
             <div className="draw-names draw-names--done">
               <div className="draw-winner-label">{view.total > 1 ? `זוכה ${view.winners.length}` : 'הזוכה'}</div>
               <PersonLine person={last} done big />
+              {last.group !== undefined && last.group !== '' && <div className="draw-person-group">קבוצה: {last.group}</div>}
               {view.bonusPoints > 0 && <div className="draw-bonus">+{view.bonusPoints} נקודות</div>}
             </div>
           ) : (
@@ -268,6 +272,7 @@ export function DrawScreen({
               <li key={i} className="draw-list-item">
                 <span className="draw-list-place">{i + 1}</span>
                 <span className="draw-list-name">{w.name}</span>
+                {w.group !== undefined && w.group !== '' && <span className="draw-list-group">{w.group}</span>}
               </li>
             ))}
           </ol>

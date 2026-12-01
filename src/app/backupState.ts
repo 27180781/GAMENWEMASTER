@@ -34,7 +34,7 @@ export function buildBackupPayload(
   removedIds: readonly string[] = [],
   groupBonus: Readonly<Record<string, number>> = {},
   removedScores: Readonly<Record<string, number>> = {},
-  drawWinners: Readonly<Record<string, readonly { id: string; bonus: number }[]>> = {},
+  drawWinners: Readonly<Record<string, readonly { id: string; bonus: number; group?: string }[]>> = {},
 ): BackupPayload {
   const correctBySlide = correctAnswersBySlide(game);
   const votesBySlide = state.votesBySlide;
@@ -121,7 +121,7 @@ export function buildBackupPayload(
       ...(removedIds.length > 0 ? { removedIds: [...removedIds] } : {}),
       ...(Object.keys(removedScores).length > 0 ? { removedScores: { ...removedScores } } : {}),
       ...(Object.keys(groupBonus).length > 0 ? { groupBonus: { ...groupBonus } } : {}),
-      ...(Object.keys(drawWinners).length > 0 ? { drawWinners: structuredClone(drawWinners) as Record<string, { id: string; bonus: number }[]> } : {}),
+      ...(Object.keys(drawWinners).length > 0 ? { drawWinners: structuredClone(drawWinners) as Record<string, { id: string; bonus: number; group?: string }[]> } : {}),
       // הימורים והכרעות "הרוב קובע" — כדי ששחזור אחרי קריסה ידע גם אותם
       ...(Object.keys(state.betStakes).length > 0 ? { betStakes: structuredClone(state.betStakes) } : {}),
       ...(Object.keys(state.betOutcomes).length > 0 ? { betOutcomes: structuredClone(state.betOutcomes) } : {}),

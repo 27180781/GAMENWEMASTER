@@ -211,7 +211,7 @@ import {
   drawConfigOf,
   drawForward,
   drawPending,
-  drawPool,
+  drawRound,
   drawSpinMs,
   drawTickets,
   pickDrawWinner,
@@ -220,6 +220,7 @@ import {
   winnersElsewhere,
   type DrawConfig,
   type DrawPerson,
+  type DrawRound,
   type DrawView,
   type DrawWinner,
 } from './drawSlide.ts';
@@ -1002,13 +1003,13 @@ export function GameHost({
     return [...ids];
   }, [engine, hostVoterId]);
 
-  /** מי בהגרלה עכשיו בשקופית הנוכחית (בלי מי שכבר זכה בה). */
-  const currentDrawPool = useCallback(
-    (cfg: DrawConfig): string[] => {
+  /** ההגרלה הבאה בשקופית הנוכחית: מי בהגרלה (בלי מי שכבר זכה בה), על איזו קבוצה, וכמה זוכים. */
+  const currentDrawRound = useCallback(
+    (cfg: DrawConfig): DrawRound => {
       const st = engine.getState();
       const slideId = st.currentSlideId;
       const results = drawResultsRef.current;
-      return drawPool({
+      return drawRound({
         config: cfg,
         known: knownParticipants(),
         scores: st.scores,
@@ -1018,6 +1019,7 @@ export function GameHost({
         ranking: engine.getWinners(Number.MAX_SAFE_INTEGER).map((w) => w.voterId),
         groupNamesOf: (id) => playerGroupNames(rosterRef.current, id),
         takenHere: (results[slideId] ?? []).map((w) => w.id),
+        takenHereGroups: (results[slideId] ?? []).map((w) => w.group ?? ''),
         takenElsewhere: winnersElsewhere(results, slideId),
       });
     },
@@ -1039,8 +1041,9 @@ export function GameHost({
     const slideId = s.id;
     const results = drawResultsRef.current;
     const here = results[slideId] ?? [];
-    if (here.length >= cfg.winners) return;
-    const pool = currentDrawPool(cfg);
+    const round = currentDrawRound(cfg);
+    if (here.length >= round.total) return;
+    const pool = round.pool;
     const scores = engine.getState().scores;
     const winnerId = pickDrawWinner(pool, (id) => drawTickets(cfg.weighted, scores[id]));
     if (winnerId === null) {
@@ -1049,7 +1052,8 @@ export function GameHost({
     }
     const bonus = cfg.bonusPoints;
     if (bonus > 0) engine.adjustScore(winnerId, bonus);
-    const next = { ...results, [slideId]: [...here, { id: winnerId, bonus }] };
+    const won: DrawWinner = round.group !== null ? { id: winnerId, bonus, group: round.group } : { id: winnerId, bonus };
+    const next = { ...results, [slideId]: [...here, won] };
     drawResultsRef.current = next;
     setDrawResults(next);
     const durationMs = drawSpinMs(cfg);
@@ -1075,9 +1079,10 @@ export function GameHost({
     debugLog('game', `הגרלה — הוגרל ${nameOfRef.current(winnerId)}`, {
       pool: pool.length,
       place: here.length + 1,
+      group: round.group,
       bonus,
     });
-  }, [engine, currentDrawPool, clearDrawTimer]);
+  }, [engine, currentDrawRound, clearDrawTimer]);
 
   /** ביטול הזוכה האחרון בשקופית הנוכחית (צעד אחורה), כולל הבונוס שלו. */
   const drawUndo = useCallback(() => {
@@ -1160,30 +1165,36 @@ export function GameHost({
   const drawHere = drawSlideOn ? (drawResults[state.currentSlideId] ?? []) : [];
   const drawSpinning = drawSlideOn && drawSpin !== null && drawSpin.slideId === state.currentSlideId;
   // מחושב בכל רינדור (מצב המשחק, המחוברים והמרשם משתנים), רק בשקופית הגרלה.
-  const drawPoolNow = drawCfg !== null ? currentDrawPool(drawCfg) : [];
-  const drawIsPending = drawCfg !== null && drawPending(drawHere.length, drawCfg.winners, drawPoolNow.length, drawSpinning);
+  const drawRoundNow = drawCfg !== null ? currentDrawRound(drawCfg) : null;
+  const drawPoolNow = drawRoundNow?.pool ?? [];
+  const drawTotalNow = drawRoundNow?.total ?? 0;
+  const drawGroupNow = drawRoundNow?.group ?? '';
+  const drawIsPending = drawCfg !== null && drawPending(drawHere.length, drawTotalNow, drawPoolNow.length, drawSpinning);
   const drawHoldMs = drawCfg !== null ? DRAW_HOLD_MS : 0;
   const drawView: DrawView | null = useMemo(() => {
     if (drawCfg === null) return null;
-    const person = (id: string): DrawPerson => {
+    const person = (id: string, group?: string): DrawPerson => {
       const name = nameOf(id);
-      return { name, idLabel: id !== name ? id : '' };
+      return { name, idLabel: id !== name ? id : '', ...(group ? { group } : {}) };
     };
     const spinning = drawSpinning && drawSpin !== null;
     const shown = spinning ? drawHere.slice(0, -1) : drawHere;
+    const spinningWinner = spinning ? drawHere[drawHere.length - 1] : undefined;
+    const group = spinning ? (spinningWinner?.group ?? '') : drawGroupNow;
     return {
       style: drawCfg.style,
       playSound: drawCfg.playSound,
       prize: drawCfg.prize,
-      total: drawCfg.winners,
+      total: drawTotalNow,
       poolSize: drawPoolNow.length,
+      ...(group !== '' ? { group } : {}),
       bonusPoints: drawCfg.bonusPoints,
-      winners: shown.map((w) => person(w.id)),
+      winners: shown.map((w) => person(w.id, w.group)),
       spin: spinning
         ? {
             run: drawSpin.run,
-            entries: drawSpin.entries.map(person),
-            winner: person(drawSpin.winnerId),
+            entries: drawSpin.entries.map((id) => person(id)),
+            winner: person(drawSpin.winnerId, spinningWinner?.group),
             winnerIndex: drawSpin.winnerIndex,
             durationMs: drawSpin.durationMs,
           }
@@ -1191,7 +1202,7 @@ export function GameHost({
     };
     // drawPoolNow.length מספיק: הרשימה עצמה נבנית מחדש בכל רינדור
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drawCfg?.style, drawCfg?.playSound, drawCfg?.prize, drawCfg?.winners, drawCfg?.bonusPoints, drawPoolNow.length, drawHere, drawSpin, drawSpinning, nameOf]);
+  }, [drawCfg?.style, drawCfg?.playSound, drawCfg?.prize, drawTotalNow, drawGroupNow, drawCfg?.bonusPoints, drawPoolNow.length, drawHere, drawSpin, drawSpinning, nameOf]);
   /** המעברים האוטומטיים ממתינים לחשיפה במסך המנצחים ולהגרלה שעוד לא הסתיימה. */
   const autoRevealPending = screenRevealPending || drawIsPending;
   const autoHoldMs = screenHoldMs + drawHoldMs;
@@ -1202,7 +1213,7 @@ export function GameHost({
       : drawSpinning
         ? ({ kind: 'wait' } as const)
         : drawIsPending
-          ? ({ kind: 'draw', place: drawHere.length + 1, total: drawCfg.winners } as const)
+          ? ({ kind: 'draw', place: drawHere.length + 1, total: drawTotalNow } as const)
           : null;
 
   /**
@@ -2292,7 +2303,8 @@ export function GameHost({
     if (drawCfgNow !== null) {
       const drawn = (drawResultsRef.current[current.currentSlideId] ?? []).length;
       const spinning = drawSpinRef.current !== null;
-      const step = drawForward(drawn, drawCfgNow.winners, currentDrawPool(drawCfgNow).length, spinning);
+      const roundNow = currentDrawRound(drawCfgNow);
+      const step = drawForward(drawn, roundNow.total, roundNow.pool.length, spinning);
       if (step === 'draw') {
         drawNext();
         return;
@@ -2302,7 +2314,7 @@ export function GameHost({
 
     // showing של שקופית מדיה/טקסט: מדיית פתיחה → השקופית הבאה
     engine.dispatch({ type: 'ADVANCE', at: now });
-  }, [engine, audio, sounds, releaseHeldVotes, stepScreen, currentDrawPool, drawNext]);
+  }, [engine, audio, sounds, releaseHeldVotes, stepScreen, currentDrawRound, drawNext]);
 
   /**
    * כניסה מחדש לשקופית במצב "כל התשובות חשופות, טיימר טרם הופעל" — בלי
@@ -3536,7 +3548,7 @@ export function GameHost({
   // שקופית «הגרלה» במעבר אוטומטי: הזוכים מוגרלים לבד, אחד אחרי השני
   // (drawAutoDelayMs), ושני המעברים שלמעלה ממתינים עד שההגרלה הסתיימה.
   const drawAutoDelay =
-    drawCfg !== null && screenAuto ? drawAutoDelayMs(drawHere.length, drawCfg.winners, drawPoolNow.length, drawSpinning) : null;
+    drawCfg !== null && screenAuto ? drawAutoDelayMs(drawHere.length, drawTotalNow, drawPoolNow.length, drawSpinning) : null;
   useEffect(() => {
     if (drawAutoDelay === null || state.activeMedia !== null || overlayActive) return;
     const slideId = state.currentSlideId;

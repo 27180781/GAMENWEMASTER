@@ -128,7 +128,7 @@ export interface BackupMeta {
    * שקופיות «הגרלה» (function · draw, ראו drawSlide.ts): שקופית → הזוכים לפי הסדר,
    * עם הבונוס שכל אחד קיבל. כדי שרענון לא יגריל מחדש. best-effort כמו removedIds.
    */
-  drawWinners?: Record<string, { id: string; bonus: number }[]>;
+  drawWinners?: Record<string, { id: string; bonus: number; group?: string }[]>;
   /**
    * שאלות הדאבל של הגרלת הווילה (ראו villaDouble.ts ו-INTEGRATION.md): התוצאה
    * של כל שאלה שההצבעה בה נסגרה. השרת סופר מהגיבוי של סוף המשחק את הכרטיסים.

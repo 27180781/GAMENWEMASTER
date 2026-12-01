@@ -124,7 +124,11 @@ export interface LiveHostInput {
  */
 /** שקופית «הגרלה» למסך הצפייה: השמות והמזהים מוסווים כמו בשאר המסכים. */
 export function maskDrawView(view: DrawView): DrawView {
-  const person = (p: DrawPerson): DrawPerson => ({ name: maskPhoneLike(p.name), idLabel: maskPhoneLike(p.idLabel) });
+  const person = (p: DrawPerson): DrawPerson => ({
+    name: maskPhoneLike(p.name),
+    idLabel: maskPhoneLike(p.idLabel),
+    ...(p.group ? { group: p.group } : {}),
+  });
   return {
     ...view,
     winners: view.winners.map(person),

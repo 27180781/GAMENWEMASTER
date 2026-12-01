@@ -262,8 +262,8 @@ ENTER → [openMedia אם קיים] → SHOW_QUESTION (+סאונד showQuestion)
 "function": {
   "action": "draw",
   "draw": {
-    "pool": "all", "topCount": 10, "groups": [],
-    "winners": 1, "excludePrevious": true, "weighted": false,
+    "pool": "all", "topMode": "count", "topCount": 10, "topPercent": 10, "groups": [],
+    "winners": 1, "perGroup": false, "excludePrevious": true, "weighted": false,
     "style": "names", "spinSeconds": 5, "playSound": true,
     "prize": "", "bonusPoints": 0
   }
@@ -272,9 +272,11 @@ ENTER → [openMedia אם קיים] → SHOW_QUESTION (+סאונד showQuestion)
 
 - `pool`: `all` (כל מי שהמערכת מכירה: המרשם, מי שהתחבר, הצביע או צבר ניקוד, בלי שלט המנחה ובלי
   מי שהוסר) · `active` (רק מי שהצביע במשחק) · `correct_last` (מי שענה נכון על השאלה המנוקדת
-  האחרונה שהצביעו בה לפני השקופית) · `top` (`topCount` המובילים בדירוג) · `groups` (חברי הקבוצות
-  ששמן ב-`groups`).
-- `winners` 1–20. `excludePrevious` — מי שזכה בשקופית הגרלה אחרת במשחק לא משתתף; באותה שקופית אף
+  האחרונה שהצביעו בה לפני השקופית) · `top` (המובילים בדירוג: `topMode` `count` = `topCount` הראשונים,
+  `percent` = `topPercent`% מהמדורגים, מעוגל למעלה ולפחות אחד) · `groups` (חברי הקבוצות ששמן ב-`groups`).
+- `winners` 1–20. `perGroup` — «זוכים מכל קבוצה»: `winners` זוכים *לכל קבוצה* (הקבוצות שב-`groups` לפי הסדר,
+  ובכל `pool` אחר כל הקבוצות של המשתתפים, לפי האלף-בית); כל הגרלה הולכת לקבוצה עם הכי מעט זוכים, מתוך
+  חבריה שעומדים בתנאי ה-`pool`, וקבוצה בלי מי להגריל מדולגת. בלי קבוצות במשחק — הגרלה רגילה. `excludePrevious` — מי שזכה בשקופית הגרלה אחרת במשחק לא משתתף; באותה שקופית אף
   אחד לא זוכה פעמיים, תמיד. `weighted` — כרטיסים כמספר הנקודות (לפחות אחד).
 - `style`: `names` (שמות מתחלפים ונעצרים) או `wheel` (גלגל מזל, עד 12 שמות מהמאגר כולל הזוכה).
   `spinSeconds` 2–20. `playSound` — תיפוף, תקתוקים, מצילה ותרועה מסונתזים (winnersSynth).
@@ -282,7 +284,7 @@ ENTER → [openMedia אם קיים] → SHOW_QUESTION (+סאונד showQuestion)
 - **ה-host:** הזוכה נקבע לפני הסיבוב, בהגרלה אחת הוגנת; הסיבוב הוא תצוגה. כל רווח מגריל את הזוכה
   הבא, ואחרי האחרון (או כשאין יותר משתתפים) הרווח ממשיך לשקופית הבאה. צעד אחורה מבטל את הזוכה
   האחרון ואת הבונוס שלו. במעבר אוטומטי הזוכים מוגרלים לבד, והמעבר לשקופית הבאה ממתין לסוף.
-- **הגיבוי:** `meta.drawWinners` (`{ "<slideId>": [{ "id", "bonus" }] }`), ולכן רענון או שחזור אינם
+- **הגיבוי:** `meta.drawWinners` (`{ "<slideId>": [{ "id", "bonus", "group"? }] }`), ולכן רענון או שחזור אינם
   מגרילים מחדש. מסך הצפייה מקבל את ההגרלה בתמונת המצב (`draw`, שמות מוסווים).
 - מנוע ישן קורא פעולה לא מוכרת כ-`api` בלי כתובת, ומציג «השליחה נכשלה» בלי לעשות כלום.
   הלוגיקה ב-`src/app/drawSlide.ts`, המסך ב-`src/render/DrawScreen.tsx`.
