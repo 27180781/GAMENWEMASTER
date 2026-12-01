@@ -11,6 +11,7 @@ import {
   emptyNarrationMemory,
   narrationStep,
   type DisplayedState,
+  type NarrationDrawView,
   type NarrationDecision,
   type NarrationMemory,
 } from '../src/app/narration/narrationDirector.ts';
@@ -1869,5 +1870,59 @@ describe('שאלת דאבל של הגרלת הווילה — לא נספרת ב�
     expect(clips[1]).toEqual(['flow_answer_number.mp3', 'num_f_1.mp3']);
     expect(clips[3]).toEqual(['score_correct_number.mp3', 'num_f_3.mp3']);
     expect(clips.flat()).not.toContain('flow_question_number.mp3');
+  });
+});
+
+describe('שקופית טקסט ושקופית הגרלה', () => {
+  const amb = (over: Partial<DisplayedState> = {}) => base({ bank: AMB_BANK, ...over });
+
+  it('★ שקופית טקסט: הקריין מקריא את הטקסט שלה, פעם אחת', () => {
+    const text = (over: Partial<DisplayedState> = {}) =>
+      base({ slideType: 'subject', votable: false, questionOrdinal: 0, questionClip: 't.mp3', ...over });
+    expect(clipsOf([text(), text()])).toEqual([['t.mp3'], []]);
+  });
+
+  it('שקופית טקסט בלי קטע — שקט', () => {
+    expect(clipsOf([base({ slideType: 'subject', votable: false, questionOrdinal: 0, questionClip: null })])).toEqual([[]]);
+  });
+
+  const draw = (d: Partial<NarrationDrawView>, over: Partial<DisplayedState> = {}) =>
+    amb({
+      slideType: 'function',
+      votable: false,
+      questionOrdinal: 0,
+      functionAction: 'draw',
+      questionClip: null,
+      draw: { revealed: 0, spinning: false, late: false, justRevealed: false, winnerName: null, ...d },
+      ...over,
+    });
+
+  it('★ הגרלה: הטקסט שנכתב, «והמזל נופל על…» לפני העצירה, ו«מזל טוב» בחשיפה', () => {
+    const clips = clipsOf([
+      draw({}, { questionClip: 'intro.mp3' }),
+      draw({ spinning: true }, { questionClip: 'intro.mp3' }),
+      draw({ spinning: true, late: true }, { questionClip: 'intro.mp3' }),
+      draw({ revealed: 1, justRevealed: true, winnerName: 'דנה' }, { questionClip: 'intro.mp3' }),
+      draw({ revealed: 1, winnerName: 'דנה' }, { questionClip: 'intro.mp3' }),
+    ]);
+    expect(clips[0]).toEqual(['intro.mp3']);
+    expect(clips[1]).toEqual([]);
+    expect(clips[2]).toEqual(['amb_draw_lands.mp3']);
+    expect(clips[3]).toEqual(['amb_draw_congrats_1.mp3']);
+    expect(clips[4]).toEqual([]);
+  });
+
+  it('בלי טקסט: «הגרלה!» מהבנק; עם קטע שם מהמנחה: השם לפני «מזל טוב»', () => {
+    const host = { frequency: 'normal' as const, names: { דנה: 'dana.mp3' }, remarks: [] };
+    const clips = clipsOf([
+      draw({}, { host }),
+      draw({ revealed: 1, justRevealed: true, winnerName: 'דנה' }, { host }),
+    ]);
+    expect(clips[0]).toEqual(['amb_raffle_1.mp3']);
+    expect(clips[1]).toEqual(['dana.mp3', 'amb_draw_congrats_1.mp3']);
+  });
+
+  it('כניסה חוזרת לשקופית עם זוכים — לא מכריזים שוב', () => {
+    expect(clipsOf([draw({ revealed: 2, winnerName: 'דנה' })])).toEqual([[]]);
   });
 });

@@ -336,6 +336,10 @@ export const DRAW_AUTO_FIRST_MS = 1500;
 export const DRAW_AUTO_GAP_MS = 2500;
 /** אחרי שהסיבוב נעצר: כמה זמן הזוכה נשאר בתוך הגלגל / תיבת השמות לפני התצוגה הקבועה. */
 export const DRAW_SETTLE_MS = 1200;
+/** הקריין: כמה לפני שהסיבוב נעצר נאמר «והמזל נופל על…». */
+export const DRAW_LATE_LEAD_MS = 2400;
+/** סיבוב קצר מזה נשאר בלי «והמזל נופל על…» (אין לו זמן). */
+export const DRAW_LATE_MIN_MS = 3500;
 /** כמה שמות לכל היותר מתחלפים בסגנון "names". */
 export const NAMES_MAX_ENTRIES = 40;
 /** אחרי הזוכה האחרון: ההשהיה של המעבר האוטומטי נספרת מכאן. */

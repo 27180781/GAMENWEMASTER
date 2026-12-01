@@ -16,6 +16,7 @@ export type CueName =
   | 'shimmer'
   | 'ticks'
   | 'drumroll'
+  | 'suspense'
   | 'rise'
   | 'crash'
   | 'fanfare'
@@ -493,6 +494,70 @@ const CUES: Record<CueName, CueFn> = {
     rg.gain.exponentialRampToValueAtTime(g * 0.32, t + dur - 0.01);
     rg.gain.setValueAtTime(tiny, t + dur);
     r.connect(rh).connect(rg).connect(out);
+  },
+  /**
+   * פסקול מתח להגרלה (בקשת לקוחה, 2026-12-01: «מנגינה דרמטית יותר»): פעימות טימפני
+   * נמוכות שמאיצות לאורך כל הסיבוב, צליל רקע כהה (סול ורה) שנפתח ומתגבר, ופעימות
+   * לב בשלוש השניות האחרונות. החשיפה עצמה (חבטה, מצילה ותרועה) בתוכנית שמעליו.
+   */
+  suspense(ctx, out, t, o) {
+    const dur = Math.max(1, o.dur ?? 8);
+    const g = o.gain ?? 0.7;
+    // טימפני: מרווח מ-0.95 שנ' בהתחלה ל-0.16 בסוף, עוצמה עולה
+    let ts = t + 0.05;
+    for (let k = 0; ts < t + dur - 0.08; k++) {
+      const p = (ts - t) / dur;
+      const amp = g * (0.28 + 0.72 * Math.pow(p, 1.4)) * (k % 2 ? 0.8 : 1);
+      const f0 = k % 2 ? N.D3 * 0.5 : N.G2 * 0.75;
+      const s = osc(ctx, 'sine', f0 * 1.6, ts, ts + 0.7);
+      s.frequency.exponentialRampToValueAtTime(f0, ts + 0.12);
+      const sg = gainNode(ctx, 0);
+      ad(sg.gain, ts, 0.004, amp, 0.55);
+      s.connect(sg).connect(out);
+      const n = noiseSrc(ctx, ts, 0.12, 50 + (k % 7));
+      const lp = filt(ctx, 'lowpass', 420, 0.8);
+      const ng = gainNode(ctx, 0);
+      ad(ng.gain, ts, 0.002, amp * 0.35, 0.08);
+      n.connect(lp).connect(ng).connect(out);
+      ts += 0.16 + 0.79 * Math.pow(1 - p, 1.6);
+    }
+    // צליל רקע כהה שנפתח ומתגבר
+    const lp = filt(ctx, 'lowpass', 180, 4);
+    lp.frequency.setValueAtTime(180, t);
+    lp.frequency.exponentialRampToValueAtTime(2600, t + dur);
+    const dg = gainNode(ctx, 0);
+    dg.gain.setValueAtTime(tiny, t);
+    dg.gain.exponentialRampToValueAtTime(g * 0.05, t + Math.min(2, dur * 0.3));
+    dg.gain.exponentialRampToValueAtTime(g * 0.16, t + dur - 0.03);
+    dg.gain.setValueAtTime(tiny, t + dur);
+    for (const [f, det] of [
+      [N.G2, -7],
+      [N.G2, 6],
+      [N.D3, 0],
+      [N.G3, 3],
+    ] as const) {
+      const s = osc(ctx, 'sawtooth', f, t, t + dur + 0.05);
+      s.detune.setValueAtTime(det, t);
+      // עולה חצי טון לאורך הסיבוב, כדי שהמתח לא יעמוד במקום
+      s.detune.linearRampToValueAtTime(det + 100, t + dur);
+      s.connect(lp);
+    }
+    lp.connect(dg).connect(out);
+    // פעימות לב בשלוש השניות האחרונות
+    const hbFrom = t + Math.max(0, dur - 3);
+    for (let hb = hbFrom; hb < t + dur - 0.3; hb += 0.62) {
+      for (const [dt, a] of [
+        [0, 1],
+        [0.17, 0.7],
+      ] as const) {
+        const at = hb + dt;
+        const s = osc(ctx, 'sine', 70, at, at + 0.3);
+        s.frequency.exponentialRampToValueAtTime(42, at + 0.15);
+        const sg = gainNode(ctx, 0);
+        ad(sg.gain, at, 0.005, g * 0.75 * a, 0.22);
+        s.connect(sg).connect(out);
+      }
+    }
   },
   /** מתח עולה (riser). */
   rise(ctx, out, t, o) {

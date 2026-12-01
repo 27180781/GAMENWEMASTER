@@ -25,6 +25,7 @@ import {
   AMB_NEXT,
   AMB_NONE_CORRECT,
   AMB_RAFFLE,
+  AMB_DRAW_CONGRATS,
   AMB_READY_LOBBY,
   AMB_READY_START,
   CLOSE_RACE_RATIO,
@@ -72,6 +73,24 @@ export type NarrationOverlay =
   | 'raffle'
   | 'board'
   | 'other';
+
+/**
+ * שקופית «הגרלה» (function.action = "draw"): מה מוצג עכשיו. ה-host מחשב, הבמאי רק
+ * מחליט מה לומר: הטקסט שלפני ההגרלה (קטע השקופית) או «הגרלה!», «והמזל נופל על…»
+ * רגע לפני שהסיבוב נעצר, ושם הזוכה (כשיש לו קטע מהמנחה האינטראקטיבי) ו«מזל טוב!».
+ */
+export interface NarrationDrawView {
+  /** כמה זוכים כבר על המסך (כולל זה שהסיבוב שלו נעצר עכשיו). */
+  revealed: number;
+  /** סיבוב רץ והזוכה עוד לא נחשף. */
+  spinning: boolean;
+  /** הסיבוב בשניות האחרונות שלו (ה-host מדליק לפני העצירה). */
+  late: boolean;
+  /** הזוכה נחשף בסיבוב הנוכחי, ולא בביקור קודם בשקופית. */
+  justRevealed: boolean;
+  /** שם הזוכה האחרון שנחשף (כפי שהוא במרשם), או null. */
+  winnerName: string | null;
+}
 
 /** דירוג קבוצה אחת למסך הקבוצות (ה-host מחשב, הבמאי רק מחליט מה לומר). */
 export interface NarrationGroupStanding {
@@ -141,7 +160,9 @@ export interface DisplayedState {
    */
   championShown: boolean;
   /** שקופית פונקציה: הפעולה שהיא מבצעת (null בכל שקופית אחרת). */
-  functionAction: 'api' | 'screen' | 'score' | 'players' | null;
+  functionAction: 'api' | 'screen' | 'score' | 'players' | 'draw' | null;
+  /** שקופית הגרלה: מצב ההגרלה (null בכל שקופית אחרת). */
+  draw?: NarrationDrawView | null;
   /** האם פעולת הפונקציה כבר בוצעה (ה-host כתב functionDetail). */
   functionDone: boolean;
   /** כמה משתתפים נשארו מחוברים אחרי ההסרה; null/0 = לא ידוע. */
@@ -324,6 +345,9 @@ function signatureOf(s: DisplayedState): string {
     s.championShown ? 'w' : '-',
     s.timer === null ? '-' : s.timer.paused ? 'p' : 'r',
     s.functionDone ? 'f' : '-',
+    // הגרלה: תחילת סיבוב, השניות האחרונות שלו והחשיפה (לא סוף ההשהיה שאחריה, כדי
+    // ש«מזל טוב» לא ייקטע כשהסיבוב נסגר).
+    s.draw ? `${s.draw.revealed}${s.draw.spinning ? 's' : ''}${s.draw.late ? 'l' : ''}` : '-',
   ].join('|');
 }
 
@@ -771,6 +795,23 @@ function candidates(s: DisplayedState, memory: NarrationMemory): NarrationEvent[
   if (s.functionAction !== null) {
     if (s.functionAction === 'score') {
       events.push({ key: 'fn:reset', parts: ['score_reset'] });
+    } else if (s.functionAction === 'draw' && s.draw) {
+      const d = s.draw;
+      // לפני הזוכה הראשון: הטקסט שנכתב להגרלה (קטע השקופית), ובלעדיו «הגרלה!».
+      if (d.revealed === 0 && !d.spinning) {
+        events.push({
+          key: 'fn:draw:intro',
+          parts: [s.questionClip ? { url: s.questionClip } : { variants: AMB_RAFFLE }],
+        });
+      }
+      if (d.spinning && d.late) events.push({ key: `fn:draw:late:${d.revealed + 1}`, parts: ['amb_draw_lands'] });
+      if (d.justRevealed && d.revealed > 0) {
+        const name = d.winnerName !== null ? s.host?.names[d.winnerName] : undefined;
+        events.push({
+          key: `fn:draw:won:${d.revealed}`,
+          parts: [...(name ? [{ url: name }] : []), { variants: AMB_DRAW_CONGRATS }],
+        });
+      }
     } else if (s.functionAction === 'players') {
       events.push({ key: 'fn:survival', parts: ['amb_surv_tension', 'surv_round'] });
       if (s.functionDone && s.remaining !== null && s.remaining > 0) {
@@ -780,6 +821,12 @@ function candidates(s: DisplayedState, memory: NarrationMemory): NarrationEvent[
         });
       }
     }
+    return events;
+  }
+
+  // שקופית טקסט: הקריין מקריא את הטקסט שלה (כשנוצר לו קטע).
+  if (s.slideType === 'subject') {
+    if (s.questionClip) events.push({ key: 'text', parts: [{ url: s.questionClip }] });
     return events;
   }
 

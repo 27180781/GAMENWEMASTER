@@ -91,6 +91,7 @@ import {
   narrationStep,
   type DisplayedState,
   type NarrationBetSummary,
+  type NarrationDrawView,
   type NarrationGroupStanding,
   type NarrationOverlay,
 } from './narration/narrationDirector.ts';
@@ -203,6 +204,8 @@ import {
 } from './screenWinners.ts';
 import {
   DRAW_HOLD_MS,
+  DRAW_LATE_LEAD_MS,
+  DRAW_LATE_MIN_MS,
   DRAW_SETTLE_MS,
   NAMES_MAX_ENTRIES,
   drawAutoDelayMs,
@@ -861,6 +864,12 @@ export function GameHost({
   drawSpinRef.current = drawSpin;
   const drawRunRef = useRef(0);
   const drawTimerRef = useRef<number | null>(null);
+  /**
+   * הקריין בהגרלה: מתי הסיבוב נכנס לשניות האחרונות שלו («והמזל נופל על…») ומתי הזוכה
+   * נחשף («מזל טוב!»). שני טיימרים לכל סיבוב, מתנקים עם הטיימר של הסיבוב.
+   */
+  const [drawMark, setDrawMark] = useState<{ run: number; step: 'late' | 'revealed' } | null>(null);
+  const drawMarkTimersRef = useRef<number[]>([]);
   /** המנגינה של ההגרלה (function.draw.music): מתנגנת בערוץ 'generic' רק בזמן הסיבוב. */
   const drawMusicTimerRef = useRef<number | null>(null);
   const drawMusicOnRef = useRef(false);
@@ -1046,6 +1055,8 @@ export function GameHost({
       window.clearTimeout(drawTimerRef.current);
       drawTimerRef.current = null;
     }
+    for (const id of drawMarkTimersRef.current) window.clearTimeout(id);
+    drawMarkTimersRef.current = [];
     stopDrawMusic();
   }, [stopDrawMusic]);
 
@@ -1096,6 +1107,13 @@ export function GameHost({
         if (drawSpinRef.current?.run === spin.run) stopDrawMusic();
       }, durationMs);
     }
+    setDrawMark(null);
+    if (durationMs >= DRAW_LATE_MIN_MS) {
+      drawMarkTimersRef.current.push(
+        window.setTimeout(() => setDrawMark({ run: spin.run, step: 'late' }), durationMs - DRAW_LATE_LEAD_MS),
+      );
+    }
+    drawMarkTimersRef.current.push(window.setTimeout(() => setDrawMark({ run: spin.run, step: 'revealed' }), durationMs));
     drawTimerRef.current = window.setTimeout(() => {
       drawTimerRef.current = null;
       if (drawSpinRef.current?.run !== spin.run) return;
@@ -1235,6 +1253,22 @@ export function GameHost({
     // drawPoolNow.length מספיק: הרשימה עצמה נבנית מחדש בכל רינדור
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drawCfg?.style, drawCfg?.playSound, drawCfg?.musicSrc, drawCfg?.prize, drawCfg?.text, drawTotalNow, drawGroupNow, drawCfg?.bonusPoints, drawPoolNow.length, drawHere, drawSpin, drawSpinning, nameOf]);
+  /** מה הקריין צריך לדעת על ההגרלה שמוצגת (narrationDirector, NarrationDrawView). */
+  const drawNarration: NarrationDrawView | null = useMemo(() => {
+    if (drawCfg === null) return null;
+    const mark = drawSpinning && drawSpin !== null && drawMark?.run === drawSpin.run ? drawMark.step : null;
+    const hidden = drawSpinning && mark !== 'revealed' ? 1 : 0;
+    const revealed = Math.max(0, drawHere.length - hidden);
+    const last = revealed > 0 ? drawHere[revealed - 1] : undefined;
+    return {
+      revealed,
+      spinning: hidden === 1,
+      late: mark === 'late',
+      justRevealed: mark === 'revealed',
+      winnerName: last !== undefined ? nameOf(last.id) : null,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drawCfg !== null, drawHere, drawSpin, drawSpinning, drawMark, nameOf]);
   /** המעברים האוטומטיים ממתינים לחשיפה במסך המנצחים ולהגרלה שעוד לא הסתיימה. */
   const autoRevealPending = screenRevealPending || drawIsPending;
   const autoHoldMs = screenHoldMs + drawHoldMs;
@@ -3310,6 +3344,7 @@ export function GameHost({
       winnersRevealed,
       championShown,
       functionAction: narrationFunctionAction(s),
+      draw: drawNarration,
       // רק תוצאה של *השקופית הזאת* נחשבת "הפעולה בוצעה" — אחרת שקופית הישרדות
       // שנייה הייתה מכריזה מיד את המספר שנשאר מהשקופית הקודמת.
       functionDone: functionDetail !== '' && functionDetailSlide === state.currentSlideId,
@@ -3362,6 +3397,7 @@ export function GameHost({
     championShown,
     functionDetail,
     functionDetailSlide,
+    drawNarration,
     connectedIds,
     lobbyElapsedMs,
     narrationQuestionTotal,

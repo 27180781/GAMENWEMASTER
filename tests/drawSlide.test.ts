@@ -406,12 +406,22 @@ describe('מנגינה משלך ותיפוף לאורך הסיבוב', () => {
     expect(drawConfigOf(g.questions[2]!)!.musicSrc).toBe('');
   });
 
-  it('בלי מנגינה התיפוף מתחיל בתחילת הסיבוב ונמשך עד החשיפה', () => {
+  it('בלי מנגינה פסקול המתח נמשך מתחילת הסיבוב עד החשיפה, והתיפוף בסוף', () => {
     const plan = drawSoundPlan(12000);
+    const sus = plan.cues.find((c) => c.name === 'suspense')!;
+    expect(sus.at).toBe(0);
+    expect(sus.opts?.dur).toBe(12);
     const drum = plan.cues.find((c) => c.name === 'drumroll')!;
-    expect(drum.at).toBe(0);
-    expect(drum.opts?.dur).toBe(12);
+    expect(drum.at + (drum.opts?.dur ?? 0)).toBeCloseTo(12);
+    expect(plan.cues.find((c) => c.name === 'rise')!.at).toBe(8);
+    expect(plan.cues.find((c) => c.name === 'impact')!.at).toBe(12);
     expect(plan.cues.find((c) => c.name === 'crash')!.at).toBe(12);
+  });
+
+  it('סיבוב קצר: התיפוף לבדו לאורך הסיבוב', () => {
+    const plan = drawSoundPlan(2000);
+    expect(plan.cues.some((c) => c.name === 'suspense')).toBe(false);
+    expect(plan.cues.find((c) => c.name === 'drumroll')!.opts?.dur).toBe(2);
   });
 
   it('עם מנגינה רק צלילי החשיפה', () => {

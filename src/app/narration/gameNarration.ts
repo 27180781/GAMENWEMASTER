@@ -104,10 +104,10 @@ export function questionTotal(game: GameFile): number {
  */
 export function narrationFunctionAction(
   slide: Slide,
-): 'api' | 'screen' | 'score' | 'players' | null {
+): 'api' | 'screen' | 'score' | 'players' | 'draw' | null {
   if (slide.type !== 'function') return null;
   const action = slide.function?.action ?? 'api';
-  return action === 'screen' || action === 'score' || action === 'players' ? action : 'api';
+  return action === 'screen' || action === 'score' || action === 'players' || action === 'draw' ? action : 'api';
 }
 
 /**

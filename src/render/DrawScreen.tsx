@@ -37,11 +37,27 @@ export function drawSoundPlan(durationMs: number, opts: { music?: boolean } = {}
     { at: d + 0.45, name: 'applause' as const, opts: { gain: 0.4 } },
   ];
   if (opts.music) return { cues: reveal };
+  // סיבוב קצר: התיפוף לבדו. מ-3 שניות: פסקול המתח לאורך כל הסיבוב, צליל עולה בארבע
+  // השניות האחרונות, תיפוף בשנייה וחצי האחרונות, ובחשיפה חבטה לפני המצילה והתרועה.
+  if (d < 3) {
+    return {
+      cues: [
+        { at: 0, name: 'whoosh', opts: { gain: 0.5 } },
+        { at: 0, name: 'drumroll', opts: { dur: d } },
+        ...reveal,
+      ],
+    };
+  }
+  const tail = Math.min(4, d);
+  const roll = Math.min(1.6, d);
   return {
     cues: [
       { at: 0, name: 'whoosh', opts: { gain: 0.5 } },
-      { at: 0, name: 'ticks', opts: { dur: Math.max(0.6, d - 0.4), count: Math.round(d * 6), gain: 0.05 } },
-      { at: 0, name: 'drumroll', opts: { dur: d } },
+      { at: 0, name: 'ticks', opts: { dur: Math.max(0.6, d - 0.4), count: Math.round(d * 6), gain: 0.03 } },
+      { at: 0, name: 'suspense', opts: { dur: d } },
+      { at: d - tail, name: 'rise', opts: { dur: tail, gain: 0.06 } },
+      { at: d - roll, name: 'drumroll', opts: { dur: roll, gain: 0.5 } },
+      { at: d, name: 'impact', opts: { gain: 0.8 } },
       ...reveal,
     ],
   };
