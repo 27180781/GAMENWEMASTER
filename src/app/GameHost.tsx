@@ -239,6 +239,7 @@ import {
 } from './narrationWait.ts';
 import { askConfirm } from '../render/ConfirmDialog.tsx';
 import { useNarrationPrefs } from './useNarrationPrefs.ts';
+import { presenterAction } from './presenterKeys.ts';
 
 type HostStage = 'opening' | 'playing' | 'winners' | 'scoreboard';
 
@@ -3950,7 +3951,7 @@ export function GameHost({
   }, [connectCategory, syntheticCrowd, crowdConfig.voterCount, applyGroupPresses]);
 
   // -------------------------------------------------------------------------
-  // שליטת מפעיל: רווח/0 = השלב הבא, 2 = שלב אחורה, ספרות = פקודות מנחה,
+  // שליטת מפעיל: רווח/0/PageDown = השלב הבא, 2/PageUp = שלב אחורה, ספרות = פקודות מנחה,
   // Backspace = שקופית שלמה אחורה (עם אישור), ESC = תפריט
   // -------------------------------------------------------------------------
 
@@ -3970,12 +3971,22 @@ export function GameHost({
       // צירופים עם Ctrl/Cmd/Alt שייכים לדפדפן (Ctrl+R לרענון, DevTools וכו') —
       // לא חוטפים אותם כדי שלא נחסום פעולות דפדפן בזמן המשחק.
       if (event.ctrlKey || event.metaKey || event.altKey) return;
+      // שלט מצגות (presenterKeys.ts): PageDown = כמו רווח, PageUp = כמו 2.
+      // F5 של כפתור «התחלת מצגת» נבלע, ולחיצה ארוכה לא מקדמת כמה שלבים.
+      const presenter = presenterAction(event);
+      if (presenter !== null) {
+        event.preventDefault();
+        if (presenter === 'swallow' || event.repeat) return;
+      }
       // חלון פתיחה פתוח (startupModal) — המקשים שייכים לו (Tab ו-Enter על
       // הכפתורים שלו), ולא למשחק שמאחוריו.
       if (startupModal) return;
       // מסך התחברות קבוצות פתוח — חוסם שליטת מקלדת במשחק; Escape סוגר אותו
       if (connectCategory !== null) {
-        if (boardConnectRef.current && (event.key === 'Escape' || event.key === ' ' || event.key === 'Enter')) {
+        if (
+          boardConnectRef.current &&
+          (event.key === 'Escape' || event.key === ' ' || event.key === 'Enter' || presenter === 'next')
+        ) {
           event.preventDefault();
           closeBoardConnectRef.current();
         } else if (event.key === 'Escape') setConnectCategory(null);
@@ -3987,6 +3998,7 @@ export function GameHost({
           event.key === 'Escape' ||
           event.key === ' ' ||
           event.key === 'Enter' ||
+          presenter === 'next' ||
           event.code === 'KeyR' ||
           event.key === 'r' ||
           event.key === 'R'
@@ -4022,10 +4034,15 @@ export function GameHost({
       // מסך ההתחברות פתוח: רווח ממשיך את המשחק מאיפה שהיה, ותו לא. שאר
       // הפקודות חסומות כדי שלא נתקדם בטעות בזמן שבודקים חיבור שלטים.
       if (lobbyOverlay) {
-        if (event.key === ' ' || event.key === 'Enter') {
+        if (event.key === ' ' || event.key === 'Enter' || presenter === 'next') {
           event.preventDefault();
           setLobbyOverlay(false);
         }
+        return;
+      }
+      if (presenter === 'next' || presenter === 'back') {
+        debugLog('command', presenter === 'next' ? 'שלט מצגות: קדימה' : 'שלט מצגות: אחורה', { stage });
+        runHostCommandRef.current(presenter === 'next' ? 0 : 2);
         return;
       }
       if (event.key >= '0' && event.key <= '6') {
