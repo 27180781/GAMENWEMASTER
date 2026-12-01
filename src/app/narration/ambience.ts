@@ -116,6 +116,8 @@ export const AMB_READY_START = 'amb_start_4';
 export const AMB_ALL_CORRECT = ['amb_all_correct_1', 'amb_all_correct_2'] as const;
 export const AMB_NONE_CORRECT = ['amb_none_correct_1', 'amb_none_correct_2'] as const;
 export const AMB_RAFFLE = ['amb_raffle_1', 'amb_raffle_2'] as const;
+/** אחרי שזוכה בשקופית «הגרלה» נחשף (ואחרי שמו, כשיש לו קטע). */
+export const AMB_DRAW_CONGRATS = ['amb_draw_congrats_1', 'amb_draw_congrats_2'] as const;
 /** רוב המשתתפים צדקו — «מהירות מרשימה» הוא ניסוח חלופי לאותו רגע. */
 export const AMB_MOST_CORRECT = ['amb_most_correct', 'amb_fast'] as const;
 /** הפרש זעום בראש הטבלה: אומרים שצמוד, לא כמה. */
