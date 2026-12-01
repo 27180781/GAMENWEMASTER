@@ -435,6 +435,21 @@
     0 4px 18px rgba(0, 0, 0, 0.45);
 }
 
+/* הקלאסית עם טקסט כהה (‎data-dark-text‎, מ-themeRootProps): אותם טקסטים שעומדים
+   על הרקע מקבלים הילה בהירה (‎--halo-rgb‎: צבע התיבות כשהוא בהיר, אחרת לבן), כדי
+   שטקסט שחור לא ייבלע ברקע כהה. טקסט בהיר בקלאסית לא מקבל את התכונה ולא משתנה. */
+.game-root[data-dark-text]:not([data-visual-theme]) :is(
+  .opening-title, .lobby-title, .winners-title, .winners-col-title, .gconn-title,
+  .leader-score, .score-pts, .votes-question, .votes-col-count, .gs-title, .gs-score-num,
+  .gs-leader-score, .sl-title, .sl-dice-who, .sl-win-title, .sl-result-pct, .q-answered-num
+) {
+  text-shadow:
+    0 0 2px rgb(var(--halo-rgb, 255, 255, 255)),
+    0 0 6px rgb(var(--halo-rgb, 255, 255, 255)),
+    0 0 14px color-mix(in srgb, rgb(var(--halo-rgb, 255, 255, 255)) 70%, transparent),
+    0 4px 18px rgba(0, 0, 0, 0.35);
+}
+
 /* ---- תנועה מופחתת: עוצרים את התנועה הסביבתית של הערכות ---- */
 @media (prefers-reduced-motion: reduce) {
   .game-root[data-visual-theme] :is(.slide-screen, .leaders-overlay, .sl-overlay, .q-card--correct),

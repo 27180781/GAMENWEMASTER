@@ -45,6 +45,29 @@ export function themeStyle(setting: GlobalSettings): Record<string, string> {
   };
 }
 
+/** בהירות יחסית (WCAG) של צבע ‎"r, g, b"‎, בין 0 ל-1. */
+function luminance(rgb: string): number {
+  const [r = 0, g = 0, b = 0] = rgb.split(',').map((v) => {
+    const c = Number(v) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/**
+ * טקסט כהה בערכה הקלאסית: צבע הטקסט של התיבות משמש גם לטקסט שעומד ישירות על
+ * הרקע (כותרות, ניקוד בטבלת המובילים), וטקסט כהה נבלע ברקע כהה (שחור על שחור,
+ * 2026-12-01). אז מקבלים הילה בהירה סביב האותיות — בצבע התיבות כשהוא בהיר,
+ * אחרת לבנה. טקסט בהיר נשאר בדיוק כמו קודם.
+ */
+const DARK_TEXT_MAX = 0.2;
+const LIGHT_HALO_MIN = 0.5;
+
+function darkTextHalo(colors: ThemeColors): string | null {
+  if (luminance(colors.secondaryRgb) >= DARK_TEXT_MAX) return null;
+  return luminance(colors.mainRgb) >= LIGHT_HALO_MIN ? colors.mainRgb : '255, 255, 255';
+}
+
 /**
  * המאפיינים של שורש המסך: משתני הצבע + ערכת הנושא (data-visual-theme), שעליה
  * נתלים כללי src/render/themes.css. 'classic' לא מקבל תכונה בכלל — כך שהוא
@@ -53,9 +76,12 @@ export function themeStyle(setting: GlobalSettings): Record<string, string> {
 export function themeRootProps(setting: GlobalSettings): {
   style: Record<string, string>;
   'data-visual-theme'?: string;
+  'data-dark-text'?: string;
 } {
   const theme = normalizeVisualTheme(setting.visualTheme);
-  return theme === 'classic'
+  if (theme !== 'classic') return { style: themeStyle(setting), 'data-visual-theme': theme };
+  const halo = darkTextHalo(themeColors(setting));
+  return halo === null
     ? { style: themeStyle(setting) }
-    : { style: themeStyle(setting), 'data-visual-theme': theme };
+    : { style: { ...themeStyle(setting), '--halo-rgb': halo }, 'data-dark-text': '' };
 }
