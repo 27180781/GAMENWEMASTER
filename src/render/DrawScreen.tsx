@@ -23,6 +23,12 @@ import './draw.css';
  * 2026-12-01 התיפוף היה רק בשתי השניות האחרונות, ובסיבוב ארוך המתח נעלם), ובסופו מצילה,
  * תרועה ומחיאות כפיים. עם מנגינה משלך (GameHost מנגן אותה לאורך הסיבוב) רק החשיפה.
  */
+/** שורת הפרס בראש המסך: הפרס, הפרס ועוד נקודות, או נקודות במשחק בלבד. */
+export function drawPrizeLine(prize: string, bonusPoints: number): string {
+  if (prize !== '') return bonusPoints > 0 ? `${prize} + ${bonusPoints} נקודות` : prize;
+  return bonusPoints > 0 ? `${bonusPoints} נקודות במשחק` : '';
+}
+
 export function drawSoundPlan(durationMs: number, opts: { music?: boolean } = {}): SoundPlan {
   const d = Math.max(1, durationMs / 1000);
   const reveal = [
@@ -237,6 +243,7 @@ export function DrawScreen({
   const last = view.winners.length > 0 ? view.winners[view.winners.length - 1]! : null;
   const showList = view.total > 1 && view.winners.length > 0;
   const nothingLeft = spin === null && view.poolSize === 0 && view.winners.length < view.total;
+  const prizeLine = drawPrizeLine(view.prize, view.bonusPoints);
 
   return (
     <div className="screen slide-screen draw-screen" style={style}>
@@ -244,7 +251,7 @@ export function DrawScreen({
       <div className="draw-content">
         <div className="draw-head">
           <div className="draw-title">🎁 הגרלה</div>
-          {view.prize !== '' && <div className="draw-prize">{view.prize}</div>}
+          {prizeLine !== '' && <div className="draw-prize">{prizeLine}</div>}
           {view.group !== undefined && view.group !== '' && (spin !== null || view.winners.length < view.total) && !(spin === null && view.poolSize === 0) && (
             <div className="draw-group">{spin !== null ? 'מגרילים לקבוצה' : 'ההגרלה הבאה לקבוצה'}: {view.group}</div>
           )}
@@ -266,6 +273,7 @@ export function DrawScreen({
             </div>
           ) : (
             <div className="draw-idle">
+              {view.text !== undefined && view.text !== '' && <div className="draw-announce">{view.text}</div>}
               <div className="draw-idle-count">{view.poolSize}</div>
               <div className="draw-idle-label">{view.poolSize === 1 ? 'משתתף אחד בהגרלה' : 'משתתפים בהגרלה'}</div>
             </div>

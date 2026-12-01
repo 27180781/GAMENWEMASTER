@@ -19,7 +19,10 @@
  *   • spinSeconds — משך הסיבוב (2–20). playSound — צלילים: תיפוף מתגבר לאורך כל הסיבוב
  *     ותרועה בחשיפה (מסונתזים). music.src — מנגינה משלך (בקשת נסים 2026-12-01): מתנגנת
  *     בלולאה במקום התיפוף לאורך הסיבוב ונעצרת בחשיפה; התרועה נשארת. בלי playSound — שקט.
- *   • prize — על מה מגרילים (טקסט על המסך). bonusPoints — נקודות לכל זוכה (0–1000).
+ *   • prize — על מה מגרילים (טקסט על המסך). bonusPoints — נקודות לכל זוכה (0–1000); הן נוספות
+ *     לניקוד במשחק, ובלי prize המסך כותב «N נקודות במשחק» במקום הפרס.
+ *   • text — טקסט על המסך לפני ההגרלה (בקשת נסים 2026-12-01, למשל «ועכשיו נראה מה תוצאות
+ *     ההגרלה»): מוצג בגדול במסך ההמתנה, עד ה-160 תווים הראשונים. חסר = המסך כמו קודם.
  *
  * הזוכה נבחר *לפני* האנימציה, בהגרלה אחת הוגנת; האנימציה היא תצוגה בלבד (כמו
  * ההגרלה במקש R, RaffleOverlay). הזוכים נשמרים בגיבוי (meta.drawWinners), ולכן
@@ -52,12 +55,14 @@ export interface DrawConfig {
   musicSrc: string;
   prize: string;
   bonusPoints: number;
+  text: string;
 }
 
 export const DRAW_MAX_WINNERS = 20;
 export const DRAW_MIN_SECONDS = 2;
 export const DRAW_MAX_SECONDS = 20;
 export const DRAW_MAX_BONUS = 1000;
+export const DRAW_TEXT_MAX = 160;
 /** כמה פלחים בגלגל לכל היותר — מעבר לזה השמות לא נקראים על המסך. */
 export const WHEEL_MAX_SEGMENTS = 12;
 
@@ -104,6 +109,7 @@ export function drawConfigOf(slide: Slide | null | undefined): DrawConfig | null
     musicSrc: musicSrcOf(raw.music),
     prize: typeof raw.prize === 'string' ? raw.prize.trim().slice(0, 120) : '',
     bonusPoints: clampInt(raw.bonusPoints, 0, DRAW_MAX_BONUS, 0),
+    text: typeof raw.text === 'string' ? raw.text.trim().slice(0, DRAW_TEXT_MAX) : '',
   };
 }
 
@@ -431,6 +437,8 @@ export interface DrawSpinView {
 }
 
 export interface DrawView {
+  /** טקסט לפני ההגרלה ('' / חסר = בלי). */
+  text?: string;
   style: DrawStyle;
   playSound: boolean;
   /** יש מנגינה משלך: היא מחליפה את התיפוף והתקתוקים (GameHost מנגן אותה). */
