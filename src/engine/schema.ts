@@ -352,6 +352,7 @@ export const functionConfigSchema = z.object({
       music: z.object({ src: z.string().optional().default('') }).passthrough().optional().catch(undefined),
       prize: z.string().optional().default(''),
       bonusPoints: emptyableNumber(0).optional(),
+      text: z.string().optional().default('').catch(''),
     })
     .passthrough()
     .optional(),

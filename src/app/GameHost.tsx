@@ -1216,6 +1216,7 @@ export function GameHost({
       playSound: drawCfg.playSound,
       music: drawCfg.musicSrc !== '',
       prize: drawCfg.prize,
+      ...(drawCfg.text !== '' ? { text: drawCfg.text } : {}),
       total: drawTotalNow,
       poolSize: drawPoolNow.length,
       ...(group !== '' ? { group } : {}),
@@ -1233,7 +1234,7 @@ export function GameHost({
     };
     // drawPoolNow.length מספיק: הרשימה עצמה נבנית מחדש בכל רינדור
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drawCfg?.style, drawCfg?.playSound, drawCfg?.musicSrc, drawCfg?.prize, drawTotalNow, drawGroupNow, drawCfg?.bonusPoints, drawPoolNow.length, drawHere, drawSpin, drawSpinning, nameOf]);
+  }, [drawCfg?.style, drawCfg?.playSound, drawCfg?.musicSrc, drawCfg?.prize, drawCfg?.text, drawTotalNow, drawGroupNow, drawCfg?.bonusPoints, drawPoolNow.length, drawHere, drawSpin, drawSpinning, nameOf]);
   /** המעברים האוטומטיים ממתינים לחשיפה במסך המנצחים ולהגרלה שעוד לא הסתיימה. */
   const autoRevealPending = screenRevealPending || drawIsPending;
   const autoHoldMs = screenHoldMs + drawHoldMs;

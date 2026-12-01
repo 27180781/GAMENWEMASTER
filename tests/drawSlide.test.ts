@@ -26,7 +26,7 @@ import {
   type DrawPoolInput,
 } from '../src/app/drawSlide.ts';
 import { fourAnswers, makeGame, rawSlide } from './helpers.ts';
-import { drawSoundPlan } from '../src/render/DrawScreen.tsx';
+import { drawPrizeLine, drawSoundPlan } from '../src/render/DrawScreen.tsx';
 import { mediaFields } from '../src/app/mediaFields.ts';
 
 const drawSlide = (draw: unknown, id = 3) => ({
@@ -89,6 +89,7 @@ describe('drawConfigOf — ההגדרות מהבונה', () => {
       musicSrc: '',
       prize: 'שובר 100 ₪',
       bonusPoints: 50,
+      text: '',
     });
   });
 
@@ -425,5 +426,27 @@ describe('מנגינה משלך ותיפוף לאורך הסיבוב', () => {
     expect(f.get()).toBe('Assets/draw.mp3');
     f.set('blob:1');
     expect(drawConfigOf(g.questions[0]!)!.musicSrc).toBe('blob:1');
+  });
+});
+
+describe('טקסט לפני ההגרלה ונקודות במשחק', () => {
+  it('text נקרא מהקובץ, נחתך ל-160, וחסר = ריק', () => {
+    const g = makeGame([
+      drawSlide({ text: '  ועכשיו נראה מה תוצאות ההגרלה ' }, 1),
+      drawSlide({ text: 'א'.repeat(300) }, 2),
+      drawSlide({ text: 7 }, 3),
+      drawSlide({}, 4),
+    ]);
+    expect(drawConfigOf(g.questions[0]!)!.text).toBe('ועכשיו נראה מה תוצאות ההגרלה');
+    expect(drawConfigOf(g.questions[1]!)!.text.length).toBe(160);
+    expect(drawConfigOf(g.questions[2]!)!.text).toBe('');
+    expect(drawConfigOf(g.questions[3]!)!.text).toBe('');
+  });
+
+  it('שורת הפרס: פרס, פרס ונקודות, או נקודות במשחק בלבד', () => {
+    expect(drawPrizeLine('שובר', 0)).toBe('שובר');
+    expect(drawPrizeLine('שובר', 20)).toBe('שובר + 20 נקודות');
+    expect(drawPrizeLine('', 30)).toBe('30 נקודות במשחק');
+    expect(drawPrizeLine('', 0)).toBe('');
   });
 });
