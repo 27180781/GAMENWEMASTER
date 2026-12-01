@@ -264,7 +264,7 @@ ENTER → [openMedia אם קיים] → SHOW_QUESTION (+סאונד showQuestion)
   "draw": {
     "pool": "all", "topMode": "count", "topCount": 10, "topPercent": 10, "groups": [],
     "winners": 1, "perGroup": false, "excludePrevious": true, "weighted": false,
-    "style": "names", "spinSeconds": 5, "playSound": true,
+    "style": "names", "spinSeconds": 5, "playSound": true, "music": { "src": "" },
     "prize": "", "bonusPoints": 0
   }
 }
@@ -279,7 +279,7 @@ ENTER → [openMedia אם קיים] → SHOW_QUESTION (+סאונד showQuestion)
   חבריה שעומדים בתנאי ה-`pool`, וקבוצה בלי מי להגריל מדולגת. בלי קבוצות במשחק — הגרלה רגילה. `excludePrevious` — מי שזכה בשקופית הגרלה אחרת במשחק לא משתתף; באותה שקופית אף
   אחד לא זוכה פעמיים, תמיד. `weighted` — כרטיסים כמספר הנקודות (לפחות אחד).
 - `style`: `names` (שמות מתחלפים ונעצרים) או `wheel` (גלגל מזל, עד 12 שמות מהמאגר כולל הזוכה).
-  `spinSeconds` 2–20. `playSound` — תיפוף, תקתוקים, מצילה ותרועה מסונתזים (winnersSynth).
+  `spinSeconds` 2–20. `playSound` — צלילים: תיפוף שמתגבר לאורך כל הסיבוב ותקתוקים, ובחשיפה מצילה, תרועה ומחיאות כפיים (מסונתזים, winnersSynth). `music.src` — מנגינה משלך (מספריית המדיה בבונה): מתנגנת בלולאה בערוץ `generic` במקום התיפוף והתקתוקים, נעצרת ברגע החשיפה, וצלילי החשיפה נשארים; ממופה בחבילת האופליין כמו כל צליל (`mediaFields`). בלי `playSound` שום דבר לא מתנגן. ערך פגום = בלי מנגינה.
 - `prize` — טקסט על המסך (עד 120 תווים). `bonusPoints` 0–1000 — נקודות לכל זוכה (`adjustScore`).
 - **ה-host:** הזוכה נקבע לפני הסיבוב, בהגרלה אחת הוגנת; הסיבוב הוא תצוגה. כל רווח מגריל את הזוכה
   הבא, ואחרי האחרון (או כשאין יותר משתתפים) הרווח ממשיך לשקופית הבאה. צעד אחורה מבטל את הזוכה

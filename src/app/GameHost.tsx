@@ -861,6 +861,9 @@ export function GameHost({
   drawSpinRef.current = drawSpin;
   const drawRunRef = useRef(0);
   const drawTimerRef = useRef<number | null>(null);
+  /** המנגינה של ההגרלה (function.draw.music): מתנגנת בערוץ 'generic' רק בזמן הסיבוב. */
+  const drawMusicTimerRef = useRef<number | null>(null);
+  const drawMusicOnRef = useRef(false);
   /** מתי נחשף המקום הראשון (performance.now) — רווח מיד אחריו לא קוטע את התיפוף. */
   const championAtRef = useRef(-Infinity);
   /** שם המקום הראשון כבר על המסך, אחרי התיפוף של מסך המנצחים (הקריין ממתין לו). */
@@ -1026,12 +1029,25 @@ export function GameHost({
     [engine, knownParticipants],
   );
 
+  /** עוצר את המנגינה של ההגרלה, אם היא מתנגנת (סוף הסיבוב, ביטול, יציאה מהשקופית). */
+  const stopDrawMusic = useCallback(() => {
+    if (drawMusicTimerRef.current !== null) {
+      window.clearTimeout(drawMusicTimerRef.current);
+      drawMusicTimerRef.current = null;
+    }
+    if (drawMusicOnRef.current) {
+      drawMusicOnRef.current = false;
+      audio.stop('generic');
+    }
+  }, [audio]);
+
   const clearDrawTimer = useCallback(() => {
     if (drawTimerRef.current !== null) {
       window.clearTimeout(drawTimerRef.current);
       drawTimerRef.current = null;
     }
-  }, []);
+    stopDrawMusic();
+  }, [stopDrawMusic]);
 
   /** הגרלת הזוכה הבא בשקופית הנוכחית: הזוכה נקבע עכשיו, והסיבוב הוא תצוגה בלבד. */
   const drawNext = useCallback(() => {
@@ -1070,6 +1086,16 @@ export function GameHost({
     drawSpinRef.current = spin;
     setDrawSpin(spin);
     clearDrawTimer();
+    // מנגינה משלך: מתנגנת בלולאה לאורך הסיבוב ונעצרת ברגע החשיפה, שם המצילה והתרועה
+    // (DrawScreen) מכסות את העצירה. בלי מנגינה DrawScreen מתופף לאורך כל הסיבוב.
+    if (cfg.playSound && cfg.musicSrc !== '') {
+      drawMusicOnRef.current = true;
+      audio.play('generic', cfg.musicSrc, { loop: true });
+      drawMusicTimerRef.current = window.setTimeout(() => {
+        drawMusicTimerRef.current = null;
+        if (drawSpinRef.current?.run === spin.run) stopDrawMusic();
+      }, durationMs);
+    }
     drawTimerRef.current = window.setTimeout(() => {
       drawTimerRef.current = null;
       if (drawSpinRef.current?.run !== spin.run) return;
@@ -1082,7 +1108,7 @@ export function GameHost({
       group: round.group,
       bonus,
     });
-  }, [engine, currentDrawRound, clearDrawTimer]);
+  }, [engine, audio, currentDrawRound, clearDrawTimer, stopDrawMusic]);
 
   /** ביטול הזוכה האחרון בשקופית הנוכחית (צעד אחורה), כולל הבונוס שלו. */
   const drawUndo = useCallback(() => {
@@ -1123,6 +1149,10 @@ export function GameHost({
     resetDrawsRef.current();
   }, [game.id]);
   useEffect(() => () => clearDrawTimer(), [clearDrawTimer]);
+  // יציאה משקופית ההגרלה באמצע סיבוב: המנגינה לא ממשיכה בשקופית הבאה.
+  useEffect(() => {
+    stopDrawMusic();
+  }, [state.currentSlideId, stopDrawMusic]);
   /**
    * מקור ההצבעות הפעיל, לתצוגה בתפריט המפעיל. הנוסח הישן ("שרת ההצבעות") היה
    * שגוי במשחק שלטים — ודווקא כאן חשוב שהמנחה יראה במדויק מאיפה מגיעות
@@ -1184,6 +1214,7 @@ export function GameHost({
     return {
       style: drawCfg.style,
       playSound: drawCfg.playSound,
+      music: drawCfg.musicSrc !== '',
       prize: drawCfg.prize,
       total: drawTotalNow,
       poolSize: drawPoolNow.length,
@@ -1202,7 +1233,7 @@ export function GameHost({
     };
     // drawPoolNow.length מספיק: הרשימה עצמה נבנית מחדש בכל רינדור
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drawCfg?.style, drawCfg?.playSound, drawCfg?.prize, drawTotalNow, drawGroupNow, drawCfg?.bonusPoints, drawPoolNow.length, drawHere, drawSpin, drawSpinning, nameOf]);
+  }, [drawCfg?.style, drawCfg?.playSound, drawCfg?.musicSrc, drawCfg?.prize, drawTotalNow, drawGroupNow, drawCfg?.bonusPoints, drawPoolNow.length, drawHere, drawSpin, drawSpinning, nameOf]);
   /** המעברים האוטומטיים ממתינים לחשיפה במסך המנצחים ולהגרלה שעוד לא הסתיימה. */
   const autoRevealPending = screenRevealPending || drawIsPending;
   const autoHoldMs = screenHoldMs + drawHoldMs;

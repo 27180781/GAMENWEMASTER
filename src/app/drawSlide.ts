@@ -16,7 +16,9 @@
  *   • weighted — סיכוי לפי הניקוד: כל משתתף מקבל כרטיסים כמספר הנקודות שלו
  *     (לפחות אחד, כדי שגם מי שעוד לא צבר נקודות יהיה בהגרלה).
  *   • style — "names" (שמות מתחלפים ונעצרים) או "wheel" (גלגל מזל).
- *   • spinSeconds — משך הסיבוב (2–20). playSound — תיפוף ותרועה מסונתזים.
+ *   • spinSeconds — משך הסיבוב (2–20). playSound — צלילים: תיפוף מתגבר לאורך כל הסיבוב
+ *     ותרועה בחשיפה (מסונתזים). music.src — מנגינה משלך (בקשת נסים 2026-12-01): מתנגנת
+ *     בלולאה במקום התיפוף לאורך הסיבוב ונעצרת בחשיפה; התרועה נשארת. בלי playSound — שקט.
  *   • prize — על מה מגרילים (טקסט על המסך). bonusPoints — נקודות לכל זוכה (0–1000).
  *
  * הזוכה נבחר *לפני* האנימציה, בהגרלה אחת הוגנת; האנימציה היא תצוגה בלבד (כמו
@@ -46,6 +48,8 @@ export interface DrawConfig {
   style: DrawStyle;
   spinSeconds: number;
   playSound: boolean;
+  /** מנגינה משלך לסיבוב (function.draw.music.src); '' = התיפוף המסונתז. */
+  musicSrc: string;
   prize: string;
   bonusPoints: number;
 }
@@ -64,6 +68,13 @@ const clampInt = (v: unknown, min: number, max: number, fallback: number): numbe
   if (!Number.isFinite(n)) return fallback;
   return Math.max(min, Math.min(max, Math.round(n)));
 };
+
+/** הכתובת של המנגינה ({ src }), או '' כשאין. */
+function musicSrcOf(v: unknown): string {
+  if (v === null || typeof v !== 'object') return '';
+  const src = (v as { src?: unknown }).src;
+  return typeof src === 'string' ? src.trim() : '';
+}
 
 /** האם השקופית היא שקופית הגרלה. */
 export function isDrawSlide(slide: Slide | null | undefined): boolean {
@@ -90,6 +101,7 @@ export function drawConfigOf(slide: Slide | null | undefined): DrawConfig | null
     style: raw.style === 'wheel' ? 'wheel' : 'names',
     spinSeconds: clampInt(raw.spinSeconds, DRAW_MIN_SECONDS, DRAW_MAX_SECONDS, 5),
     playSound: raw.playSound !== false,
+    musicSrc: musicSrcOf(raw.music),
     prize: typeof raw.prize === 'string' ? raw.prize.trim().slice(0, 120) : '',
     bonusPoints: clampInt(raw.bonusPoints, 0, DRAW_MAX_BONUS, 0),
   };
@@ -421,6 +433,8 @@ export interface DrawSpinView {
 export interface DrawView {
   style: DrawStyle;
   playSound: boolean;
+  /** יש מנגינה משלך: היא מחליפה את התיפוף והתקתוקים (GameHost מנגן אותה). */
+  music?: boolean;
   prize: string;
   /** כמה זוכים מוגדרים. */
   total: number;

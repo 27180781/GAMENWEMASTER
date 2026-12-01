@@ -182,6 +182,7 @@ const LABELS: Record<string, string> = {
   style: 'סגנון ההגרלה',
   spinSeconds: 'משך הסיבוב (שניות)',
   playSound: 'צלילים',
+  music: 'מנגינה להגרלה',
   prize: 'על מה מגרילים',
   bonusPoints: 'נקודות בונוס לזוכה',
 };

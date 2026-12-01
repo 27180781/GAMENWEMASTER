@@ -18,17 +18,25 @@ import { spinSchedule } from './RaffleOverlay.tsx';
 import { WinnersSoundContext } from './winners/soundContext.ts';
 import './draw.css';
 
-/** תוכנית הצלילים של סיבוב: תיפוף ותקתוקים לאורך הסיבוב, ובסופו מצילה, תרועה ומחיאות כפיים. */
-export function drawSoundPlan(durationMs: number): SoundPlan {
+/**
+ * תוכנית הצלילים של סיבוב. בלי מנגינה: תקתוקים ותיפוף שמתגבר לאורך כל הסיבוב (עד
+ * 2026-12-01 התיפוף היה רק בשתי השניות האחרונות, ובסיבוב ארוך המתח נעלם), ובסופו מצילה,
+ * תרועה ומחיאות כפיים. עם מנגינה משלך (GameHost מנגן אותה לאורך הסיבוב) רק החשיפה.
+ */
+export function drawSoundPlan(durationMs: number, opts: { music?: boolean } = {}): SoundPlan {
   const d = Math.max(1, durationMs / 1000);
+  const reveal = [
+    { at: d, name: 'crash' as const },
+    { at: d + 0.05, name: 'fanfare' as const },
+    { at: d + 0.45, name: 'applause' as const, opts: { gain: 0.4 } },
+  ];
+  if (opts.music) return { cues: reveal };
   return {
     cues: [
       { at: 0, name: 'whoosh', opts: { gain: 0.5 } },
-      { at: 0, name: 'ticks', opts: { dur: Math.max(0.6, d - 0.4), count: Math.round(d * 6) } },
-      { at: Math.max(0, d - 2), name: 'drumroll', opts: { dur: Math.min(2, d) } },
-      { at: d, name: 'crash' },
-      { at: d + 0.05, name: 'fanfare' },
-      { at: d + 0.45, name: 'applause', opts: { gain: 0.4 } },
+      { at: 0, name: 'ticks', opts: { dur: Math.max(0.6, d - 0.4), count: Math.round(d * 6), gain: 0.05 } },
+      { at: 0, name: 'drumroll', opts: { dur: d } },
+      ...reveal,
     ],
   };
 }
@@ -207,7 +215,7 @@ export function DrawScreen({
     finishedRef.current = null;
     try {
       sink.prepareWinnersSound();
-      sink.playWinnersSound(drawSoundPlan(spin.durationMs));
+      sink.playWinnersSound(drawSoundPlan(spin.durationMs, { music: view.music === true }));
     } catch {
       /* בלי צליל */
     }
