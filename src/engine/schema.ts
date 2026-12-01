@@ -263,6 +263,9 @@ const VOTABLE_TYPES = new Set(['trivia', 'survey', 'ans_images', 'bet']);
  *                        mode של players בכוונה: מנוע ישן נופל בפעולה לא מוכרת
  *                        ל-"api" בלי כתובת (לא עושה כלום), ואילו mode לא מוכר
  *                        היה מתפרש אצלו כ-"remove" ומסיר שחקנים.
+ *   • action "draw"   — הגרלה בין המשתתפים (function.draw): מי משתתף, כמה זוכים,
+ *                        סגנון, משך, צלילים, על מה מגרילים ובונוס לזוכה. הכללים
+ *                        ב-src/app/drawSlide.ts. מנוע ישן נופל ל-"api" בלי כתובת.
  * הקונפיג נשמר ברמת השקופית תחת `function` (לא בתוך setting). כל השדות
  * סלחניים כדי לתמוך בקבצים שנוצרו לפני שהוגדרו כל האפשרויות.
  */
@@ -284,6 +287,7 @@ export const functionConfigSchema = z.object({
       score: 'פעולה על הניקוד',
       players: 'הסרת משתתפים מהמשחק',
       restore_players: 'החזרת כל המשתתפים שהוסרו',
+      draw: 'הגרלה בין המשתתפים',
     },
     'api',
   ),
@@ -320,6 +324,35 @@ export const functionConfigSchema = z.object({
       ),
       groups: z.array(z.string()).optional().default([]),
     })
+    .optional(),
+  /** הגרלה (action "draw") — ראו src/app/drawSlide.ts. כל השדות סלחניים. */
+  draw: z
+    .object({
+      pool: choice(
+        {
+          all: 'כל המשתתפים',
+          active: 'רק מי שהצביע במשחק',
+          correct_last: 'מי שענה נכון על השאלה האחרונה',
+          top: 'המובילים בניקוד',
+          groups: 'חברי קבוצות נבחרות',
+        },
+        'all',
+      ),
+      topCount: emptyableNumber(10).optional(),
+      topMode: choice({ count: 'מספר מובילים', percent: 'אחוז מהמובילים' }, 'count'),
+      topPercent: emptyableNumber(10).optional(),
+      groups: z.array(z.string()).optional().default([]),
+      winners: emptyableNumber(1).optional(),
+      perGroup: z.boolean().optional().default(false),
+      excludePrevious: z.boolean().optional().default(true),
+      weighted: z.boolean().optional().default(false),
+      style: choice({ names: 'שמות מתחלפים', wheel: 'גלגל מזל' }, 'names'),
+      spinSeconds: emptyableNumber(5).optional(),
+      playSound: z.boolean().optional().default(true),
+      prize: z.string().optional().default(''),
+      bonusPoints: emptyableNumber(0).optional(),
+    })
+    .passthrough()
     .optional(),
 });
 

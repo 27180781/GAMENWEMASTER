@@ -10,6 +10,7 @@
  * מעצמו.
  */
 
+import type { DrawPerson, DrawView } from '../app/drawSlide.ts';
 import {
   betSlideFor,
   globalSettingsSchema,
@@ -95,6 +96,8 @@ export interface LiveHostInput {
    * חסר — השקופית הנוכחית אינה מסך כזה.
    */
   screenRevealed?: number;
+  /** שקופית «הגרלה» (src/app/drawSlide.ts) כפי שהמסך הראשי מציג אותה. חסר — אינה כזו. */
+  draw?: DrawView | null;
   scoresPage: number;
   functionStatus: 'idle' | 'sending' | 'sent' | 'error';
   functionDetail: string;
@@ -119,6 +122,23 @@ export interface LiveHostInput {
  * מציג את המספר עצמו כשאין לשחקן שם (שחקן שהצטרף בחיוג) — מספיק כדי שאדם
  * יזהה את עצמו, בלי שהקישור, שמועבר הלאה בקלות, יפיץ את המספרים.
  */
+/** שקופית «הגרלה» למסך הצפייה: השמות והמזהים מוסווים כמו בשאר המסכים. */
+export function maskDrawView(view: DrawView): DrawView {
+  const person = (p: DrawPerson): DrawPerson => ({
+    name: maskPhoneLike(p.name),
+    idLabel: maskPhoneLike(p.idLabel),
+    ...(p.group ? { group: p.group } : {}),
+  });
+  return {
+    ...view,
+    winners: view.winners.map(person),
+    spin:
+      view.spin === null
+        ? null
+        : { ...view.spin, entries: view.spin.entries.map(person), winner: person(view.spin.winner) },
+  };
+}
+
 export function maskPhoneLike(text: string): string {
   const trimmed = text.trim();
   if (!/^\+?[\d\s-]+$/.test(trimmed)) return text;
@@ -549,6 +569,7 @@ export class LiveSnapshotBuilder {
       overlays,
       winnersRevealed: input.winnersRevealed,
       ...(input.screenRevealed !== undefined ? { screenRevealed: input.screenRevealed } : {}),
+      ...(input.draw !== undefined && input.draw !== null ? { draw: maskDrawView(input.draw) } : {}),
       scoresPage: input.scoresPage,
       fn: { status: input.functionStatus, detail: input.functionDetail },
       paused: input.paused,

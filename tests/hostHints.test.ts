@@ -90,6 +90,18 @@ describe('hostKeyHints — «מסך מנצחים» בשקופית פונקציה
   });
 });
 
+describe('hostKeyHints — שקופית «הגרלה»', () => {
+  const draw = { phase: 'showing', votable: false, slideType: 'function' } as const;
+  it('הרווח מגריל את הזוכה הבא, ובזמן סיבוב ממתין', () => {
+    expect(space({ ...draw, drawNext: { kind: 'draw', place: 1, total: 1 } })).toBe('הגרלה');
+    expect(space({ ...draw, drawNext: { kind: 'draw', place: 2, total: 3 } })).toBe('הגרלת זוכה 2');
+    expect(space({ ...draw, drawNext: { kind: 'wait' } })).toBe('מגריל…');
+  });
+  it('כל הזוכים הוגרלו — השקופית הבאה', () => {
+    expect(space({ ...draw, drawNext: null })).toBe('השקופית הבאה');
+  });
+});
+
 describe('hostKeyHints — מקשי מספרים לפי הקשר', () => {
   it('בזמן הצבעה מציג 4/5 ו-6', () => {
     expect(keys({ phase: 'voting' })).toEqual(['רווח', '4/5', '6', '1', '2', '3', 'N']);

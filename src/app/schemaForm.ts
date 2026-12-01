@@ -169,6 +169,21 @@ const LABELS: Record<string, string> = {
   amount: 'כמות',
   selection: 'לפי מה בוחרים',
   groups: 'שמות הקבוצות',
+  // הגרלה (function · draw)
+  draw: 'הגרלה',
+  pool: 'מי משתתף בהגרלה',
+  topCount: 'כמה מובילים משתתפים',
+  topMode: 'המובילים לפי',
+  topPercent: 'אחוז המובילים שמשתתפים',
+  winners: 'כמה זוכים',
+  perGroup: 'זוכים מכל קבוצה',
+  excludePrevious: 'מי שכבר זכה בהגרלה קודמת לא משתתף',
+  weighted: 'סיכוי לפי הניקוד',
+  style: 'סגנון ההגרלה',
+  spinSeconds: 'משך הסיבוב (שניות)',
+  playSound: 'צלילים',
+  prize: 'על מה מגרילים',
+  bonusPoints: 'נקודות בונוס לזוכה',
 };
 
 /** תווית להצגה: עברית אם מוכר, אחרת שם השדה עצמו. */

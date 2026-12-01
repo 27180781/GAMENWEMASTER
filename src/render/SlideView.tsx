@@ -16,6 +16,8 @@ import { BetSlide } from './BetSlide.tsx';
 import { MediaPlayer } from './MediaPlayer.tsx';
 import { QuestionSlide, type RailPlayer, type RevealState } from './QuestionSlide.tsx';
 import { SubjectSlide } from './SubjectSlide.tsx';
+import { DrawScreen } from './DrawScreen.tsx';
+import type { DrawView } from '../app/drawSlide.ts';
 import { WinnersListScreen, WinnersScreen } from './screens.tsx';
 import type { RosterData } from '../app/roster.ts';
 import type { GroupRailData } from '../app/groupRail.ts';
@@ -51,6 +53,8 @@ interface SlideViewProps {
    * בלי — כולם יחד (למשל מסך צפייה של מסך ראשי ישן).
    */
   screenRevealed?: number;
+  /** שקופית «הגרלה» (src/app/drawSlide.ts): מה המסך מציג. בלי — מסך המתנה פשוט. */
+  draw?: DrawView | null;
 }
 
 /** מסך שקופית "פונקציה" — פעולת מערכת (API / ניקוד / משתתפים) עם חיווי מצב. */
@@ -76,6 +80,9 @@ function FunctionScreen({
   } else if (action === 'restore_players') {
     icon = '🙌';
     text = detail || '✓ כל המשתתפים חזרו למשחק';
+  } else if (action === 'draw') {
+    icon = '🎁';
+    text = 'הגרלה';
   } else if (status === 'error') {
     icon = '⛔';
     text = 'השליחה נכשלה';
@@ -134,6 +141,7 @@ export function SlideView({
   liveCorrectCount = null,
   groupRail = null,
   screenRevealed,
+  draw = null,
 }: SlideViewProps) {
   const slide = engine.getCurrentSlide();
   const game = engine.getGame();
@@ -167,6 +175,9 @@ export function SlideView({
           {...(screenRevealed !== undefined ? { revealed: screenRevealed } : {})}
         />
       );
+    }
+    if (fn?.action === 'draw' && draw !== null) {
+      return <DrawScreen view={draw} mainColor={game.setting.mainColor} secondaryColor={game.setting.secondaryColor} />;
     }
     return <FunctionScreen action={fn?.action ?? 'api'} status={functionStatus} detail={functionDetail} />;
   }
