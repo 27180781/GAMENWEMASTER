@@ -58,6 +58,15 @@ export function mediaFields(game: GameFile): MediaField[] {
     push(slide.backgroundMedia, `${n} · רקע`);
     push(slide.setting.slidBackgroundMedia, `${n} · רקע שקופית`);
     push(slide.endMedia, `${n} · מדיית סיום`);
+    // המנגינה של שקופית «הגרלה» (function.draw.music) — נטענת מראש וממופה בחבילה כמו כל צליל.
+    const drawMusic = slide.type === 'function' ? slide.function?.draw?.music : undefined;
+    if (drawMusic) {
+      fields.push({
+        get: () => drawMusic.src ?? '',
+        set: (v) => (drawMusic.src = v),
+        label: `${n} · מנגינת ההגרלה`,
+      });
+    }
     // ans_images: כל תשובה היא נתיב תמונה
     if (slide.type === 'ans_images') {
       slide.question.answers.forEach((answer, j) => {

@@ -349,6 +349,7 @@ export const functionConfigSchema = z.object({
       style: choice({ names: 'שמות מתחלפים', wheel: 'גלגל מזל' }, 'names'),
       spinSeconds: emptyableNumber(5).optional(),
       playSound: z.boolean().optional().default(true),
+      music: z.object({ src: z.string().optional().default('') }).passthrough().optional().catch(undefined),
       prize: z.string().optional().default(''),
       bonusPoints: emptyableNumber(0).optional(),
     })

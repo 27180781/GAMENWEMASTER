@@ -26,6 +26,8 @@ import {
   type DrawPoolInput,
 } from '../src/app/drawSlide.ts';
 import { fourAnswers, makeGame, rawSlide } from './helpers.ts';
+import { drawSoundPlan } from '../src/render/DrawScreen.tsx';
+import { mediaFields } from '../src/app/mediaFields.ts';
 
 const drawSlide = (draw: unknown, id = 3) => ({
   ...rawSlide({ id, type: 'subject' }),
@@ -84,6 +86,7 @@ describe('drawConfigOf — ההגדרות מהבונה', () => {
       style: 'wheel',
       spinSeconds: 8,
       playSound: false,
+      musicSrc: '',
       prize: 'שובר 100 ₪',
       bonusPoints: 50,
     });
@@ -387,5 +390,40 @@ describe('זוכים מכל קבוצה (perGroup)', () => {
     const meta = drawBackupMeta({ 3: [{ id: 'a', bonus: 0, group: 'אדומים' }, { id: 'b', bonus: 5 }] });
     expect(meta).toEqual({ '3': [{ id: 'a', bonus: 0, group: 'אדומים' }, { id: 'b', bonus: 5 }] });
     expect(readDrawBackup(meta)).toEqual({ 3: [{ id: 'a', bonus: 0, group: 'אדומים' }, { id: 'b', bonus: 5 }] });
+  });
+});
+
+describe('מנגינה משלך ותיפוף לאורך הסיבוב', () => {
+  it('music.src נקרא מהקובץ, וחסר או פגום = בלי מנגינה', () => {
+    const g = makeGame([
+      drawSlide({ music: { src: ' https://x/song.mp3 ' } }, 1),
+      drawSlide({ music: 'oops' }, 2),
+      drawSlide({}, 3),
+    ]);
+    expect(drawConfigOf(g.questions[0]!)!.musicSrc).toBe('https://x/song.mp3');
+    expect(drawConfigOf(g.questions[1]!)!.musicSrc).toBe('');
+    expect(drawConfigOf(g.questions[2]!)!.musicSrc).toBe('');
+  });
+
+  it('בלי מנגינה התיפוף מתחיל בתחילת הסיבוב ונמשך עד החשיפה', () => {
+    const plan = drawSoundPlan(12000);
+    const drum = plan.cues.find((c) => c.name === 'drumroll')!;
+    expect(drum.at).toBe(0);
+    expect(drum.opts?.dur).toBe(12);
+    expect(plan.cues.find((c) => c.name === 'crash')!.at).toBe(12);
+  });
+
+  it('עם מנגינה רק צלילי החשיפה', () => {
+    const plan = drawSoundPlan(8000, { music: true });
+    expect(plan.cues.map((c) => c.name)).toEqual(['crash', 'fanfare', 'applause']);
+    expect(plan.cues[0]!.at).toBe(8);
+  });
+
+  it('המנגינה נכנסת לשדות המדיה (טעינה מוקדמת וחבילת אופליין)', () => {
+    const g = makeGame([drawSlide({ music: { src: 'Assets/draw.mp3' } }, 1)]);
+    const f = mediaFields(g).find((m) => m.label.includes('מנגינת ההגרלה'))!;
+    expect(f.get()).toBe('Assets/draw.mp3');
+    f.set('blob:1');
+    expect(drawConfigOf(g.questions[0]!)!.musicSrc).toBe('blob:1');
   });
 });
