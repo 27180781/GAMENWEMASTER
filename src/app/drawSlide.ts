@@ -4,8 +4,11 @@
  *
  *   • pool — מי משתתף: כולם (all), רק מי שהצביע במשחק (active), מי שענה נכון על
  *     השאלה המנוקדת האחרונה (correct_last), המובילים בניקוד (top: topMode "count" =
- *     topCount הראשונים, "percent" = topPercent% הראשונים מבין המדורגים, לפחות אחד), או
- *     חברי קבוצות נבחרות (groups, לפי שם הקבוצה).
+ *     topCount הראשונים, "percent" = topPercent% הראשונים מבין המדורגים, לפחות אחד),
+ *     המדורגים האחרונים (bottom, בקשת נסים 2026-12-02: «הגרלה על נקודות בין האלו שנמצאים
+ *     למטה»; אותם topMode / topCount / topPercent, מסוף הדירוג, ורק מי שהצביע במשחק לפחות
+ *     פעם אחת, כדי ששם מהרשימה שלא הגיע לא יוגרל), או חברי קבוצות נבחרות (groups, לפי שם
+ *     הקבוצה).
  *   • winners — כמה זוכים (1–20). כל רווח מגריל את הבא; אחרי האחרון הרווח ממשיך.
  *   • perGroup — «זוכים מכל קבוצה»: winners זוכים לכל קבוצה (הקבוצות שנבחרו ב-groups,
  *     ובכל pool אחר כל הקבוצות שיש להן משתתפים). כל רווח מגריל לקבוצה שיש לה הכי מעט
@@ -47,7 +50,7 @@
 import { scoredLikeTrivia, type GameFile, type Slide } from '../engine/index.ts';
 import { duelConfigOf, duelDrawConfig, isDuelMark } from './duel.ts';
 
-export type DrawPool = 'all' | 'active' | 'correct_last' | 'top' | 'groups';
+export type DrawPool = 'all' | 'active' | 'correct_last' | 'top' | 'bottom' | 'groups';
 export type DrawStyle = 'names' | 'wheel';
 export type DrawTopMode = 'count' | 'percent';
 export type DrawChallenge = 'none' | 'question' | 'first' | 'task';
@@ -93,7 +96,7 @@ const CHALLENGES: readonly DrawChallenge[] = ['none', 'question', 'first', 'task
 /** כמה פלחים בגלגל לכל היותר — מעבר לזה השמות לא נקראים על המסך. */
 export const WHEEL_MAX_SEGMENTS = 12;
 
-const POOLS: readonly DrawPool[] = ['all', 'active', 'correct_last', 'top', 'groups'];
+const POOLS: readonly DrawPool[] = ['all', 'active', 'correct_last', 'top', 'bottom', 'groups'];
 
 const clampInt = (v: unknown, min: number, max: number, fallback: number): number => {
   const n = typeof v === 'number' ? v : Number(v);
@@ -210,7 +213,7 @@ export interface DrawPoolInput {
   votesBySlide: Readonly<Record<number, Readonly<Record<string, number>>>>;
   game: GameFile;
   slideIndex: number;
-  /** הדירוג של המנוע (ניקוד, ואז מהירות, ואז מזהה) — ל-"top". */
+  /** הדירוג של המנוע (ניקוד, ואז מהירות, ואז מזהה) — ל-"top" ול-"bottom". */
   ranking: readonly string[];
   groupNamesOf: (id: string) => string[];
   /** מי שכבר זכה בשקופית הזאת. */
@@ -221,13 +224,23 @@ export interface DrawPoolInput {
   takenElsewhere: ReadonlySet<string>;
 }
 
-/** כמה מובילים בהגרלה מתוך n מדורגים: מספר קבוע, או אחוז (מעוגל למעלה, לפחות אחד). */
+/**
+ * כמה מובילים (ב-"bottom": כמה מהאחרונים) בהגרלה מתוך n מדורגים: מספר קבוע, או אחוז
+ * (מעוגל למעלה, לפחות אחד).
+ */
 export function topSize(config: Pick<DrawConfig, 'topMode' | 'topCount' | 'topPercent'>, ranked: number): number {
   if (config.topMode === 'percent') {
     if (ranked <= 0) return 0;
     return Math.max(1, Math.ceil((ranked * config.topPercent) / 100));
   }
   return config.topCount;
+}
+
+/** מי הצביע בשקופית כלשהי במשחק. */
+function votersOf(votesBySlide: DrawPoolInput['votesBySlide']): Set<string> {
+  const voted = new Set<string>();
+  for (const votes of Object.values(votesBySlide)) for (const id of Object.keys(votes)) voted.add(id);
+  return voted;
 }
 
 /** מי עומד בתנאי ה-pool, לפני «כבר זכה» (בלי סדר מיוחד, בלי כפילויות). */
@@ -237,8 +250,7 @@ function eligibleBase(input: DrawPoolInput): string[] {
   let base: string[];
   switch (config.pool) {
     case 'active': {
-      const voted = new Set<string>();
-      for (const votes of Object.values(input.votesBySlide)) for (const id of Object.keys(votes)) voted.add(id);
+      const voted = votersOf(input.votesBySlide);
       base = [...known].filter((id) => voted.has(id));
       break;
     }
@@ -250,6 +262,19 @@ function eligibleBase(input: DrawPoolInput): string[] {
     case 'top': {
       const ranked = input.ranking.filter((id) => known.has(id));
       base = ranked.slice(0, topSize(config, ranked.length));
+      break;
+    }
+    case 'bottom': {
+      // סוף הדירוג, רק מי שהצביע במשחק: שם מהרשימה שלא הגיע (0 נקודות, בלי הצבעה) לא יוגרל.
+      const voted = votersOf(input.votesBySlide);
+      const ranked = input.ranking.filter((id) => known.has(id) && voted.has(id));
+      const size = topSize(config, ranked.length);
+      // מי שכבר זכה בשקופית הזאת קיבל בונוס ואולי עלה בטבלה. הוא נשאר בתוך ה-N, אחרת המאגר
+      // היה נפתח בכל זוכה למי שלא היה בו בתחילת ההגרלה (הסדר בין השאר לא זז: רק הזוכים קיבלו נקודות).
+      const here = new Set(input.takenHere);
+      const rest = ranked.filter((id) => !here.has(id));
+      const keep = Math.max(0, size - (ranked.length - rest.length));
+      base = keep === 0 ? [] : rest.slice(-keep);
       break;
     }
     case 'groups': {

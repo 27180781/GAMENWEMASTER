@@ -177,6 +177,7 @@ import {
 } from './controlChannel.ts';
 import { GroupConnectScreen } from '../render/GroupConnectScreen.tsx';
 import { useLivePublisher } from '../live/useLivePublisher.ts';
+import { maskPhoneLike } from '../live/snapshot.ts';
 import { HostVideoChip } from '../live/video/HostVideoControls.tsx';
 import { HostSelfView } from '../live/video/HostSelfView.tsx';
 import { StageChipButton, StageManager, StageWindow } from '../live/video/StageHostViews.tsx';
@@ -1298,7 +1299,9 @@ export function GameHost({
     if (drawCfg === null) return null;
     const person = (id: string, group?: string): DrawPerson => {
       const name = nameOf(id);
-      return { name, idLabel: id !== name ? id : '', ...(group ? { group } : {}) };
+      // השורה מתחת לשם: מספר שלט כמו שהוא, וטלפון מוסתר כמו במסך הצפייה (050•••567),
+      // כי המסך הראשי מוקרן לקהל ושם הזוכה כבר מזהה אותו.
+      return { name, idLabel: id !== name ? maskPhoneLike(id) : '', ...(group ? { group } : {}) };
     };
     const spinning = drawSpinning && drawSpin !== null;
     const shown = spinning ? drawHere.slice(0, -1) : drawHere;
