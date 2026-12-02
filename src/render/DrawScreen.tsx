@@ -17,6 +17,7 @@ import type { SoundPlan } from '../app/winnersSynth.ts';
 import { spinSchedule } from './RaffleOverlay.tsx';
 import { WinnersSoundContext } from './winners/soundContext.ts';
 import './draw.css';
+import './prize.css';
 
 /**
  * תוכנית הצלילים של סיבוב. בלי מנגינה: תקתוקים ותיפוף שמתגבר לאורך כל הסיבוב (עד
@@ -260,14 +261,38 @@ export function DrawScreen({
   const showList = view.total > 1 && view.winners.length > 0;
   const nothingLeft = spin === null && view.poolSize === 0 && view.winners.length < view.total;
   const prizeLine = drawPrizeLine(view.prize, view.bonusPoints);
+  const isQuestion = view.challenge === 'question';
+  const isFirst = view.challenge === 'first';
+  // קופסת הפתעה: בהגרלה רגילה הפרס נחשף כשהזוכה על המסך; בשאלת פרס רק בשאלה עצמה.
+  const prizeHidden = view.mystery === true && (isQuestion || isFirst || spin !== null || last === null);
+  const title = isQuestion || isFirst ? '🎁 שאלת פרס' : view.challenge === 'task' ? '🎭 הגרלת משימה' : '🎁 הגרלה';
+  const challengeLine = isFirst
+    ? 'הראשון שעונה נכון על השאלה הבאה זוכה'
+    : isQuestion
+      ? view.rule === 'fastest'
+        ? 'ראש בראש: מי שיוגרל עונה על השאלה הבאה, והמהיר שצודק זוכה'
+        : 'מי שיוגרל עונה על השאלה הבאה, וזוכה רק אם יענה נכון'
+      : '';
 
   return (
     <div className="screen slide-screen draw-screen" style={style}>
       <div className="draw-backdrop" aria-hidden="true" />
       <div className="draw-content">
         <div className="draw-head">
-          <div className="draw-title">🎁 הגרלה</div>
-          {prizeLine !== '' && <div className="draw-prize">{prizeLine}</div>}
+          <div className="draw-title">{title}</div>
+          {prizeHidden ? (
+            <div className="draw-prize draw-mystery">
+              <span className="draw-mystery-box" aria-hidden="true">
+                🎁
+              </span>
+              פרס בהפתעה
+            </div>
+          ) : (
+            prizeLine !== '' && (
+              <div className={`draw-prize${view.mystery === true ? ' draw-prize--revealed' : ''}`}>{prizeLine}</div>
+            )
+          )}
+          {challengeLine !== '' && <div className="draw-challenge">{challengeLine}</div>}
           {view.group !== undefined && view.group !== '' && (spin !== null || view.winners.length < view.total) && !(spin === null && view.poolSize === 0) && (
             <div className="draw-group">{spin !== null ? 'מגרילים לקבוצה' : 'ההגרלה הבאה לקבוצה'}: {view.group}</div>
           )}
@@ -282,16 +307,29 @@ export function DrawScreen({
             )
           ) : last !== null ? (
             <div className="draw-names draw-names--done">
-              <div className="draw-winner-label">{view.total > 1 ? `זוכה ${view.winners.length}` : 'הזוכה'}</div>
+              <div className="draw-winner-label">
+                {isQuestion
+                  ? view.total > 1
+                    ? `עונה ${view.winners.length} על שאלת הפרס`
+                    : 'יענה על שאלת הפרס'
+                  : view.total > 1
+                    ? `זוכה ${view.winners.length}`
+                    : 'הזוכה'}
+              </div>
               <PersonLine person={last} done big />
               {last.group !== undefined && last.group !== '' && <div className="draw-person-group">קבוצה: {last.group}</div>}
-              {view.bonusPoints > 0 && <div className="draw-bonus">+{view.bonusPoints} נקודות</div>}
+              {!isQuestion && view.bonusPoints > 0 && <div className="draw-bonus">+{view.bonusPoints} נקודות</div>}
+              {view.task !== undefined && view.task !== '' && <div className="draw-task">המשימה: {view.task}</div>}
             </div>
           ) : (
             <div className="draw-idle">
               {view.text !== undefined && view.text !== '' && <div className="draw-announce">{view.text}</div>}
-              <div className="draw-idle-count">{view.poolSize}</div>
-              <div className="draw-idle-label">{view.poolSize === 1 ? 'משתתף אחד בהגרלה' : 'משתתפים בהגרלה'}</div>
+              {!isFirst && (
+                <>
+                  <div className="draw-idle-count">{view.poolSize}</div>
+                  <div className="draw-idle-label">{view.poolSize === 1 ? 'משתתף אחד בהגרלה' : 'משתתפים בהגרלה'}</div>
+                </>
+              )}
             </div>
           )}
           {nothingLeft && view.winners.length > 0 && <div className="draw-note">אין עוד משתתפים בהגרלה</div>}

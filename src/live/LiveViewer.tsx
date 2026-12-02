@@ -73,6 +73,7 @@ import { setHostVideoSound } from './video/hostVideoElement.ts';
 import { stageFromSnapshot, viewerLayer } from './video/stage.ts';
 import { StageCamBar, StageCamDialog, StageGrid } from './video/StageViewerViews.tsx';
 import { useStageCam, useStageReceiver, type StageKeys } from './video/useStage.ts';
+import { PrizeBanner } from '../render/PrizeBanner.tsx';
 import './liveViewer.css';
 
 const SOUND_CHANNELS: readonly SoundChannel[] = [
@@ -745,6 +746,9 @@ function LiveScreen({
                       {...(snap.screenRevealed !== undefined ? { screenRevealed: snap.screenRevealed } : {})}
                       draw={snap.draw ?? null}
                     />
+                    {snap.prize !== undefined && (
+                      <PrizeBanner view={snap.prize} mainColor={engine.getGame().setting.mainColor} secondaryColor={engine.getGame().setting.secondaryColor} />
+                    )}
                     <span className="slide-counter" dir="ltr">
                       {state.currentSlideIndex + 1}/{snap.game.slideCount}
                     </span>
@@ -756,6 +760,7 @@ function LiveScreen({
                     nameOf={nameOf}
                     revealed={snap.winnersRevealed}
                     covered={overlays.groups !== null}
+                    final
                   />
                 )}
                 {stage === 'scoreboard' && (

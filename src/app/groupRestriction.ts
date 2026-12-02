@@ -91,3 +91,25 @@ export function eligibleCount(
   if (groupName === null) return connectedIds.length;
   return connectedIds.filter((id) => isInGroup(roster, id, groupName)).length;
 }
+
+/**
+ * «שאלת פרס» (prizeQuestion.ts): מסנן snapshot כך שיישארו בו רק המצביעים הנתונים
+ * (מי שהוגרל), ומחשב מחדש את המונים והסך — באותם כללים של הסינון לקבוצה: בלי
+ * `voters` אי אפשר לסנן ביושר, ולכן לא נספר כלום.
+ */
+export function restrictSnapshotToVoters(snapshot: VoteSnapshot, allowed: ReadonlySet<string>): VoteSnapshot {
+  if (!snapshot.voters) {
+    return { ...snapshot, counts: {}, total: 0, voters: {} };
+  }
+  const voters: Record<string, number> = {};
+  const counts: Record<string, number> = {};
+  for (const [voterId, answerId] of Object.entries(snapshot.voters)) {
+    if (!allowed.has(voterId)) continue;
+    voters[voterId] = answerId;
+    const key = String(answerId);
+    counts[key] = (counts[key] ?? 0) + 1;
+  }
+  const out: VoteSnapshot = { ...snapshot, voters, counts, total: Object.keys(voters).length };
+  if (snapshot.firstVoter !== undefined && !(snapshot.firstVoter in voters)) delete out.firstVoter;
+  return out;
+}

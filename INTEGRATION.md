@@ -467,6 +467,11 @@ POST /functions/v1/save-offline-result
 (slideId → `[{id, bonus, group?}]`, `group` רק ב-`perGroup`); השרת שומר את ה-meta כמו שהוא ואינו צריך לקרוא אותו.
 מנוע ישן (וכל EXE חתום שנבנה לפני השינוי) מציג על שקופית כזו את מסך ה-API עם «השליחה נכשלה».
 
+**פרסים באמצע המשחק** (2026-12-02): `draw.challenge` (`none` / `question` / `first` / `task`, לא מוכר = `none`), `draw.rule`
+(`each` / `fastest`, לא מוכר = `each`), `draw.task` (עד 160 תווים) ו-`draw.mystery` (רק `true` מדליק). הבונה שולח אותם רק כשהם
+אינם ברירת המחדל, כך שהגרלה ישנה יוצאת כמו קודם. זוכי שאלת פרס נשמרים ב-`meta.drawWinners` תחת המזהה של שקופית השאלה.
+`setting.secretPrize` (מחרוזת, עד 120 תווים) — הפרס הסודי למקום הראשון, נשלח רק כשאינו ריק. הפירוט ב-SPEC.md §5.4.
+
 ## משחק «הדחה» (`setting.gameType = "elimination"`, `setting.gameTypeSettings.elimination.strikes`)
 
 סוג משחק שלישי, ליד `classic` ו-`snakes_ladders_team`. כולם עונים על אותן שאלות, ומי שצובר `strikes` טעויות (1–5, ברירת

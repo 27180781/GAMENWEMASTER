@@ -18,6 +18,10 @@ import { EliminationBadge, EliminationIntro, EliminationOverlay } from '../rende
 import type { EliminationView } from '../app/elimination.ts';
 import { doubleView } from '../app/villaDouble.ts';
 import { RaffleOverlay } from '../render/RaffleOverlay.tsx';
+import { DrawScreen } from '../render/DrawScreen.tsx';
+import { PrizeBanner } from '../render/PrizeBanner.tsx';
+import type { DrawView } from '../app/drawSlide.ts';
+import type { PrizeQuestionView } from '../app/prizeQuestion.ts';
 import { SnakesLaddersBoard, SnakesLaddersFinale } from '../render/SnakesLaddersBoard.tsx';
 import { GroupConnectScreen } from '../render/GroupConnectScreen.tsx';
 import { StartupOverlay } from '../render/StartupOverlay.tsx';
@@ -468,6 +472,109 @@ function winnersShot(style: WinnersStyle, count: number): ScreenDef {
   };
 }
 
+
+// ---------------------------------------------------------------------------
+// «פרסים באמצע המשחק» — הגרלה עם קופסת הפתעה, משימה ושאלת פרס, והפרס הסודי
+// ---------------------------------------------------------------------------
+
+function drawShot(ctx: GalleryContext, view: Partial<DrawView>): BuiltScreen {
+  const game = makeGame(ctx, [Q4]);
+  const full: DrawView = {
+    style: 'names',
+    playSound: false,
+    prize: 'שובר של 100 ₪',
+    total: 1,
+    poolSize: 24,
+    bonusPoints: 0,
+    winners: [],
+    spin: null,
+    ...view,
+  };
+  return { game, node: <DrawScreen view={full} mainColor={game.setting.mainColor} secondaryColor={game.setting.secondaryColor} /> };
+}
+
+const PRIZE_BASE: PrizeQuestionView = {
+  challenge: 'question',
+  fastest: false,
+  prize: 'שובר של 100 ₪',
+  bonusPoints: 50,
+  mystery: false,
+  players: ['שרה לוי'],
+  winners: null,
+};
+
+function prizeShot(ctx: GalleryContext, phase: 'voting' | 'results', view: Partial<PrizeQuestionView>): BuiltScreen {
+  const built = phase === 'voting' ? votingScreen(ctx, Q4, [0, 1, 0, 0], { voters: 1 }) : revealScreen(ctx, Q4, [0, 1, 0, 0]);
+  const v = { ...PRIZE_BASE, ...view };
+  return {
+    game: built.game,
+    node: (
+      <>
+        {built.node}
+        <PrizeBanner view={v} mainColor={built.game.setting.mainColor} secondaryColor={built.game.setting.secondaryColor} />
+      </>
+    ),
+  };
+}
+
+const PRIZE_SHOTS: ScreenDef[] = [
+  { id: 'draw-mystery', label: 'הגרלה — קופסת הפתעה לפני ההגרלה', build: (ctx) => drawShot(ctx, { mystery: true }) },
+  {
+    id: 'draw-mystery-won',
+    label: 'הגרלה — קופסת הפתעה אחרי שהזוכה נחשף',
+    build: (ctx) => drawShot(ctx, { mystery: true, winners: [{ name: 'יוסי כהן', idLabel: '17' }] }),
+  },
+  {
+    id: 'draw-task',
+    label: 'הגרלת משימה — הזוכה והמשימה',
+    build: (ctx) =>
+      drawShot(ctx, { challenge: 'task', task: 'לשיר בית אחד מ«מעוז צור»', prize: '', winners: [{ name: 'רחל אברהם', idLabel: '5' }] }),
+  },
+  {
+    id: 'draw-question',
+    label: 'שאלת פרס — ראש בראש, שני מוגרלים',
+    build: (ctx) =>
+      drawShot(ctx, {
+        challenge: 'question',
+        rule: 'fastest',
+        total: 2,
+        bonusPoints: 50,
+        winners: [
+          { name: 'שרה לוי', idLabel: '3' },
+          { name: 'משה דוד', idLabel: '12' },
+        ],
+      }),
+  },
+  {
+    id: 'draw-first',
+    label: 'שאלת פרס — הראשון שעונה נכון (הכרזה)',
+    build: (ctx) => drawShot(ctx, { challenge: 'first', total: 0, poolSize: 0, mystery: true, text: 'שאלת הפרס הגדולה מגיעה!' }),
+  },
+  { id: 'prize-voting', label: 'שאלת פרס — בזמן ההצבעה (עונה לבד)', build: (ctx) => prizeShot(ctx, 'voting', {}) },
+  {
+    id: 'prize-won',
+    label: 'שאלת פרס — זכה (קופסת הפתעה נפתחת)',
+    settleMs: 1200,
+    build: (ctx) => prizeShot(ctx, 'results', { mystery: true, winners: ['שרה לוי'] }),
+  },
+  {
+    id: 'prize-lost',
+    label: 'שאלת פרס — הפעם לא',
+    settleMs: 800,
+    build: (ctx) => prizeShot(ctx, 'results', { fastest: true, players: ['שרה לוי', 'משה דוד'], mystery: true, winners: [] }),
+  },
+  {
+    id: 'winners-secret',
+    label: 'מסך המנצחים — הפרס הסודי למקום הראשון',
+    settleMs: 4800,
+    build: (ctx) => {
+      const game = makeGame(ctx, [Q4], { multiWinners: 3, secretPrize: 'סוף שבוע זוגי בצפון' });
+      const engine = engineAt(game, 1, 'showing', { scores: scoresFor(24) });
+      return { game, node: <WinnersScreen engine={engine} nameOf={nameOfFor(makeRoster(false))} revealed={3} final /> };
+    },
+  },
+];
+
 export const SCREENS: ScreenDef[] = [
   {
     id: 'startup-loading',
@@ -906,6 +1013,7 @@ export const SCREENS: ScreenDef[] = [
     },
   },
   ...WINNERS_SHOTS.map(([style, count]) => winnersShot(style, count)),
+  ...PRIZE_SHOTS,
   {
     id: 'winners-slide',
     label: 'מסך המנצחים — שקופית «מסך» באמצע המשחק (כולם יחד)',
