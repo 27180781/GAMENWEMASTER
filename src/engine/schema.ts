@@ -157,6 +157,23 @@ export const slideSettingsSchema = z.object({
    * דגלי `correct` שהגיעו בקובץ מתאפסים בטעינה. ראו majority.ts.
    */
   majorityDecides: z.boolean().optional().default(false),
+  /**
+   * «חידון חילוץ»: רק מי שהוסר מהמשחק (שקופית «הסרת שחקנים») עונה על השאלה הזו,
+   * ובחשיפת התשובה מי שצדק חוזר למשחק (ראו src/app/rescueQuiz.ts). `who`: כל מי
+   * שצדק, או רק `fastestCount` המהירים. `score`: חוזרים עם הניקוד שהיה להם
+   * (`kept`) או מאפס (`zero`). חסר = כבוי, כך שקבצים ישנים מתנהגים כמו קודם.
+   */
+  rescueQuiz: z
+    .object({
+      active: z.boolean().optional().default(false),
+      who: z.preprocess((v) => (v === 'fastest' ? 'fastest' : 'correct'), z.enum(['correct', 'fastest'])),
+      fastestCount: z.preprocess(
+        (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 1 ? Math.floor(v) : 3),
+        z.number(),
+      ),
+      score: z.preprocess((v) => (v === 'zero' ? 'zero' : 'kept'), z.enum(['kept', 'zero'])),
+    })
+    .optional(),
   slideStartVoting: z.boolean(),
   playAfterClicking: z.boolean(),
   exitGame: z.boolean(),

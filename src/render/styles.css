@@ -8011,3 +8011,55 @@ body {
   .join-guide *, .join-guide { animation: none !important; }
   .jg-name { opacity: 1; }
 }
+
+/* ===== «חידון חילוץ» (src/render/RescueBanner.tsx) ===== */
+.rescue-banner {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  z-index: 40;
+  max-width: 92%;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: 14px 30px;
+  border-radius: 28px;
+  background: rgba(8, 47, 73, 0.92);
+  border: 3px solid #38bdf8;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  color: #fff;
+  animation: rescue-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.rescue-banner-icon {
+  font-size: 42px;
+}
+.rescue-banner-title {
+  font-size: 34px;
+  font-weight: 800;
+}
+.rescue-banner-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.rescue-banner-name {
+  padding: 4px 16px;
+  border-radius: 99px;
+  background: #fff;
+  color: #0c4a6e;
+  font-size: 28px;
+  font-weight: 800;
+  opacity: 0;
+  animation: rescue-name 0.4s ease-out forwards;
+}
+@keyframes rescue-in {
+  from { opacity: 0; transform: translate(-50%, 30px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+@keyframes rescue-name {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: none; }
+}
