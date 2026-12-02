@@ -7344,6 +7344,16 @@ body {
 .q-mode-pill--bet { background: #f5c518; color: #3a2c05; }
 .q-mode-pill--majority { background: rgba(255, 255, 255, 0.14); color: #fff; border: 1.5px solid rgba(255, 255, 255, 0.35); }
 .q-mode-pill--survey { background: #1fa5a0; color: #fff; }
+/* «שאלה של…» — שאלה ששלח אורח (askedBy.ts). כהה עם כתב זהב, ושם ארוך נחתך
+   בשלוש נקודות במקום לדחוק את הכותרת. */
+.q-mode-pill--asked {
+  background: #3a2c05;
+  color: #ffe680;
+  border: 1.5px solid rgba(255, 230, 128, 0.55);
+  max-width: 46vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 /* שאלת דאבל של הגרלת הווילה (villaDouble.ts) — זהב עם ברק שעובר */
 .q-mode-pill--double {
   background: linear-gradient(110deg, #f5c518 0%, #ffe680 45%, #f5c518 60%, #e0a800 100%);

@@ -444,6 +444,11 @@ export const slideSchema = z
       timeForQue: emptyableNumber(15),
       answers: z.array(answerSchema),
       src: z.string(),
+      /**
+       * «שאלה של…» (שאלות מהאורחים בבונה): שם האורח שכתב את השאלה. מוצג
+       * כתווית מעל השאלה (askedBy.ts). חסר, או ערך שאינו מחרוזת = אין תווית.
+       */
+      askedBy: z.string().optional().catch(undefined),
     })
       /**
        * שדות שאיננו מכירים נשמרים ולא נמחקים. Zod מסנן כברירת מחדל מפתחות
