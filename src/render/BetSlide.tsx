@@ -86,11 +86,7 @@ export function BetSlide({
       <div className="q-content">
         <div className="q-header">
           <div className="q-hud-left">
-            <div className="q-answered-pill">
-              <span className="q-answered-dot" />
-              <span className="q-answered-num">{total}</span>
-              <span className="q-answered-label">הימרו</span>
-            </div>
+            {/* בלי «N הימרו» (בקשת נסים 2026-12-02, כמו «N ענו» בשאלה). */}
           </div>
           <div className="q-header-center">
             {logo !== '' && (
@@ -184,7 +180,8 @@ export function BetSlide({
                 <span className="bet-summary-num" dir="ltr">
                   {summary.total.toLocaleString('en-US')}
                 </span>
-                <span className="bet-summary-lbl">נק׳ על הכף · {summary.bettors} מהמרים</span>
+                {/* בלי «N מהמרים» (בקשת נסים 2026-12-02); הנקודות הן ניקוד ונשארות. */}
+                <span className="bet-summary-lbl">נק׳ על הכף</span>
               </div>
               {summary.top.length > 0 && (
                 <ol className="bet-summary-top">
@@ -205,7 +202,8 @@ export function BetSlide({
           ) : isVoting ? (
             <div className="q-splitbar q-splitbar--bet">
               <div className="q-splitbar-text q-splitbar-text--center">
-                {total > 0 ? `${total} כבר הימרו · מי שצודק בשאלה הבאה מכפיל, מי שטועה מאבד` : 'בחרו כמה אתם מהמרים…'}
+                {/* בלי «N כבר הימרו» (בקשת נסים 2026-12-02). */}
+                {total > 0 ? 'מי שצודק בשאלה הבאה מכפיל, מי שטועה מאבד' : 'בחרו כמה אתם מהמרים…'}
               </div>
             </div>
           ) : null}
