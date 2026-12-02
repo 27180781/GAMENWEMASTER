@@ -157,6 +157,23 @@ export const slideSettingsSchema = z.object({
    * דגלי `correct` שהגיעו בקובץ מתאפסים בטעינה. ראו majority.ts.
    */
   majorityDecides: z.boolean().optional().default(false),
+  /**
+   * «חידון חילוץ»: רק מי שהוסר מהמשחק (שקופית «הסרת שחקנים») עונה על השאלה הזו,
+   * ובחשיפת התשובה מי שצדק חוזר למשחק (ראו src/app/rescueQuiz.ts). `who`: כל מי
+   * שצדק, או רק `fastestCount` המהירים. `score`: חוזרים עם הניקוד שהיה להם
+   * (`kept`) או מאפס (`zero`). חסר = כבוי, כך שקבצים ישנים מתנהגים כמו קודם.
+   */
+  rescueQuiz: z
+    .object({
+      active: z.boolean().optional().default(false),
+      who: z.preprocess((v) => (v === 'fastest' ? 'fastest' : 'correct'), z.enum(['correct', 'fastest'])),
+      fastestCount: z.preprocess(
+        (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 1 ? Math.floor(v) : 3),
+        z.number(),
+      ),
+      score: z.preprocess((v) => (v === 'zero' ? 'zero' : 'kept'), z.enum(['kept', 'zero'])),
+    })
+    .optional(),
   slideStartVoting: z.boolean(),
   playAfterClicking: z.boolean(),
   exitGame: z.boolean(),
@@ -634,6 +651,12 @@ export const globalSettingsSchema = z.object({
    * חסר או כל ערך אחר = כבוי, כך שקבצים ישנים מתנהגים בדיוק כמו קודם.
    */
   showAllCorrect: z.preprocess((v) => v === true, z.boolean()),
+  /**
+   * «איך עונים»: הרווח הראשון בלובי פותח הדרכה מצוירת לקהל (איך מצטרפים ואיך
+   * עונים, לפי מקור ההצבעות) לפני שהמשחק מתחיל; ראו src/app/joinGuide.ts. רק
+   * `true` מדליק; חסר או כל ערך אחר = כבוי. מקש H בלובי פותח אותה בכל משחק.
+   */
+  showJoinGuide: z.preprocess((v) => v === true, z.boolean()),
   // שינוי הצבעה בזמן הטיימר לכל המשחק (ההצבעה האחרונה קובעת) — הגדרה גלובלית
   // שחלה על *כל* השקופיות. חסר/false = כבוי גלובלית, וכל שקופית נקבעת לפי
   // slide.setting.allowChangeVote שלה (התנהגות קודמת). true = כל המשחק מאפשר.
