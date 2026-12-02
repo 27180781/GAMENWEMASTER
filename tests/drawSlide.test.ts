@@ -153,6 +153,35 @@ describe('drawPool — מי בהגרלה', () => {
     expect(drawPool(input({ config: { ...baseCfg, pool: 'groups', groups: ['אדומים'] } }))).toEqual(['a', 'd']);
   });
 
+  it('bottom — N האחרונים בדירוג, רק מי שהצביע (d לא הצביע ולא נכנס)', () => {
+    expect(drawPool(input({ config: { ...baseCfg, pool: 'bottom', topCount: 2 } }))).toEqual(['b', 'c']);
+    expect(drawPool(input({ config: { ...baseCfg, pool: 'bottom', topCount: 1 } }))).toEqual(['c']);
+    expect(drawPool(input({ config: { ...baseCfg, pool: 'bottom', topCount: 10 } }))).toEqual(['a', 'b', 'c']);
+  });
+
+  it('bottom באחוזים — מתוך מי שהצביע, מעוגל למעלה ולפחות אחד', () => {
+    const half = { ...baseCfg, pool: 'bottom' as const, topMode: 'percent' as const, topPercent: 50 };
+    expect(drawPool(input({ config: half }))).toEqual(['b', 'c']);
+    expect(drawPool(input({ config: { ...half, topPercent: 10 } }))).toEqual(['c']);
+  });
+
+  it('bottom — זוכה של השקופית שעלה בטבלה בגלל הבונוס לא פותח את המאגר למי שלא היה בו', () => {
+    // לפני ההגרלה: a, b, c (d לא הצביע); שני האחרונים b ו-c. c זכה, קיבל בונוס ועלה לראש.
+    const cfg = { ...baseCfg, pool: 'bottom' as const, topCount: 2 };
+    expect(drawPool(input({ config: cfg, takenHere: ['c'], ranking: ['c', 'a', 'b', 'd'] }))).toEqual(['b']);
+    expect(drawPool(input({ config: cfg, takenHere: ['c', 'b'], ranking: ['b', 'c', 'a', 'd'] }))).toEqual([]);
+  });
+
+  it('bottom עם excludePrevious — מי שזכה בהגרלה אחרת נשאר בספירה ולא בהגרלה', () => {
+    const cfg = { ...baseCfg, pool: 'bottom' as const, topCount: 2 };
+    expect(drawPool(input({ config: cfg, takenElsewhere: new Set(['c']) }))).toEqual(['b']);
+    expect(drawPool(input({ config: { ...cfg, excludePrevious: false }, takenElsewhere: new Set(['c']) }))).toEqual(['b', 'c']);
+  });
+
+  it('bottom בלי אף הצבעה במשחק — אף אחד', () => {
+    expect(drawPool(input({ config: { ...baseCfg, pool: 'bottom', topCount: 3 }, votesBySlide: {} }))).toEqual([]);
+  });
+
   it('מי שכבר זכה בשקופית לא משתתף שוב', () => {
     expect(drawPool(input({ takenHere: ['b'] }))).toEqual(['a', 'c', 'd']);
   });
@@ -327,6 +356,11 @@ describe('המובילים לפי אחוז', () => {
   it('pool top עם 50% — חצי המדורגים הראשונים', () => {
     const config = { ...baseCfg, pool: 'top' as const, topMode: 'percent' as const, topPercent: 50 };
     expect(drawPool(input({ config }))).toEqual(['a', 'b']);
+  });
+
+  it('נקרא מהקובץ: pool bottom עם topMode ו-topCount', () => {
+    const g = makeGame([drawSlide({ pool: 'bottom', topMode: 'percent', topPercent: 20, topCount: 5 })]);
+    expect(drawConfigOf(g.questions[0]!)).toMatchObject({ pool: 'bottom', topMode: 'percent', topPercent: 20, topCount: 5 });
   });
 
   it('נקרא מהקובץ: topMode ו-topPercent, עם חיתוך לטווח', () => {

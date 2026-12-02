@@ -176,9 +176,9 @@ const LABELS: Record<string, string> = {
   // הגרלה (function · draw)
   draw: 'הגרלה',
   pool: 'מי משתתף בהגרלה',
-  topCount: 'כמה מובילים משתתפים',
-  topMode: 'המובילים לפי',
-  topPercent: 'אחוז המובילים שמשתתפים',
+  topCount: 'כמה מובילים / אחרונים משתתפים',
+  topMode: 'המובילים / האחרונים לפי',
+  topPercent: 'אחוז המובילים / האחרונים שמשתתפים',
   winners: 'כמה זוכים',
   perGroup: 'זוכים מכל קבוצה',
   excludePrevious: 'מי שכבר זכה בהגרלה קודמת לא משתתף',
