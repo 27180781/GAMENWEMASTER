@@ -90,7 +90,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     id: 'scoring',
     title: 'ניקוד ומנצחים',
     icon: '🏆',
-    keys: ['multiWinners', 'winnersListCount', 'showWinnersListAfter', 'showAllCorrect'],
+    keys: ['multiWinners', 'winnersListCount', 'showWinnersListAfter', 'showAllCorrect', 'secretPrize'],
   },
   {
     id: 'advanced',

@@ -24,6 +24,18 @@
  *   • text — טקסט על המסך לפני ההגרלה (בקשת נסים 2026-12-01, למשל «ועכשיו נראה מה תוצאות
  *     ההגרלה»): מוצג בגדול במסך ההמתנה, עד ה-160 תווים הראשונים. חסר = המסך כמו קודם.
  *
+ * «פרסים באמצע המשחק» (בקשת נסים 2026-12-02): איך זוכים בפרס (challenge):
+ *   • "none" (ברירת המחדל) — מי שהוגרל זוכה מיד, כמו קודם.
+ *   • "question" — «שאלת פרס»: מי שהוגרל עונה על השאלה המנוקדת הבאה וזוכה רק אם צדק.
+ *     rule "each" — כל מוגרל שצדק זוכה (מוגרל אחד = «עונה לבד»); "fastest" — ראש בראש:
+ *     רק המהיר מבין המוגרלים שצדקו זוכה. בשאלה עצמה רק המוגרלים יכולים להצביע, והבונוס
+ *     ניתן רק למי שזכה (prizeQuestion.ts).
+ *   • "first" — אין הגרלה: השקופית מכריזה, וכל המשתתפים עונים על השאלה הבאה; הראשון
+ *     שעונה נכון זוכה.
+ *   • "task" — מי שהוגרל מקבל משימה (task, למשל «לשיר שיר חנוכה») שמוצגת מתחת לשמו.
+ *   • mystery — «קופסת הפתעה»: הפרס מוסתר בקופסה ונחשף רק ברגע הזכייה.
+ * חסר או לא מוכר = "none" ובלי קופסה, כך שקובץ ישן מתנהג בדיוק כמו קודם.
+ *
  * הזוכה נבחר *לפני* האנימציה, בהגרלה אחת הוגנת; האנימציה היא תצוגה בלבד (כמו
  * ההגרלה במקש R, RaffleOverlay). הזוכים נשמרים בגיבוי (meta.drawWinners), ולכן
  * רענון או שחזור אינם מגרילים מחדש, ו«לא זוכה פעמיים» עובד גם אחרי קריסה.
@@ -37,6 +49,8 @@ import { scoredLikeTrivia, type GameFile, type Slide } from '../engine/index.ts'
 export type DrawPool = 'all' | 'active' | 'correct_last' | 'top' | 'groups';
 export type DrawStyle = 'names' | 'wheel';
 export type DrawTopMode = 'count' | 'percent';
+export type DrawChallenge = 'none' | 'question' | 'first' | 'task';
+export type DrawRule = 'each' | 'fastest';
 
 export interface DrawConfig {
   pool: DrawPool;
@@ -56,6 +70,14 @@ export interface DrawConfig {
   prize: string;
   bonusPoints: number;
   text: string;
+  /** איך זוכים בפרס (ראו בראש הקובץ). */
+  challenge: DrawChallenge;
+  /** בשאלת פרס: "each" — כל מוגרל שצדק; "fastest" — ראש בראש, רק המהיר שצדק. */
+  rule: DrawRule;
+  /** במשימה: מה הזוכה צריך לעשות ('' = בלי). */
+  task: string;
+  /** קופסת הפתעה: הפרס מוסתר עד הזכייה. */
+  mystery: boolean;
 }
 
 export const DRAW_MAX_WINNERS = 20;
@@ -63,6 +85,8 @@ export const DRAW_MIN_SECONDS = 2;
 export const DRAW_MAX_SECONDS = 20;
 export const DRAW_MAX_BONUS = 1000;
 export const DRAW_TEXT_MAX = 160;
+export const DRAW_TASK_MAX = 160;
+const CHALLENGES: readonly DrawChallenge[] = ['none', 'question', 'first', 'task'];
 /** כמה פלחים בגלגל לכל היותר — מעבר לזה השמות לא נקראים על המסך. */
 export const WHEEL_MAX_SEGMENTS = 12;
 
@@ -110,7 +134,16 @@ export function drawConfigOf(slide: Slide | null | undefined): DrawConfig | null
     prize: typeof raw.prize === 'string' ? raw.prize.trim().slice(0, 120) : '',
     bonusPoints: clampInt(raw.bonusPoints, 0, DRAW_MAX_BONUS, 0),
     text: typeof raw.text === 'string' ? raw.text.trim().slice(0, DRAW_TEXT_MAX) : '',
+    challenge: CHALLENGES.includes(raw.challenge as DrawChallenge) ? (raw.challenge as DrawChallenge) : 'none',
+    rule: raw.rule === 'fastest' ? 'fastest' : 'each',
+    task: typeof raw.task === 'string' ? raw.task.trim().slice(0, DRAW_TASK_MAX) : '',
+    mystery: raw.mystery === true,
   };
+}
+
+/** האם זוכי ההגרלה מקבלים את הפרס מיד (ולא רק אחרי שאלת הפרס). */
+export function drawAwardsNow(config: Pick<DrawConfig, 'challenge'>): boolean {
+  return config.challenge === 'none' || config.challenge === 'task';
 }
 
 /** זוכה שהוגרל: המזהה (שלט / טלפון), הבונוס שניתן לו בפועל, וב-perGroup — הקבוצה שעליה זכה. */
@@ -239,6 +272,7 @@ export function drawGroups(input: Pick<DrawPoolInput, 'config' | 'known' | 'grou
 
 /** כמה זוכים בשקופית בסך הכול: winners, או winners לכל קבוצה ב-perGroup. */
 export function drawTotal(config: DrawConfig, groups: readonly string[]): number {
+  if (config.challenge === 'first') return 0;
   return groups.length > 0 ? config.winners * groups.length : config.winners;
 }
 
@@ -262,6 +296,8 @@ export function drawRound(input: DrawPoolInput): DrawRound {
     .sort((a, b) => a.localeCompare(b));
   const groups = drawGroups(input);
   const total = drawTotal(config, groups);
+  // «הראשון שעונה נכון»: אין את מי להגריל — השקופית רק מכריזה על שאלת הפרס.
+  if (config.challenge === 'first') return { pool: [], group: null, groups, total };
   if (groups.length === 0) return { pool: eligible, group: null, groups, total };
   const wins = new Map<string, number>(groups.map((g) => [g, 0]));
   (input.takenHereGroups ?? []).forEach((g) => {
@@ -455,6 +491,14 @@ export interface DrawView {
   /** ב-«זוכים מכל קבוצה»: הקבוצה שעליה תהיה ההגרלה הבאה (או שרצה עכשיו); '' = כלום. */
   group?: string;
   bonusPoints: number;
+  /** איך זוכים (חסר = "none", מיד בהגרלה). */
+  challenge?: Exclude<DrawChallenge, 'none'>;
+  /** בשאלת פרס: "fastest" = ראש בראש (חסר = כל מי שצדק). */
+  rule?: 'fastest';
+  /** במשימה: המשימה של הזוכה. */
+  task?: string;
+  /** קופסת הפתעה: הפרס מוסתר עד הזכייה. */
+  mystery?: boolean;
   /** הזוכים שכבר נחשפו (בלי זה שהסיבוב שלו רץ). */
   winners: DrawPerson[];
   spin: DrawSpinView | null;

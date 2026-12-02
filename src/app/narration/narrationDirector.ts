@@ -90,6 +90,8 @@ export interface NarrationDrawView {
   justRevealed: boolean;
   /** שם הזוכה האחרון שנחשף (כפי שהוא במרשם), או null. */
   winnerName: string | null;
+  /** «שאלת פרס»: מי שהוגרל עוד לא זכה — רק השם, בלי «מזל טוב». */
+  noCongrats?: boolean;
 }
 
 /** דירוג קבוצה אחת למסך הקבוצות (ה-host מחשב, הבמאי רק מחליט מה לומר). */
@@ -807,10 +809,8 @@ function candidates(s: DisplayedState, memory: NarrationMemory): NarrationEvent[
       if (d.spinning && d.late) events.push({ key: `fn:draw:late:${d.revealed + 1}`, parts: ['amb_draw_lands'] });
       if (d.justRevealed && d.revealed > 0) {
         const name = d.winnerName !== null ? s.host?.names[d.winnerName] : undefined;
-        events.push({
-          key: `fn:draw:won:${d.revealed}`,
-          parts: [...(name ? [{ url: name }] : []), { variants: AMB_DRAW_CONGRATS }],
-        });
+        const parts = [...(name ? [{ url: name }] : []), ...(d.noCongrats ? [] : [{ variants: AMB_DRAW_CONGRATS }])];
+        if (parts.length > 0) events.push({ key: `fn:draw:won:${d.revealed}`, parts });
       }
     } else if (s.functionAction === 'players') {
       events.push({ key: 'fn:survival', parts: ['amb_surv_tension', 'surv_round'] });

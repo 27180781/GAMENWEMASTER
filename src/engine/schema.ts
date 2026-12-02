@@ -353,6 +353,19 @@ export const functionConfigSchema = z.object({
       prize: z.string().optional().default(''),
       bonusPoints: emptyableNumber(0).optional(),
       text: z.string().optional().default('').catch(''),
+      /** «פרסים באמצע המשחק» — איך זוכים (src/app/drawSlide.ts, prizeQuestion.ts). */
+      challenge: choice(
+        {
+          none: 'מי שהוגרל זוכה מיד',
+          question: 'שאלת פרס: זוכה רק אם יענה נכון',
+          first: 'הראשון שעונה נכון על השאלה הבאה',
+          task: 'משימה לזוכה',
+        },
+        'none',
+      ).catch('none'),
+      rule: choice({ each: 'כל מוגרל שצדק זוכה', fastest: 'ראש בראש: רק המהיר שצדק' }, 'each').catch('each'),
+      task: z.string().optional().default('').catch(''),
+      mystery: z.boolean().optional().default(false).catch(false),
     })
     .passthrough()
     .optional(),
@@ -634,6 +647,12 @@ export const globalSettingsSchema = z.object({
    * חסר או כל ערך אחר = כבוי, כך שקבצים ישנים מתנהגים בדיוק כמו קודם.
    */
   showAllCorrect: z.preprocess((v) => v === true, z.boolean()),
+  /**
+   * «פרס סודי למקום הראשון» (בקשת נסים 2026-12-02): טקסט שנחשף במסך המנצחים הסופי
+   * רק אחרי שהמקום הראשון עולה לבמה (src/render/winners/WinnersScreen.tsx). חסר, ריק
+   * או לא טקסט = בלי, כך שקבצים ישנים נראים בדיוק כמו קודם.
+   */
+  secretPrize: z.preprocess((v) => (typeof v === 'string' ? v.trim().slice(0, 120) : ''), z.string()),
   // שינוי הצבעה בזמן הטיימר לכל המשחק (ההצבעה האחרונה קובעת) — הגדרה גלובלית
   // שחלה על *כל* השקופיות. חסר/false = כבוי גלובלית, וכל שקופית נקבעת לפי
   // slide.setting.allowChangeVote שלה (התנהגות קודמת). true = כל המשחק מאפשר.

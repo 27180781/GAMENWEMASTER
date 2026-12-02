@@ -142,6 +142,7 @@ import { adjustGroupBonus } from '../engine/scoreAdjust.ts';
 import {
   eligibleCount,
   restrictSnapshotToGroup,
+  restrictSnapshotToVoters,
   slideGroupRestriction,
 } from './groupRestriction.ts';
 import {
@@ -209,6 +210,7 @@ import {
   DRAW_SETTLE_MS,
   NAMES_MAX_ENTRIES,
   drawAutoDelayMs,
+  drawAwardsNow,
   drawBack,
   drawBackupMeta,
   drawConfigOf,
@@ -227,6 +229,14 @@ import {
   type DrawView,
   type DrawWinner,
 } from './drawSlide.ts';
+import {
+  prizeActive,
+  prizeCandidates,
+  prizeLinkFor,
+  resolvePrizeWinners,
+  type PrizeQuestionView,
+} from './prizeQuestion.ts';
+import { PrizeBanner } from '../render/PrizeBanner.tsx';
 import { QrCode } from '../render/QrCode.tsx';
 import { DebugOverlay } from '../render/DebugOverlay.tsx';
 import { debugLog } from './debugLog.ts';
@@ -1078,7 +1088,8 @@ export function GameHost({
       debugLog('game', 'הגרלה — אין משתתפים שעומדים בתנאי ההגרלה');
       return;
     }
-    const bonus = cfg.bonusPoints;
+    // בשאלת פרס המוגרל עוד לא זכה: הבונוס ניתן רק למי שיענה נכון (prizeQuestion.ts).
+    const bonus = drawAwardsNow(cfg) ? cfg.bonusPoints : 0;
     if (bonus > 0) engine.adjustScore(winnerId, bonus);
     const won: DrawWinner = round.group !== null ? { id: winnerId, bonus, group: round.group } : { id: winnerId, bonus };
     const next = { ...results, [slideId]: [...here, won] };
@@ -1240,6 +1251,10 @@ export function GameHost({
       poolSize: drawPoolNow.length,
       ...(group !== '' ? { group } : {}),
       bonusPoints: drawCfg.bonusPoints,
+      ...(drawCfg.challenge !== 'none' ? { challenge: drawCfg.challenge } : {}),
+      ...(drawCfg.challenge === 'question' && drawCfg.rule === 'fastest' ? { rule: 'fastest' as const } : {}),
+      ...(drawCfg.challenge === 'task' && drawCfg.task !== '' ? { task: drawCfg.task } : {}),
+      ...(drawCfg.mystery ? { mystery: true } : {}),
       winners: shown.map((w) => person(w.id, w.group)),
       spin: spinning
         ? {
@@ -1253,7 +1268,7 @@ export function GameHost({
     };
     // drawPoolNow.length מספיק: הרשימה עצמה נבנית מחדש בכל רינדור
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drawCfg?.style, drawCfg?.playSound, drawCfg?.musicSrc, drawCfg?.prize, drawCfg?.text, drawTotalNow, drawGroupNow, drawCfg?.bonusPoints, drawPoolNow.length, drawHere, drawSpin, drawSpinning, nameOf]);
+  }, [drawCfg?.style, drawCfg?.playSound, drawCfg?.musicSrc, drawCfg?.prize, drawCfg?.text, drawCfg?.challenge, drawCfg?.rule, drawCfg?.task, drawCfg?.mystery, drawTotalNow, drawGroupNow, drawCfg?.bonusPoints, drawPoolNow.length, drawHere, drawSpin, drawSpinning, nameOf]);
   /** מה הקריין צריך לדעת על ההגרלה שמוצגת (narrationDirector, NarrationDrawView). */
   const drawNarration: NarrationDrawView | null = useMemo(() => {
     if (drawCfg === null) return null;
@@ -1267,9 +1282,11 @@ export function GameHost({
       late: mark === 'late',
       justRevealed: mark === 'revealed',
       winnerName: last !== undefined ? nameOf(last.id) : null,
+      // בשאלת פרס המוגרל עוד לא זכה — הקריין אומר את שמו, בלי «מזל טוב».
+      ...(drawAwardsNow(drawCfg) ? {} : { noCongrats: true }),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drawCfg !== null, drawHere, drawSpin, drawSpinning, drawMark, nameOf]);
+  }, [drawCfg !== null, drawCfg?.challenge, drawHere, drawSpin, drawSpinning, drawMark, nameOf]);
   /** המעברים האוטומטיים ממתינים לחשיפה במסך המנצחים ולהגרלה שעוד לא הסתיימה. */
   const autoRevealPending = screenRevealPending || drawIsPending;
   const autoHoldMs = screenHoldMs + drawHoldMs;
@@ -1282,6 +1299,77 @@ export function GameHost({
         : drawIsPending
           ? ({ kind: 'draw', place: drawHere.length + 1, total: drawTotalNow } as const)
           : null;
+
+  /**
+   * «שאלת פרס» (prizeQuestion.ts): השאלה המנוקדת שאחרי שקופית הגרלה עם challenge
+   * "question" / "first". מי עונה (לסינון ההקשות), ומה המסך מציג מעליה.
+   */
+  const prizeLink = stage === 'playing' ? prizeLinkFor(engine.getGame(), state.currentSlideIndex) : null;
+  const prizeOn = prizeLink !== null && prizeActive(prizeLink, drawResults);
+  const prizePlayers = prizeOn && prizeLink !== null ? prizeCandidates(prizeLink, drawResults) : null;
+  /** מי רשאי להצביע עכשיו בשאלת פרס; null = אין הגבלה. */
+  const prizeAllowedRef = useRef<ReadonlySet<string> | null>(null);
+  prizeAllowedRef.current = prizePlayers === null ? null : new Set(prizePlayers);
+  const prizeDecided = prizeOn && state.phase === 'results' && reveal.revealCorrect;
+  const prizeWonIds = prizeDecided ? drawResults[state.currentSlideId] : undefined;
+  const prizeView: PrizeQuestionView | null = useMemo(() => {
+    if (!prizeOn || prizeLink === null) return null;
+    const cfg = prizeLink.config;
+    return {
+      challenge: cfg.challenge === 'first' ? 'first' : 'question',
+      fastest: cfg.rule === 'fastest',
+      prize: cfg.prize,
+      bonusPoints: cfg.bonusPoints,
+      mystery: cfg.mystery,
+      players: (prizePlayers ?? []).map((id) => nameOf(id)),
+      winners: prizeDecided ? (prizeWonIds ?? []).map((w) => nameOf(w.id)) : null,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prizeOn, prizeLink?.drawSlide.id, prizeLink?.config, prizePlayers?.join('|'), prizeDecided, prizeWonIds, nameOf]);
+
+  /**
+   * הכרעת שאלת הפרס: כשההצבעה נסגרת (voting → results) נקבעים הזוכים ומקבלים את
+   * הבונוס. סגירה חוזרת של אותה שאלה מבטלת קודם את הבונוס של ההכרעה הקודמת. שחזור
+   * מגיבוי אינו מכריע שוב: הזוכים והניקוד כבר בגיבוי.
+   */
+  const prizePhaseRef = useRef<{ slideId: number; entry: number; phase: string } | null>(null);
+  useEffect(() => {
+    const prev = prizePhaseRef.current;
+    prizePhaseRef.current = { slideId: state.currentSlideId, entry: state.slideEntry, phase: state.phase };
+    if (
+      state.phase !== 'results' ||
+      prev === null ||
+      prev.phase !== 'voting' ||
+      prev.slideId !== state.currentSlideId ||
+      prev.entry !== state.slideEntry
+    ) {
+      return;
+    }
+    const g = engine.getGame();
+    const link = prizeLinkFor(g, state.currentSlideIndex);
+    const results = drawResultsRef.current;
+    if (link === null || !prizeActive(link, results)) return;
+    const q = g.questions[state.currentSlideIndex];
+    if (q === undefined) return;
+    const qid = q.id;
+    const winners = resolvePrizeWinners({
+      config: link.config,
+      candidates: prizeCandidates(link, results),
+      votes: engine.getState().votesBySlide[qid] ?? {},
+      correctIds: new Set(q.question.answers.filter((a) => a.correct).map((a) => a.id)),
+      arrival: voteOrderRef.current.ids,
+      removed: removedRef.current,
+    });
+    for (const w of results[qid] ?? []) if (w.bonus > 0) engine.adjustScore(w.id, -w.bonus);
+    const bonus = link.config.bonusPoints;
+    if (bonus > 0) for (const id of winners) engine.adjustScore(id, bonus);
+    const next: Record<number, DrawWinner[]> = { ...results };
+    if (winners.length > 0) next[qid] = winners.map((id) => ({ id, bonus }));
+    else delete next[qid];
+    drawResultsRef.current = next;
+    setDrawResults(next);
+    debugLog('game', `שאלת פרס — ${winners.length > 0 ? `זכו: ${winners.map((id) => nameOfRef.current(id)).join(', ')}` : 'אף אחד לא זכה'}`);
+  }, [engine, state.phase, state.currentSlideId, state.slideEntry, state.currentSlideIndex]);
 
   /**
    * פס הקבוצות בצד מסך השאלה (groupRail.ts) — מופיע מעצמו בכל משחק עם קבוצות.
@@ -2736,7 +2824,10 @@ export function GameHost({
       votesTotal: Object.keys(votes).length,
       // בשקופית המוגבלת לקבוצה — "מתוך" סופר רק את המורשים להצביע, אחרת
       // המנחה היה רואה יחס מטעה (למשל 4/40 כשרק 5 רשאים לענות).
-      connected: eligibleCount(rosterRef.current, connectedIdsRef.current, restricted),
+      connected:
+        prizeAllowedRef.current !== null
+          ? prizeAllowedRef.current.size
+          : eligibleCount(rosterRef.current, connectedIdsRef.current, restricted),
       leaders,
       // ניקוד מלא (ולא רק המובילים) — מסך הניהול מציג אותו ליד כל שם ברשימה,
       // כדי שאפשר יהיה לתקן ניקוד גם למי שאינו בשמונת הראשונים.
@@ -2916,6 +3007,9 @@ export function GameHost({
       if (restrictTo !== null) {
         snapshot = restrictSnapshotToGroup(snapshot, rosterRef.current, restrictTo);
       }
+      // «שאלת פרס» (prizeQuestion.ts): רק מי שהוגרל עונה — ההקשות של כל השאר נזרקות.
+      const prizeAllowed = prizeAllowedRef.current;
+      if (prizeAllowed !== null) snapshot = restrictSnapshotToVoters(snapshot, prizeAllowed);
       // בזמן עצירה (6 או שכבה חוסמת) ההצבעות לא נקלטות עד שממשיכים או סוגרים
       // (heldVoteRef)
       if (pausedRef.current) {
@@ -4238,6 +4332,7 @@ export function GameHost({
       winnersRevealed,
       ...(screenSlideOn ? { screenRevealed: screenShown } : {}),
       ...(drawView !== null ? { draw: drawView } : {}),
+      ...(prizeView !== null ? { prize: prizeView } : {}),
       functionStatus,
       functionDetail,
       paused: overlayActive,
@@ -4430,6 +4525,9 @@ export function GameHost({
               {...(screenSlideOn ? { screenRevealed: screenShown } : {})}
               draw={drawView}
             />
+            {prizeView !== null && (
+              <PrizeBanner view={prizeView} mainColor={setting.mainColor} secondaryColor={setting.secondaryColor} />
+            )}
             {/* מיקום במשחק: שקופית נוכחית מתוך סה"כ */}
             <span className="slide-counter" dir="ltr">
               {state.currentSlideIndex + 1}/{engine.getGame().questions.length}
@@ -4437,7 +4535,7 @@ export function GameHost({
           </>
         )}
         {stage === 'winners' && (
-          <WinnersScreen engine={engine} nameOf={nameOf} revealed={winnersRevealed} covered={groupsOverlay} />
+          <WinnersScreen engine={engine} nameOf={nameOf} revealed={winnersRevealed} covered={groupsOverlay} final />
         )}
         {stage === 'scoreboard' && (
           <AllScoresScreen

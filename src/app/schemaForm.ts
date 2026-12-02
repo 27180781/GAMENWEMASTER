@@ -106,6 +106,7 @@ const LABELS: Record<string, string> = {
   multiWinners: 'מספר הזוכים במסך הסיום',
   showWinnersListAfter: 'הצגת טבלת מובילים כל N שאלות',
   showAllCorrect: 'אחרי כל שאלה: מסך עם כל מי שענה נכון (לפי המהירות)',
+  secretPrize: 'פרס סודי למקום הראשון (נחשף במסך המנצחים)',
   winnersListCount: 'כמה מובילים בטבלה',
   mainColor: 'צבע ראשי',
   secondaryColor: 'צבע משני',
@@ -186,6 +187,10 @@ const LABELS: Record<string, string> = {
   prize: 'על מה מגרילים',
   bonusPoints: 'נקודות בונוס לזוכה',
   text: 'טקסט לפני ההגרלה',
+  challenge: 'איך זוכים בפרס',
+  rule: 'בשאלת פרס: מי זוכה',
+  task: 'המשימה לזוכה',
+  mystery: 'קופסת הפתעה (הפרס מוסתר עד הזכייה)',
 };
 
 /** תווית להצגה: עברית אם מוכר, אחרת שם השדה עצמו. */

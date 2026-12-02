@@ -90,6 +90,10 @@ describe('drawConfigOf — ההגדרות מהבונה', () => {
       prize: 'שובר 100 ₪',
       bonusPoints: 50,
       text: '',
+      challenge: 'none',
+      rule: 'each',
+      task: '',
+      mystery: false,
     });
   });
 

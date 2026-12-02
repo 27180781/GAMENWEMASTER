@@ -25,6 +25,7 @@ export function WinnersScreen({
   nameOf = identityName,
   revealed,
   covered = false,
+  final = false,
 }: {
   engine: EngineView;
   nameOf?: NameResolver;
@@ -32,6 +33,8 @@ export function WinnersScreen({
   revealed?: number;
   /** שכבה אחרת מעל המסך (דירוג הקבוצות): הכניסה מחכה שהיא תרד. */
   covered?: boolean;
+  /** מסך המנצחים בסוף המשחק (ולא שקופית «מסך מנצחים» באמצע): רק בו נחשף הפרס הסודי. */
+  final?: boolean;
 }) {
   const game = engine.getGame();
   const setting = game.setting;
@@ -86,6 +89,11 @@ export function WinnersScreen({
     runnerRef.current?.setCovered(covered);
   }, [covered]);
 
+  // «פרס סודי למקום הראשון» (setting.secretPrize): נחשף רק אחרי שהמקום הראשון על
+  // הבמה, באיחור קטן (CSS) כדי לא להסתיר את הכניסה שלו.
+  const secretPrize = typeof setting.secretPrize === 'string' ? setting.secretPrize.trim() : '';
+  const championShown = hasWinners && (revealed === undefined || revealed >= count);
+
   const vars = useMemo(
     () => makePalette(spec.main, spec.secondary).vars() as CSSProperties,
     [spec.main, spec.secondary],
@@ -99,7 +107,18 @@ export function WinnersScreen({
       style={vars}
     >
       {hasWinners ? (
-        <div ref={mountRef} className="ws-mount" />
+        <>
+          <div ref={mountRef} className="ws-mount" />
+          {final && secretPrize !== '' && championShown && !covered && (
+            <div className="ws-secret-prize" aria-live="polite">
+              <span className="ws-secret-prize-box" aria-hidden="true">
+                🎁
+              </span>
+              <span className="ws-secret-prize-label">הפרס הסודי למקום הראשון:</span>
+              <span className="ws-secret-prize-text">{secretPrize}</span>
+            </div>
+          )}
+        </>
       ) : (
         <div className="screen-content">
           <p className="winners-empty">אין משתתפים עם ניקוד</p>

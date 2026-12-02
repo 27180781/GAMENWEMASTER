@@ -11,6 +11,7 @@
  */
 
 import type { DrawPerson, DrawView } from '../app/drawSlide.ts';
+import type { PrizeQuestionView } from '../app/prizeQuestion.ts';
 import {
   betSlideFor,
   globalSettingsSchema,
@@ -98,6 +99,8 @@ export interface LiveHostInput {
   screenRevealed?: number;
   /** שקופית «הגרלה» (src/app/drawSlide.ts) כפי שהמסך הראשי מציג אותה. חסר — אינה כזו. */
   draw?: DrawView | null;
+  /** «שאלת פרס» (src/app/prizeQuestion.ts) מעל השאלה הנוכחית. חסר — אינה כזו. */
+  prize?: PrizeQuestionView | null;
   scoresPage: number;
   functionStatus: 'idle' | 'sending' | 'sent' | 'error';
   functionDetail: string;
@@ -136,6 +139,15 @@ export function maskDrawView(view: DrawView): DrawView {
       view.spin === null
         ? null
         : { ...view.spin, entries: view.spin.entries.map(person), winner: person(view.spin.winner) },
+  };
+}
+
+/** «שאלת פרס» למסך הצפייה: שם שהוא מספר טלפון מוסווה, כמו בהגרלה. */
+export function maskPrizeView(view: PrizeQuestionView): PrizeQuestionView {
+  return {
+    ...view,
+    players: view.players.map(maskPhoneLike),
+    winners: view.winners === null ? null : view.winners.map(maskPhoneLike),
   };
 }
 
@@ -570,6 +582,7 @@ export class LiveSnapshotBuilder {
       winnersRevealed: input.winnersRevealed,
       ...(input.screenRevealed !== undefined ? { screenRevealed: input.screenRevealed } : {}),
       ...(input.draw !== undefined && input.draw !== null ? { draw: maskDrawView(input.draw) } : {}),
+      ...(input.prize !== undefined && input.prize !== null ? { prize: maskPrizeView(input.prize) } : {}),
       scoresPage: input.scoresPage,
       fn: { status: input.functionStatus, detail: input.functionDetail },
       paused: input.paused,
