@@ -50,6 +50,10 @@ export function BetResultsOverlay({ outcomes, nameOf, title = '', onClose }: Bet
   const losers = s.losers.slice(0, PER_COLUMN);
   const moreW = s.winners.length - winners.length;
   const moreL = s.losers.length - losers.length;
+  // אחוזים ולא מספרים (בקשת נסים 2026-12-02): כמה מהמהמרים זכו וכמה הפסידו.
+  const bettors = s.won + s.lost;
+  const wonPct = bettors > 0 ? Math.round((s.won / bettors) * 100) : 0;
+  const lostPct = bettors > 0 ? 100 - wonPct : 0;
 
   return (
     <div className="bet-overlay" onClick={onClose}>
@@ -57,9 +61,9 @@ export function BetResultsOverlay({ outcomes, nameOf, title = '', onClose }: Bet
         <div className="bet-head">
           <h2 className="bet-title">🎲 תוצאות ההימור</h2>
           <span className="bet-counts">
-            <span className="bet-counts-win">{s.won} זכו</span>
+            <span className="bet-counts-win">{wonPct}% זכו</span>
             <span className="bet-counts-sep">·</span>
-            <span className="bet-counts-lose">{s.lost} הפסידו</span>
+            <span className="bet-counts-lose">{lostPct}% הפסידו</span>
           </span>
           {onClose !== undefined && (
             <button className="bet-close" title="סגירה (רווח)" onClick={onClose}>
@@ -93,7 +97,7 @@ export function BetResultsOverlay({ outcomes, nameOf, title = '', onClose }: Bet
                   </li>
                 ))}
                 {winners.length === 0 && <li className="bet-row bet-row--empty">— אף אחד —</li>}
-                {moreW > 0 && <li className="bet-row bet-row--more">ועוד {moreW} שזכו</li>}
+                {moreW > 0 && <li className="bet-row bet-row--more">ועוד זוכים…</li>}
               </ol>
             </section>
             <section className="bet-col bet-col--lose">
@@ -116,7 +120,7 @@ export function BetResultsOverlay({ outcomes, nameOf, title = '', onClose }: Bet
                   </li>
                 ))}
                 {losers.length === 0 && <li className="bet-row bet-row--empty">— אף אחד —</li>}
-                {moreL > 0 && <li className="bet-row bet-row--more">ועוד {moreL} שהפסידו</li>}
+                {moreL > 0 && <li className="bet-row bet-row--more">ועוד מפסידים…</li>}
               </ol>
             </section>
           </div>

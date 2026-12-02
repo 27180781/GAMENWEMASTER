@@ -121,6 +121,8 @@ export interface SlideSpec {
   answers?: [string, boolean][];
   src?: string;
   queMode?: 'text' | 'image';
+  /** «שאלה של…» — שם האורח שכתב את השאלה (askedBy.ts). */
+  askedBy?: string;
   time?: number;
   score?: number | '';
   settings?: Record<string, unknown>;
@@ -137,6 +139,7 @@ export function rawSlide(spec: SlideSpec): Record<string, unknown> {
     question: {
       que: spec.que ?? '',
       queMode: spec.queMode ?? 'text',
+      ...(spec.askedBy !== undefined ? { askedBy: spec.askedBy } : {}),
       scoreForQue: spec.score ?? 10,
       timeForQue: spec.time ?? 20,
       answers: (spec.answers ?? []).map(([ans, correct], i) => ({ ans, correct, id: i + 1 })),
