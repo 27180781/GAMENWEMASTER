@@ -380,8 +380,9 @@ function SurveyIcon() {
 }
 
 /**
- * פילוח סקר בחשיפה — עוגה צבועה לפי צבעי התשובות + מקראה עם מספר העונים.
- * משמש גם את שקופית ההימור (BetSlide): שם אלה הכרטיסים ומספר המהמרים על כל אחד.
+ * פילוח סקר בחשיפה — עוגה צבועה לפי צבעי התשובות + מקראה עם אחוז העונים.
+ * משמש גם את שקופית ההימור (BetSlide): שם אלה הכרטיסים ואחוז המהמרים על כל אחד.
+ * בלי מספרי עונים על המסך, רק אחוזים (בקשת נסים 2026-12-01).
  */
 export function SurveyPie({
   answers,
@@ -422,9 +423,8 @@ export function SurveyPie({
           <li key={s.id} className="q-survey-legend-item">
             <span className="q-survey-swatch" style={{ background: s.color }} />
             <span className="q-survey-ans">{s.text}</span>
-            <span className="q-survey-val">
-              {s.pct}% · {s.value}
-            </span>
+            {/* רק אחוז, בלי מספר העונים (בקשת נסים 2026-12-01). */}
+            <span className="q-survey-val">{s.pct}%</span>
           </li>
         ))}
       </ul>
@@ -450,7 +450,8 @@ export function QuestionSlide({
   groupRail = null,
 }: QuestionSlideProps) {
   const isVoting = state.phase === 'voting';
-  // מונה הצבעות חי (setting.liveVoteCounts) — כמה בחרו בכל תשובה, בזמן ההצבעה.
+  // מונה הצבעות חי (setting.liveVoteCounts) — איזה אחוז בחר בכל תשובה, בזמן ההצבעה.
+  // רק אחוז, בלי מספר הבוחרים (בקשת נסים 2026-12-01).
   const liveCounts = isVoting && slide.setting.liveVoteCounts;
   const majority = slide.setting.majorityDecides;
   const isImages = slide.type === 'ans_images';
@@ -676,8 +677,7 @@ export function QuestionSlide({
                   )}
                   {liveCounts && (
                     <span className="q-live" dir="ltr">
-                      <b>{count}</b>
-                      <small>{percent}%</small>
+                      <b>{percent}%</b>
                     </span>
                   )}
                   <NeonRing />

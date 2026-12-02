@@ -57,7 +57,6 @@ export function VotesBreakdown({ slide, votes, nameOf, ansIsNumber, onClose }: V
               </FitText>
             )}
           </h2>
-          <span className="votes-total">{total} הצבעות</span>
           {onClose !== undefined && (
             <button className="votes-close" title="סגירה (5)" onClick={onClose}>
               ✕
@@ -90,9 +89,8 @@ export function VotesBreakdown({ slide, votes, nameOf, ansIsNumber, onClose }: V
                     <FitText className="votes-col-text">{displayText(answer.ans)}</FitText>
                   )}
                   {correct && <span className="votes-correct-mark">✓ נכונה</span>}
-                  <span className="votes-col-count">
-                    {count} · {percent}%
-                  </span>
+                  {/* רק אחוז, בלי מספר המצביעים (בקשת נסים 2026-12-01). */}
+                  <span className="votes-col-count">{percent}%</span>
                 </header>
                 <ul className="votes-names">
                   {shown.map((name, i) => (

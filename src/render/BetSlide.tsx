@@ -166,8 +166,7 @@ export function BetSlide({
                   </span>
                   {liveCounts && (
                     <span className="q-live" dir="ltr">
-                      <b>{count}</b>
-                      <small>{percent}%</small>
+                      <b>{percent}%</b>
                     </span>
                   )}
                   <NeonRing />
