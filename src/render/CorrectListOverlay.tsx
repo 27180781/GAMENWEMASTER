@@ -43,9 +43,7 @@ export function CorrectListOverlay({ ids, nameOf, onClose }: CorrectListOverlayP
       <div className="correct-panel" dir="rtl" onClick={(e) => e.stopPropagation()}>
         <div className="correct-head">
           <h2 className="correct-title">✅ ענו נכון</h2>
-          <span className="correct-count">
-            {ids.length === 1 ? 'משתתף אחד' : `${ids.length.toLocaleString('en-US')} משתתפים`}
-          </span>
+          {/* בלי «N משתתפים» בכותרת (בקשת נסים 2026-12-02: אין מספרי משתתפים על המסך). */}
           {onClose !== undefined && (
             <button className="correct-close" title="סגירה (רווח)" onClick={onClose}>
               ✕

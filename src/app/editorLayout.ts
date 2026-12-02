@@ -84,7 +84,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     id: 'flow',
     title: 'מהלך המשחק',
     icon: '▶️',
-    keys: ['allowChangeVote', 'autoTransition'],
+    keys: ['allowChangeVote', 'autoTransition', 'showJoinGuide'],
   },
   {
     id: 'scoring',

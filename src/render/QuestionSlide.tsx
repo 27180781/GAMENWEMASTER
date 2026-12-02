@@ -33,6 +33,7 @@ import { doubleTitle } from '../app/villaDouble.ts';
 import type { GroupRailData } from '../app/groupRail.ts';
 import { FitText } from './FitText.tsx';
 import { GroupRail } from './GroupRail.tsx';
+import { askedByLabel, slideAskedBy } from '../app/askedBy.ts';
 import { LiveMirrorContext } from './mediaPause.ts';
 import { displayText } from './multiline.ts';
 import { NeonRing } from './NeonRing.tsx';
@@ -494,6 +495,7 @@ export function QuestionSlide({
   const hasImage = showsSideImage(slide.question);
   /** שם הקבוצה שהשקופית מוגבלת אליה (null = פתוחה לכולם). */
   const restrictedGroup = slideGroupRestriction(slide, gameType);
+  const askedBy = slideAskedBy(slide);
   const low = timer !== null && !timer.paused && timer.remaining <= 5;
   // שבר הטיימר — נותר/סה"כ, מדויק לפי השניות (מתעדכן כל 200ms מ-GameHost).
   const timerFrac = timer && timer.total > 0 ? Math.max(0, timer.remaining / timer.total) : 1;
@@ -527,6 +529,7 @@ export function QuestionSlide({
       showAnswerCards,
       hasImage,
       groupRail !== null,
+      askedBy,
     ]),
   );
 
@@ -536,11 +539,8 @@ export function QuestionSlide({
         {/* כותרת */}
         <div className="q-header" ref={headerRef}>
           <div className="q-hud-left">
-            <div className="q-answered-pill">
-              <span className="q-answered-dot" />
-              <span className="q-answered-num">{total}</span>
-              <span className="q-answered-label">ענו</span>
-            </div>
+            {/* עד 2026-12 כאן הופיע «N ענו». נסים לא רוצה מספרי משתתפים על המסך
+                (2026-12-02); מסך המנחה הנפרד עדיין מראה כמה הצביעו. */}
           </div>
 
           <div className="q-header-center">
@@ -571,6 +571,10 @@ export function QuestionSlide({
               <div className="q-mode-pill q-mode-pill--bet">
                 🎲 הימור פעיל · {betPill.bettors} מהמרים · {betPill.total.toLocaleString('en-US')} נק׳ על הכף
               </div>
+            )}
+            {/* «שאלה של…» — שאלה ששלח אורח (שאלות מהאורחים בבונה), askedBy.ts */}
+            {askedBy !== null && (
+              <div className="q-mode-pill q-mode-pill--asked">{askedByLabel(askedBy)}</div>
             )}
             {/* שקופית המוגבלת לקבוצה — חיווי ברור למשתתפים מי אמור לענות */}
             {restrictedGroup !== null && (

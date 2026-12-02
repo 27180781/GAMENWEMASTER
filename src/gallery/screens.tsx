@@ -630,6 +630,11 @@ export const SCREENS: ScreenDef[] = [
   { id: 'question-2', label: 'שאלה — 2 תשובות', build: (ctx) => votingScreen(ctx, Q2, [8, 15]) },
   { id: 'question-4', label: 'שאלה — 4 תשובות', build: (ctx) => votingScreen(ctx, Q4, [3, 11, 5, 4]) },
   {
+    id: 'question-asked-by',
+    label: 'שאלה ששלח אורח («שאלה של…»)',
+    build: (ctx) => votingScreen(ctx, { ...Q4, askedBy: 'סבתא רחל' }, [3, 11, 5, 4]),
+  },
+  {
     id: 'question-8',
     label: 'שאלה — 8 תשובות ארוכות',
     build: (ctx) => votingScreen(ctx, Q8, [6, 3, 2, 3, 2, 3, 2, 2]),

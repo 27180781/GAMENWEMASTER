@@ -107,6 +107,7 @@ const LABELS: Record<string, string> = {
   showWinnersListAfter: 'הצגת טבלת מובילים כל N שאלות',
   showAllCorrect: 'אחרי כל שאלה: מסך עם כל מי שענה נכון (לפי המהירות)',
   secretPrize: 'פרס סודי למקום הראשון (נחשף במסך המנצחים)',
+  showJoinGuide: 'לפני המשחק: הדרכה לקהל «איך עונים»',
   winnersListCount: 'כמה מובילים בטבלה',
   mainColor: 'צבע ראשי',
   secondaryColor: 'צבע משני',
