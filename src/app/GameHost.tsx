@@ -240,6 +240,8 @@ import {
 import { askConfirm } from '../render/ConfirmDialog.tsx';
 import { useNarrationPrefs } from './useNarrationPrefs.ts';
 import { presenterAction } from './presenterKeys.ts';
+import { joinGuideAutoOpens, joinGuideMode, type JoinGuideMode } from './joinGuide.ts';
+import { JoinGuide } from '../render/JoinGuide.tsx';
 
 type HostStage = 'opening' | 'playing' | 'winners' | 'scoreboard';
 
@@ -959,6 +961,29 @@ export function GameHost({
   );
   /** מסך ההתחברות שנפתח במקש X באמצע המשחק (מעל השקופית). */
   const [lobbyOverlay, setLobbyOverlay] = useState(false);
+  /**
+   * «איך עונים» (joinGuide.ts): ההדרכה לקהל פתוחה. H בלובי פותח וסוגר; כשהבעלים
+   * הדליקו setting.showJoinGuide, הרווח הראשון בלובי פותח אותה פעם אחת בהפעלה.
+   */
+  const [joinGuideOpen, setJoinGuideOpen] = useState(false);
+  const joinGuideOpenRef = useRef(false);
+  joinGuideOpenRef.current = joinGuideOpen;
+  const joinGuideShownRef = useRef(false);
+  // ההדרכה שייכת ללובי: כשהמשחק התחיל או שמסך ההתחברות של X נסגר, היא נסגרת.
+  useEffect(() => {
+    if (stage !== 'opening' && !lobbyOverlay) setJoinGuideOpen(false);
+  }, [stage, lobbyOverlay]);
+  const activeJoinMode = joinGuideMode({ useSocket, useClicker });
+  // H פותח גם בדמו (בלי מקור הצבעות): לפי סוג המשחק בקובץ.
+  const joinGuideShowMode: JoinGuideMode =
+    activeJoinMode ?? (game.setting.limit.type === 'phones' ? 'phones' : 'clickers');
+  const joinGuideAutoRef = useRef(false);
+  joinGuideAutoRef.current = joinGuideAutoOpens({
+    showJoinGuide: game.setting.showJoinGuide,
+    mode: activeJoinMode,
+    shownThisRun: joinGuideShownRef.current,
+    syntheticCrowd,
+  });
   /**
    * X — מסך התחברות מאופס. באמצע המשחק גם פותח אותו; אם הוא כבר מוצג (או
    * שאנחנו במסך הפתיחה), הלחיצה רק מאפסת את הרשימה המוצגת. רווח ממשיך את
@@ -2591,6 +2616,18 @@ export function GameHost({
       audio.play('generic', soundsRef.current.genericMediaSound.src);
       return;
     }
+    if (stage === 'opening' && joinGuideOpenRef.current) {
+      setJoinGuideOpen(false);
+      return;
+    }
+    // «איך עונים» דלוק בקובץ: הרווח הראשון בלובי מציג את ההדרכה, והבא אחריה מתחיל.
+    if (stage === 'opening' && joinGuideAutoRef.current && !joinGuideShownRef.current) {
+      joinGuideShownRef.current = true;
+      joinGuideAutoRef.current = false;
+      debugLog('command', '«איך עונים» — הדרכה לקהל לפני ההתחלה');
+      setJoinGuideOpen(true);
+      return;
+    }
     if (stage === 'opening') setStage('playing');
     else if (stage === 'playing') advanceStep();
   }, [engine, advanceStep, audio]);
@@ -4008,6 +4045,21 @@ export function GameHost({
         }
         return;
       }
+      // «איך עונים» פתוח: רווח, Esc או H סוגרים, ושאר המקשים חסומים.
+      if (joinGuideOpenRef.current) {
+        if (
+          event.key === 'Escape' ||
+          event.key === ' ' ||
+          event.key === 'Enter' ||
+          presenter === 'next' ||
+          event.code === 'KeyH'
+        ) {
+          event.preventDefault();
+          joinGuideShownRef.current = true;
+          setJoinGuideOpen(false);
+        }
+        return;
+      }
       if (event.key === 'Escape') {
         // ESC סוגר קודם שכבות פתוחות; אחרת: ב-EXE — אישור יציאה מהמשחק,
         // באונליין/דפדפן — פתיחת/סגירת תפריט המפעיל (כמו קודם).
@@ -4029,6 +4081,14 @@ export function GameHost({
         event.preventDefault();
         debugLog('command', 'X — מסך התחברות מאופס', { stage });
         showResetLobby();
+        return;
+      }
+      // H — «איך עונים» לקהל, בלובי או במסך ההתחברות של X (מיקום פיזי, גם בעברית).
+      if (event.code === 'KeyH' && (stage === 'opening' || lobbyOverlay)) {
+        event.preventDefault();
+        debugLog('command', 'H — «איך עונים»');
+        joinGuideShownRef.current = true;
+        setJoinGuideOpen(true);
         return;
       }
       // מסך ההתחברות פתוח: רווח ממשיך את המשחק מאיפה שהיה, ותו לא. שאר
@@ -4395,6 +4455,15 @@ export function GameHost({
                 ? 'עם שחקני דמה אין שאלות דאבל'
                 : 'שאלות הדאבל כבר הופיעו בהפעלה של המשחק, ולכן ההפעלה הזאת בלעדיהן'}
           </span>
+        )}
+        {joinGuideOpen && (stage === 'opening' || lobbyOverlay) && (
+          <JoinGuide
+            mode={joinGuideShowMode}
+            dial={joinDial}
+            code={showJoinBanner ? roomId : ''}
+            hasQr={showQrCode}
+            ansIsNumber={game.setting.ansIsNumber}
+          />
         )}
         {/* מקש X באמצע המשחק — אותו מסך התחברות, מאופס. תצוגה בלבד: המשחק
             עומד במקומו וממשיך ברווח. */}
