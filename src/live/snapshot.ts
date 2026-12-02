@@ -12,6 +12,7 @@
 
 import type { DrawPerson, DrawView } from '../app/drawSlide.ts';
 import type { PrizeQuestionView } from '../app/prizeQuestion.ts';
+import type { DuelQuestionView } from '../app/duel.ts';
 import {
   betSlideFor,
   globalSettingsSchema,
@@ -109,6 +110,8 @@ export interface LiveHostInput {
   draw?: DrawView | null;
   /** «שאלת פרס» (src/app/prizeQuestion.ts) מעל השאלה הנוכחית. חסר — אינה כזו. */
   prize?: PrizeQuestionView | null;
+  /** «דו־קרב» (src/app/duel.ts) מעל השאלה הנוכחית. חסר — אינה בקרב. */
+  duel?: DuelQuestionView | null;
   scoresPage: number;
   functionStatus: 'idle' | 'sending' | 'sent' | 'error';
   functionDetail: string;
@@ -156,6 +159,18 @@ export function maskPrizeView(view: PrizeQuestionView): PrizeQuestionView {
     ...view,
     players: view.players.map(maskPhoneLike),
     winners: view.winners === null ? null : view.winners.map(maskPhoneLike),
+  };
+}
+
+export function maskDuelView(view: DuelQuestionView): DuelQuestionView {
+  const mask = (n: string | null): string | null => (n === null ? null : maskPhoneLike(n));
+  return {
+    ...view,
+    names: [maskPhoneLike(view.names[0]), maskPhoneLike(view.names[1])],
+    wins: [view.wins[0], view.wins[1]],
+    roundWinner: mask(view.roundWinner),
+    champion: mask(view.champion),
+    loserRemoved: mask(view.loserRemoved),
   };
 }
 
@@ -615,6 +630,7 @@ export class LiveSnapshotBuilder {
       ...(input.screenRevealed !== undefined ? { screenRevealed: input.screenRevealed } : {}),
       ...(input.draw !== undefined && input.draw !== null ? { draw: maskDrawView(input.draw) } : {}),
       ...(input.prize !== undefined && input.prize !== null ? { prize: maskPrizeView(input.prize) } : {}),
+      ...(input.duel !== undefined && input.duel !== null ? { duel: maskDuelView(input.duel) } : {}),
       scoresPage: input.scoresPage,
       fn: { status: input.functionStatus, detail: input.functionDetail },
       paused: input.paused,

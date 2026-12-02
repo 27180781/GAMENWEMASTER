@@ -246,6 +246,16 @@ import {
   type PrizeQuestionView,
 } from './prizeQuestion.ts';
 import { PrizeBanner } from '../render/PrizeBanner.tsx';
+import {
+  duelContenders,
+  duelLinkFor,
+  duelTally,
+  readDuelRound,
+  resolveDuelRound,
+  writeDuelRound,
+  type DuelQuestionView,
+} from './duel.ts';
+import { DuelBanner } from '../render/DuelBanner.tsx';
 import { QrCode } from '../render/QrCode.tsx';
 import { DebugOverlay } from '../render/DebugOverlay.tsx';
 import { debugLog } from './debugLog.ts';
@@ -1308,6 +1318,7 @@ export function GameHost({
       ...(drawCfg.challenge === 'question' && drawCfg.rule === 'fastest' ? { rule: 'fastest' as const } : {}),
       ...(drawCfg.challenge === 'task' && drawCfg.task !== '' ? { task: drawCfg.task } : {}),
       ...(drawCfg.mystery ? { mystery: true } : {}),
+      ...(drawCfg.duel !== undefined ? { duel: drawCfg.duel } : {}),
       winners: shown.map((w) => person(w.id, w.group)),
       spin: spinning
         ? {
@@ -1321,7 +1332,7 @@ export function GameHost({
     };
     // drawPoolNow.length מספיק: הרשימה עצמה נבנית מחדש בכל רינדור
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drawCfg?.style, drawCfg?.playSound, drawCfg?.musicSrc, drawCfg?.prize, drawCfg?.text, drawCfg?.challenge, drawCfg?.rule, drawCfg?.task, drawCfg?.mystery, drawTotalNow, drawGroupNow, drawCfg?.bonusPoints, drawPoolNow.length, drawHere, drawSpin, drawSpinning, nameOf]);
+  }, [drawCfg?.style, drawCfg?.playSound, drawCfg?.musicSrc, drawCfg?.prize, drawCfg?.text, drawCfg?.challenge, drawCfg?.rule, drawCfg?.task, drawCfg?.mystery, drawCfg?.duel?.rounds, drawCfg?.duel?.bonusPoints, drawTotalNow, drawGroupNow, drawCfg?.bonusPoints, drawPoolNow.length, drawHere, drawSpin, drawSpinning, nameOf]);
   /** מה הקריין צריך לדעת על ההגרלה שמוצגת (narrationDirector, NarrationDrawView). */
   const drawNarration: NarrationDrawView | null = useMemo(() => {
     if (drawCfg === null) return null;
@@ -1422,6 +1433,123 @@ export function GameHost({
     drawResultsRef.current = next;
     setDrawResults(next);
     debugLog('game', `שאלת פרס — ${winners.length > 0 ? `זכו: ${winners.map((id) => nameOfRef.current(id)).join(', ')}` : 'אף אחד לא זכה'}`);
+  }, [engine, state.phase, state.currentSlideId, state.slideEntry, state.currentSlideIndex]);
+
+  /**
+   * «דו־קרב» (duel.ts): בשאלות הקרב שאחרי שקופית דו־קרב, כל עוד הקרב לא הוכרע,
+   * רק שני המתמודדים נספרים לקרב (וב-audience "watch" רק הם יכולים להצביע).
+   * הפס בראש המסך מציג את התוצאה; אחרי החשיפה — מי לקח את הסיבוב והזוכה בקרב.
+   */
+  const duelLink = stage === 'playing' ? duelLinkFor(engine.getGame(), state.currentSlideIndex) : null;
+  const duelPlayers = duelLink !== null ? duelContenders(drawResults, duelLink.duelSlide.id) : [];
+  const duelPrevRecords = duelLink !== null ? duelLink.before.map((id) => readDuelRound(drawResults[id])) : [];
+  const duelPrev = duelLink !== null ? duelTally(duelPlayers, duelPrevRecords, duelLink.before) : null;
+  const duelOn = duelLink !== null && duelPlayers.length === 2 && duelPrev !== null && duelPrev.decidedAt === null;
+  /** מי רשאי להצביע עכשיו בשאלת קרב; null = אין הגבלה. */
+  const duelAllowedRef = useRef<ReadonlySet<string> | null>(null);
+  duelAllowedRef.current = duelOn && duelLink!.config.audience === 'watch' ? new Set(duelPlayers) : null;
+  const duelRevealed = duelOn && state.phase === 'results' && reveal.revealCorrect;
+  const duelHere = duelRevealed ? readDuelRound(drawResults[state.currentSlideId]) : null;
+  const duelView: DuelQuestionView | null = useMemo(() => {
+    if (!duelOn || duelLink === null || duelPrev === null) return null;
+    const [a, b] = duelPlayers as [string, string];
+    const wins =
+      duelHere !== null
+        ? duelTally(duelPlayers, [...duelPrevRecords, duelHere], [...duelLink.before, state.currentSlideId]).wins
+        : duelPrev.wins;
+    return {
+      round: duelLink.round + 1,
+      rounds: duelLink.config.rounds,
+      names: [nameOf(a), nameOf(b)],
+      wins,
+      roundWinner: duelHere === null ? null : duelHere.winner !== null ? nameOf(duelHere.winner) : '',
+      champion: duelHere === null || duelHere.final === undefined ? null : duelHere.final !== null ? nameOf(duelHere.final) : '',
+      prize: duelLink.config.prize,
+      bonusPoints: duelLink.config.bonusPoints,
+      loserRemoved: duelHere?.removed !== undefined ? nameOf(duelHere.removed) : null,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [duelOn, duelLink?.duelSlide.id, duelLink?.round, duelPlayers.join('|'), duelPrev?.wins.join('|'), duelHere, state.currentSlideId, nameOf]);
+
+  /**
+   * הכרעת סיבוב בדו־קרב: כשההצבעה נסגרת (voting → results) נקבע מי לקח את הסיבוב,
+   * ובשאלה שמכריעה את הקרב — הזוכה מקבל את הבונוס, והמפסיד מוסר כש-onLose "remove".
+   * סגירה חוזרת של אותה שאלה מבטלת קודם את ההכרעה הקודמת. שחזור מגיבוי אינו מכריע שוב.
+   */
+  const duelPhaseRef = useRef<{ slideId: number; entry: number; phase: string } | null>(null);
+  useEffect(() => {
+    const prev = duelPhaseRef.current;
+    duelPhaseRef.current = { slideId: state.currentSlideId, entry: state.slideEntry, phase: state.phase };
+    if (
+      state.phase !== 'results' ||
+      prev === null ||
+      prev.phase !== 'voting' ||
+      prev.slideId !== state.currentSlideId ||
+      prev.entry !== state.slideEntry
+    ) {
+      return;
+    }
+    const g = engine.getGame();
+    const link = duelLinkFor(g, state.currentSlideIndex);
+    if (link === null) return;
+    const results = drawResultsRef.current;
+    const players = duelContenders(results, link.duelSlide.id);
+    if (players.length < 2) return;
+    const tally = duelTally(players, link.before.map((id) => readDuelRound(results[id])), link.before);
+    if (tally.decidedAt !== null) return; // הקרב כבר הוכרע — השאלה רגילה
+    const q = g.questions[state.currentSlideIndex];
+    if (q === undefined) return;
+    const qid = q.id;
+    const old = readDuelRound(results[qid]);
+    if (old !== null) {
+      if (old.final && old.bonus > 0) engine.adjustScore(old.final, -old.bonus);
+      if (old.removed !== undefined) {
+        const back = new Set(removedRef.current);
+        back.delete(old.removed);
+        removedRef.current = back;
+        engine.restoreVoters([old.removed]);
+      }
+    }
+    const r = resolveDuelRound({
+      contenders: players,
+      rounds: link.config.rounds,
+      round: link.round,
+      prev: tally,
+      votes: engine.getState().votesBySlide[qid] ?? {},
+      correctIds: new Set(q.question.answers.filter((a) => a.correct).map((a) => a.id)),
+      arrival: voteOrderRef.current.ids,
+    });
+    let bonus = 0;
+    let removed: string | undefined;
+    if (r.final !== undefined && r.final !== null) {
+      bonus = link.config.bonusPoints;
+      if (bonus > 0) engine.adjustScore(r.final, bonus);
+      if (link.config.onLose === 'remove') {
+        const loser = players.find((p) => p !== r.final);
+        if (loser !== undefined) {
+          removed = loser;
+          removedRef.current = new Set([...removedRef.current, loser]);
+          engine.removeVoters([loser]);
+        }
+      }
+    }
+    const next: Record<number, DrawWinner[]> = {
+      ...results,
+      [qid]: writeDuelRound({
+        winner: r.winner,
+        correct: r.correct,
+        ...(r.final !== undefined ? { final: r.final } : {}),
+        ...(removed !== undefined ? { removed } : {}),
+        bonus,
+      }),
+    };
+    drawResultsRef.current = next;
+    setDrawResults(next);
+    debugLog(
+      'game',
+      `דו־קרב — סיבוב ${link.round + 1}: ${r.winner !== null ? nameOfRef.current(r.winner) : 'אף אחד'}` +
+        (r.final !== undefined ? ` · ${r.final !== null ? `ניצח ${nameOfRef.current(r.final)}` : 'תיקו'}` : ''),
+    );
   }, [engine, state.phase, state.currentSlideId, state.slideEntry, state.currentSlideIndex]);
 
   /**
@@ -1912,7 +2040,7 @@ export function GameHost({
     const action = s.function?.action ?? 'api';
     // פעולת "מסך" מטופלת ברינדור (SlideView מציג מנצחים/מובילים) — בלי side effect.
     // וכך גם «הגרלה»: הרווח מגריל (drawNext), והמסך הוא DrawScreen.
-    if (action === 'screen' || action === 'draw') {
+    if (action === 'screen' || action === 'draw' || action === 'duel') {
       setFunctionStatus('idle');
       return;
     }
@@ -3104,6 +3232,9 @@ export function GameHost({
       // «שאלת פרס» (prizeQuestion.ts): רק מי שהוגרל עונה — ההקשות של כל השאר נזרקות.
       const prizeAllowed = prizeAllowedRef.current;
       if (prizeAllowed !== null) snapshot = restrictSnapshotToVoters(snapshot, prizeAllowed);
+      // «דו־קרב» (duel.ts): כשהקהל צופה, רק שני המתמודדים עונים.
+      const duelAllowed = duelAllowedRef.current;
+      if (duelAllowed !== null) snapshot = restrictSnapshotToVoters(snapshot, duelAllowed);
       // בזמן עצירה (6 או שכבה חוסמת) ההצבעות לא נקלטות עד שממשיכים או סוגרים
       // (heldVoteRef)
       if (pausedRef.current) {
@@ -4614,6 +4745,7 @@ export function GameHost({
       ...(screenSlideOn ? { screenRevealed: screenShown } : {}),
       ...(drawView !== null ? { draw: drawView } : {}),
       ...(prizeView !== null ? { prize: prizeView } : {}),
+      ...(duelView !== null ? { duel: duelView } : {}),
       functionStatus,
       functionDetail,
       paused: overlayActive,
@@ -4817,6 +4949,9 @@ export function GameHost({
             />
             {prizeView !== null && (
               <PrizeBanner view={prizeView} mainColor={setting.mainColor} secondaryColor={setting.secondaryColor} />
+            )}
+            {duelView !== null && (
+              <DuelBanner view={duelView} mainColor={setting.mainColor} secondaryColor={setting.secondaryColor} />
             )}
             {/* מיקום במשחק: שקופית נוכחית מתוך סה"כ */}
             <span className="slide-counter" dir="ltr">

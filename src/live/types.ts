@@ -9,6 +9,7 @@
 
 import type { DrawView } from '../app/drawSlide.ts';
 import type { PrizeQuestionView } from '../app/prizeQuestion.ts';
+import type { DuelQuestionView } from '../app/duel.ts';
 import type {
   ActiveMedia,
   BetOutcome,
@@ -173,6 +174,8 @@ export interface LiveSnapshot {
   draw?: DrawView;
   /** «שאלת פרס» מעל השאלה הנוכחית (שמות מוסווים). חסר — אינה כזו, או מסך ראשי ישן. */
   prize?: PrizeQuestionView;
+  /** «דו־קרב» מעל השאלה הנוכחית (שמות מוסווים). חסר — אינה בקרב, או מסך ראשי ישן. */
+  duel?: DuelQuestionView;
   scoresPage: number;
   fn: { status: 'idle' | 'sending' | 'sent' | 'error'; detail: string };
   /** שכבה חוסמת פתוחה במסך הראשי — המדיה שם עצורה. */

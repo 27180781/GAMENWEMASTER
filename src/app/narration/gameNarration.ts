@@ -107,6 +107,7 @@ export function narrationFunctionAction(
 ): 'api' | 'screen' | 'score' | 'players' | 'draw' | null {
   if (slide.type !== 'function') return null;
   const action = slide.function?.action ?? 'api';
+  if (action === 'duel') return 'draw'; // הדו־קרב נפתח בהגרלת המתמודדים
   return action === 'screen' || action === 'score' || action === 'players' || action === 'draw' ? action : 'api';
 }
 
