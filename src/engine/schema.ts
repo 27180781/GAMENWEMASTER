@@ -749,13 +749,16 @@ export const globalSettingsSchema = z.object({
     .string()
     .optional()
     .default('classic')
-    .transform((v) => (v === 'snakes_ladders_team' ? v : 'classic'))
+    .transform((v): 'classic' | 'snakes_ladders_team' | 'elimination' =>
+      v === 'snakes_ladders_team' || v === 'elimination' ? v : 'classic',
+    )
     // המטא-דאטה נשמרת גם אחרי ה-transform, כדי שהעורך יציג בורר בעברית ולא
     // תיבת טקסט עם הערך האנגלי הגולמי (ראו parseChoice ב-schemaForm.ts).
     .describe(
       `choice:${JSON.stringify({
         classic: 'משחק קלאסי',
         snakes_ladders_team: 'סולמות וחבלים קבוצתי',
+        elimination: 'הדחה: האחרון שנשאר מנצח',
       })}`,
     ),
   /** הגדרות ייעודיות לסוג המשחק. כולן אופציונליות עם ברירות מחדל שמישות. */
@@ -802,9 +805,24 @@ export const globalSettingsSchema = z.object({
         })
         .optional()
         .default({ progression: 'percent', teams: [] }),
+      /**
+       * «הדחה» (gameType: elimination, src/app/elimination.ts): מי שצובר `strikes`
+       * טעויות יוצא מהמשחק (גם מי שלא ענה נחשב טעות), והאחרון שנשאר מנצח. 1–5,
+       * חסר/פגום = 2. מערכת יצירת המשחקים שולחת את האובייקט רק במשחק הדחה.
+       */
+      elimination: z
+        .object({
+          strikes: z
+            .union([z.number(), z.literal(''), z.null()])
+            .optional()
+            .catch(undefined)
+            .transform((v) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(5, Math.max(1, Math.round(v))) : 2)),
+        })
+        .optional()
+        .default({ strikes: 2 }),
     })
     .optional()
-    .default({ snakesLadders: { progression: 'percent', teams: [] } }),
+    .default({ snakesLadders: { progression: 'percent', teams: [] }, elimination: { strikes: 2 } }),
 });
 
 export type AutoTransition = z.infer<typeof autoTransitionSchema>;

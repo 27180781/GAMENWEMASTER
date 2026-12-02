@@ -31,6 +31,7 @@ import type { RaffleEntry } from '../render/RaffleOverlay.tsx';
 import type { TimerView } from '../render/TimerRing.tsx';
 import { avatarColor } from '../render/avatar.ts';
 import type { BoardState } from '../app/snakesLadders.ts';
+import type { EliminationView } from '../app/elimination.ts';
 import { hasGroupData } from '../app/groupScore.ts';
 import type { GroupRailData } from '../app/groupRail.ts';
 import type { DoubleView } from '../app/villaDouble.ts';
@@ -89,6 +90,13 @@ export interface LiveHostInput {
       total: number;
     } | null;
     raffle: { entries: RaffleEntry[]; winner: RaffleEntry; run: number } | null;
+    /** «הדחה»: מה שעל המסך הראשי ו-rank (מזהה → דרגה). חסר — אינו משחק הדחה. */
+    elimination?: {
+      badge: { alive: number; total: number; limit: number } | null;
+      intro: number | null;
+      view: EliminationView | null;
+      rank: Record<string, number> | null;
+    } | null;
   };
   winnersRevealed: number;
   /**
@@ -509,6 +517,30 @@ export class LiveSnapshotBuilder {
       groups: groupsOverlayShown ? input.overlays.groups : null,
       board: boardShown ? input.overlays.board : null,
       connect: input.overlays.connect,
+      ...(input.overlays.elimination != null
+        ? {
+            elimination: {
+              badge: playing ? input.overlays.elimination.badge : null,
+              intro: playing ? input.overlays.elimination.intro : null,
+              view:
+                playing && revealed && input.overlays.elimination.view !== null
+                  ? {
+                      ...input.overlays.elimination.view,
+                      eliminated: input.overlays.elimination.view.eliminated.map(maskPhoneLike),
+                      winner:
+                        input.overlays.elimination.view.winner === null
+                          ? null
+                          : maskPhoneLike(input.overlays.elimination.view.winner),
+                    }
+                  : null,
+              // הדרגות רק כשהניקוד עצמו נשלח (מסכי הדירוג), באותם כינויים.
+              rank:
+                scoresShown && input.overlays.elimination.rank !== null
+                  ? aliasMap(input.overlays.elimination.rank)
+                  : null,
+            },
+          }
+        : {}),
       raffle:
         input.overlays.raffle === null
           ? null

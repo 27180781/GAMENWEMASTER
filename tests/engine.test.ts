@@ -362,6 +362,18 @@ describe('ניקוד (SPEC 5.2)', () => {
       { voterId: 'a', score: 10 },
     ]);
   });
+
+  it('getWinners עם setRankBoost («הדחה»): הדרגה קודמת לניקוד, וגם מי שבלי נקודות מדורג', () => {
+    const game = makeGame([rawSlide({ id: 1, type: 'trivia', answers: fourAnswers(1), scoreForQue: 10 })]);
+    const engine = new GameEngine(game);
+    engine.dispatch({ type: 'ADVANCE' });
+    engine.dispatch({ type: 'VOTE_SNAPSHOT', snapshot: makeSnapshot(1, 1, { a: 1, b: 2 }) });
+    engine.dispatch({ type: 'VOTING_TIMEOUT' });
+    engine.setRankBoost({ a: 1, b: 3, c: 2 });
+    expect(engine.getWinners(3).map((w) => w.voterId)).toEqual(['b', 'c', 'a']);
+    engine.setRankBoost(null);
+    expect(engine.getWinners(3).map((w) => w.voterId)).toEqual(['a']);
+  });
 });
 
 describe('ניווט: BACK / GOTO', () => {

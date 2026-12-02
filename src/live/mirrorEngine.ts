@@ -73,15 +73,21 @@ export function mirrorEngine(snapshot: LiveSnapshot): EngineView {
     },
     // אותו מיון כמו GameEngine.getWinners: ניקוד, זמן תגובה ממוצע, מזהה.
     // הכינויים שומרים על סדר המזהים (aliases.ts), כך ששובר השוויון זהה.
-    getWinners: (limit: number = game.setting.multiWinners) =>
-      Object.entries(state.scores)
+    getWinners: (limit: number = game.setting.multiWinners) => {
+      // במשחק «הדחה» מי שנשאר קודם, ואחריו מי שהודח מאוחר יותר (GameEngine.setRankBoost).
+      const boost = snapshot.overlays.elimination?.rank ?? null;
+      const scores: Record<string, number> = { ...state.scores };
+      if (boost !== null) for (const id of Object.keys(boost)) scores[id] ??= 0;
+      return Object.entries(scores)
         .map(([voterId, score]) => ({ voterId, score }))
         .sort(
           (a, b) =>
+            (boost === null ? 0 : (boost[b.voterId] ?? 0) - (boost[a.voterId] ?? 0)) ||
             b.score - a.score ||
             averageResponseMs(state, a.voterId) - averageResponseMs(state, b.voterId) ||
             a.voterId.localeCompare(b.voterId),
         )
-        .slice(0, Math.max(0, limit)),
+        .slice(0, Math.max(0, limit));
+    },
   };
 }
