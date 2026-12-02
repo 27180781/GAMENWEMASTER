@@ -1,0 +1,153 @@
+/* «הדחה» (EliminationOverlay.tsx): מסך ההדחה אחרי שאלה, מסך הכללים ותג «נשארו». */
+
+.elim-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 56;
+  background: rgba(4, 2, 10, 0.86);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+  animation: screen-fade 0.3s ease;
+}
+
+.elim-panel {
+  width: 1400px;
+  max-width: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+  text-align: center;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, rgb(var(--main-rgb, 34, 43, 69)) 62%, #05030c),
+    color-mix(in srgb, rgb(var(--main-rgb, 34, 43, 69)) 30%, #05030c)
+  );
+  border: 2px solid rgba(255, 92, 92, 0.5);
+  border-radius: 26px;
+  padding: 34px 40px 26px;
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6);
+  color: #fff;
+  animation: elim-pop 0.45s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+.elim-panel--intro { width: 1100px; border-color: rgba(245, 197, 24, 0.55); }
+.elim-panel--rescued { border-color: rgba(120, 190, 255, 0.6); }
+.elim-panel--winner {
+  border-color: rgba(245, 197, 24, 0.85);
+  box-shadow: 0 0 0 10px rgba(245, 197, 24, 0.15), 0 30px 90px rgba(0, 0, 0, 0.6);
+}
+
+.elim-icon { font-size: 96px; line-height: 1; }
+.elim-icon--crown { font-size: 120px; animation: elim-crown 1.6s ease-in-out infinite; }
+.elim-title { margin: 0; font-size: 64px; font-weight: 900; }
+.elim-title--out { color: #ff6b6b; }
+.elim-panel--winner .elim-title { color: #f5c518; }
+.elim-rule { margin: 0; font-size: 44px; font-weight: 800; }
+.elim-rules {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 32px;
+  font-weight: 700;
+  opacity: 0.9;
+}
+.elim-rules li::before { content: '• '; color: #f5c518; }
+.elim-winner {
+  /* ריפוד, כדי שהזוהר של הטקסט לא ייחתך בקצוות התיבה (overflow של FitText) */
+  box-sizing: border-box;
+  width: 1060px;
+  max-width: 100%;
+  padding: 18px 30px;
+  font-size: 110px;
+  font-weight: 900;
+  white-space: nowrap;
+  overflow: hidden;
+  color: #fff;
+  text-shadow: 0 0 30px rgba(245, 197, 24, 0.6);
+}
+.elim-sub { margin: 0; font-size: 28px; opacity: 0.8; }
+
+.elim-names {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px 16px;
+}
+.elim-name {
+  min-width: 0;
+  max-width: 100%;
+  padding: 10px 26px;
+  border-radius: 999px;
+  background: rgba(255, 92, 92, 0.16);
+  border: 2px solid rgba(255, 92, 92, 0.45);
+  font-weight: 800;
+  animation: elim-out 0.5s ease both;
+}
+/* FitText צריך תיבה תחומה עם overflow:hidden כדי לכווץ שם ארוך */
+.elim-name-text { display: block; white-space: nowrap; overflow: hidden; }
+.elim-name--more { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.2); }
+.elim-names--xl .elim-name { font-size: 52px; }
+.elim-names--xl .elim-name-text { max-width: 588px; }
+.elim-names--lg .elim-name { font-size: 36px; }
+.elim-names--lg .elim-name-text { max-width: 368px; }
+.elim-names--md .elim-name { font-size: 26px; padding: 8px 18px; }
+.elim-names--md .elim-name-text { max-width: 264px; }
+
+.elim-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; }
+.elim-alive,
+.elim-struck {
+  font-size: 30px;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  padding: 8px 26px;
+  font-variant-numeric: tabular-nums;
+}
+.elim-struck { font-size: 24px; opacity: 0.85; }
+.elim-foot { font-size: 20px; opacity: 0.65; }
+
+.elim-badge {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 20px;
+  border-radius: 999px;
+  background: rgba(4, 2, 10, 0.62);
+  border: 2px solid rgba(255, 92, 92, 0.5);
+  color: #fff;
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.elim-badge b { font-weight: 900; color: #ffd36b; }
+
+@keyframes elim-pop {
+  from { transform: scale(0.86); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+@keyframes elim-out {
+  from { transform: translateY(-14px) rotate(-3deg); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes elim-crown {
+  0%, 100% { transform: translateY(0) rotate(-4deg); }
+  50% { transform: translateY(-10px) rotate(4deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .elim-panel, .elim-name, .elim-icon--crown { animation: none; }
+}

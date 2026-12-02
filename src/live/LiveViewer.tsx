@@ -31,6 +31,7 @@ import { setAvatarColorOverrides } from '../render/avatar.ts';
 import { BetResultsOverlay } from '../render/BetResultsOverlay.tsx';
 import { CorrectListOverlay } from '../render/CorrectListOverlay.tsx';
 import { DoubleResultOverlay } from '../render/DoubleResultOverlay.tsx';
+import { EliminationBadge, EliminationIntro, EliminationOverlay } from '../render/EliminationOverlay.tsx';
 import { GroupConnectScreen } from '../render/GroupConnectScreen.tsx';
 import { GroupStandingsOverlay } from '../render/GroupStandingsOverlay.tsx';
 import {
@@ -792,6 +793,19 @@ function LiveScreen({
                   <CorrectListOverlay ids={overlays.correct} nameOf={nameOf} />
                 )}
                 {stage === 'playing' && overlays.double != null && <DoubleResultOverlay view={overlays.double} />}
+                {stage === 'playing' && overlays.elimination?.badge != null && (
+                  <EliminationBadge
+                    alive={overlays.elimination.badge.alive}
+                    total={overlays.elimination.badge.total}
+                    limit={overlays.elimination.badge.limit}
+                  />
+                )}
+                {stage === 'playing' && overlays.elimination?.intro != null && (
+                  <EliminationIntro limit={overlays.elimination.intro} />
+                )}
+                {stage === 'playing' && overlays.elimination?.view != null && (
+                  <EliminationOverlay view={overlays.elimination.view} />
+                )}
                 {/* גם מעל מסכי הסיום, כמו במסך הראשי (מקש 4 במנצחים ובניקוד של כולם) */}
                 {stage !== 'opening' && overlays.groups?.race !== undefined && (
                   <SnakesLaddersFinale

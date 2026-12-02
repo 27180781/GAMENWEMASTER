@@ -109,6 +109,8 @@ export class GameEngine {
    * יחזיר אותם בדיוק כמו שהיו. רק הניקוד נשמר בגיבוי (getRemovedScores).
    */
   private parked: Record<string, ParkedVoter> = {};
+  /** ראו setRankBoost. */
+  private rankBoost: Readonly<Record<string, number>> | null = null;
   private saveSeq = 0;
   /** כמה כניסות לשקופית היו עד עכשיו (GameState.slideEntry). */
   private slideEntries = 0;
@@ -190,15 +192,33 @@ export class GameEngine {
    * יותר (זמן תגובה ממוצע נמוך) מדורג גבוה יותר; ואז לפי המזהה ליציבות.
    */
   getWinners(limit: number = this.game.setting.multiWinners): { voterId: string; score: number }[] {
-    return Object.entries(this.state.scores)
-      .map(([voterId, score]) => ({ voterId, score }))
+    const boost = this.rankBoost;
+    const entries = Object.entries(this.state.scores).map(([voterId, score]) => ({ voterId, score }));
+    if (boost !== null) {
+      // «הדחה»: גם מי שנשאר בלי נקודות מדורג (לפי השלב שבו הודח).
+      for (const voterId of Object.keys(boost)) {
+        if (!Object.prototype.hasOwnProperty.call(this.state.scores, voterId)) entries.push({ voterId, score: 0 });
+      }
+    }
+    return entries
       .sort(
         (a, b) =>
+          (boost === null ? 0 : (boost[b.voterId] ?? 0) - (boost[a.voterId] ?? 0)) ||
           b.score - a.score ||
           this.averageResponseMs(a.voterId) - this.averageResponseMs(b.voterId) ||
           a.voterId.localeCompare(b.voterId),
       )
       .slice(0, Math.max(0, limit));
+  }
+
+  /**
+   * דרגה שקודמת לניקוד בדירוג (getWinners): מספר גבוה = מקום טוב יותר. ב«הדחה»
+   * (src/app/elimination.ts, eliminationRank) מי שנשאר קודם לכל מי שהודח, ומי
+   * שהודח מאוחר קודם למי שהודח מוקדם; בתוך אותה דרגה הניקוד קובע כרגיל. null =
+   * הדירוג הרגיל, לפי הניקוד בלבד. אינה חלק מהגיבוי: ה-host גוזר אותה מההצבעות.
+   */
+  setRankBoost(boost: Readonly<Record<string, number>> | null): void {
+    this.rankBoost = boost;
   }
 
   /** מנגנון subscribe לחיבור עתידי ל-React דרך useSyncExternalStore. */

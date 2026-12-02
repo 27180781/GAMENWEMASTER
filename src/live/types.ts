@@ -19,6 +19,7 @@ import type {
 import type { RailPlayer, RevealState } from '../render/QuestionSlide.tsx';
 import type { RaffleEntry } from '../render/RaffleOverlay.tsx';
 import type { BoardState, GroupProgress } from '../app/snakesLadders.ts';
+import type { EliminationView } from '../app/elimination.ts';
 import type { Category, Group } from '../app/roster.ts';
 import type { GroupRailData } from '../app/groupRail.ts';
 import type { DoubleView } from '../app/villaDouble.ts';
@@ -127,6 +128,17 @@ export interface LiveOverlays {
   } | null;
   /** הגרלה (מקש R). */
   raffle: { entries: RaffleEntry[]; winner: RaffleEntry; run: number } | null;
+  /**
+   * «הדחה» (src/app/elimination.ts): התג «נשארו», מסך הכללים ומסך ההדחה, עם
+   * שמות מוסווים, ו-rank (כינוי → דרגה) לדירוג מסכי הסיום. חסר בצילום ממנוע
+   * ישן או במשחק שאינו הדחה.
+   */
+  elimination?: {
+    badge: { alive: number; total: number; limit: number } | null;
+    intro: number | null;
+    view: EliminationView | null;
+    rank: Record<string, number> | null;
+  } | null;
 }
 
 export interface LiveSnapshot {
