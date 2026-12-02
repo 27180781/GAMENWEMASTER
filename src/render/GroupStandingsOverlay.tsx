@@ -84,17 +84,16 @@ export function GroupStandingsOverlay({
                   <span className="gs-score-num">{Math.round(st.avgScore)}</span>
                   <span className="gs-score-lbl">ממוצע</span>
                 </div>
-                <div className="gs-meta">
-                  {st.memberCount} משתתפים · {Math.round(st.totalScore)} נק׳ סה״כ
-                  {/* בונוס ידני מוצג במפורש — אחרת הממוצע שמעל לא מסתדר עם
-                      הסכום, וזה נראה כתקלה. */}
-                  {st.bonus !== 0 && (
+                {/* עד 2026-12 כאן הופיעו גם «N משתתפים · X נק׳ סה״כ»; נסים לא רוצה
+                    מספרי משתתפים על המסך (2026-12-01), ולכן נשאר רק הבונוס הידני,
+                    שמוצג במפורש כדי שהממוצע שמעל לא ייראה כתקלה. */}
+                {st.bonus !== 0 && (
+                  <div className="gs-meta">
                     <span className="gs-bonus">
-                      {' · '}
                       {st.bonus > 0 ? `בונוס +${st.bonus}` : `קנס ${st.bonus}`}
                     </span>
-                  )}
-                </div>
+                  </div>
+                )}
                 <ul className="gs-leaders">
                   {leaders.map((m, j) => (
                     <li key={m.id} className="gs-leader">
