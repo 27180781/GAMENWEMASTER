@@ -536,11 +536,8 @@ export function QuestionSlide({
         {/* כותרת */}
         <div className="q-header" ref={headerRef}>
           <div className="q-hud-left">
-            <div className="q-answered-pill">
-              <span className="q-answered-dot" />
-              <span className="q-answered-num">{total}</span>
-              <span className="q-answered-label">ענו</span>
-            </div>
+            {/* עד 2026-12 כאן הופיע «N ענו». נסים לא רוצה מספרי משתתפים על המסך
+                (2026-12-02); מסך המנחה הנפרד עדיין מראה כמה הצביעו. */}
           </div>
 
           <div className="q-header-center">
