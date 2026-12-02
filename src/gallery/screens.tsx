@@ -14,6 +14,8 @@ import { GroupStandingsOverlay } from '../render/GroupStandingsOverlay.tsx';
 import { BetResultsOverlay } from '../render/BetResultsOverlay.tsx';
 import { CorrectListOverlay } from '../render/CorrectListOverlay.tsx';
 import { DoubleResultOverlay } from '../render/DoubleResultOverlay.tsx';
+import { EliminationBadge, EliminationIntro, EliminationOverlay } from '../render/EliminationOverlay.tsx';
+import type { EliminationView } from '../app/elimination.ts';
 import { doubleView } from '../app/villaDouble.ts';
 import { RaffleOverlay } from '../render/RaffleOverlay.tsx';
 import { DrawScreen } from '../render/DrawScreen.tsx';
@@ -344,6 +346,12 @@ function withResults(
       </>
     ),
   };
+}
+
+/** מסך «הדחה» אחרי שאלה, בדיוק כמו ב-GameHost (src/app/elimination.ts). */
+const ELIM_OUT_NAMES = ['משה כהן', 'יוסף מזרחי', 'דוד ביטון', 'אברהם פרידמן', 'יעקב אוחיון', 'שמואל גולדברג', 'אהרון רוזנברג', 'יצחק וייס', 'בנימין קליין', 'מנחם שטרן', 'אליהו גבאי', 'נחום ברגר', 'חיים אלבז', 'מרדכי-יהושע בן-ציון אברמוביץ׳', 'זאב מרקוביץ'];
+function elimView(over: Partial<EliminationView>): EliminationView {
+  return { round: 4, eliminated: [], struckCount: 0, rescued: false, alive: 12, total: 30, winner: null, limit: 2, ...over };
 }
 
 const noop = () => undefined;
@@ -860,6 +868,51 @@ export const SCREENS: ScreenDef[] = [
     label: 'תוצאת הדאבל — הפעלה קטנה (נספרת גם היא)',
     settleMs: 2200,
     build: (ctx) => doubleResultScreen(ctx, votesBy([1, 2, 1], 3)),
+  },
+  {
+    id: 'elimination-intro',
+    label: 'הדחה — מסך הכללים לפני השאלה הראשונה',
+    build: (ctx) => withResults(ctx, () => <EliminationIntro limit={2} onClose={noop} />),
+  },
+  {
+    id: 'elimination-out',
+    label: 'הדחה — יצאו מהמשחק (3)',
+    settleMs: 1200,
+    build: (ctx) =>
+      withResults(ctx, () => (
+        <EliminationOverlay view={elimView({ eliminated: ELIM_OUT_NAMES.slice(0, 3), struckCount: 5 })} onClose={noop} />
+      )),
+  },
+  {
+    id: 'elimination-out-many',
+    label: 'הדחה — יצאו רבים בבת אחת',
+    settleMs: 1800,
+    build: (ctx) =>
+      withResults(ctx, () => (
+        <EliminationOverlay view={elimView({ eliminated: ELIM_OUT_NAMES, alive: 9, total: 40 })} onClose={noop} />
+      )),
+  },
+  {
+    id: 'elimination-rescued',
+    label: 'הדחה — כולם טעו, אף אחד לא יוצא',
+    build: (ctx) => withResults(ctx, () => <EliminationOverlay view={elimView({ rescued: true, alive: 4 })} onClose={noop} />),
+  },
+  {
+    id: 'elimination-winner',
+    label: 'הדחה — נשאר אחרון במשחק',
+    settleMs: 1200,
+    build: (ctx) =>
+      withResults(ctx, () => (
+        <EliminationOverlay
+          view={elimView({ eliminated: ['יוסף מזרחי'], alive: 1, winner: 'מרדכי-יהושע בן-ציון אברמוביץ׳' })}
+          onClose={noop}
+        />
+      )),
+  },
+  {
+    id: 'elimination-badge',
+    label: 'הדחה — תג «נשארו» בזמן השאלה',
+    build: (ctx) => withResults(ctx, () => <EliminationBadge alive={12} total={30} limit={2} />),
   },
   {
     id: 'votes-breakdown',

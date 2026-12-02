@@ -157,6 +157,15 @@ import {
   type BoardState,
 } from './snakesLadders.ts';
 import { SnakesLaddersBoard, SnakesLaddersFinale } from '../render/SnakesLaddersBoard.tsx';
+import {
+  canVote,
+  computeElimination,
+  eliminationRank,
+  eliminationView,
+  emptyElimination,
+  roundWorthShowing,
+} from './elimination.ts';
+import { EliminationBadge, EliminationIntro, EliminationOverlay } from '../render/EliminationOverlay.tsx';
 import { MediaPauseContext } from '../render/mediaPause.ts';
 import { WinnersSoundContext } from '../render/winners/soundContext.ts';
 import {
@@ -791,6 +800,23 @@ export function GameHost({
   const [boardPending, setBoardPending] = useState<number | null>(null);
   const boardPendingRef = useRef<number | null>(null);
   boardPendingRef.current = boardPending;
+  /**
+   * «הדחה» (gameType: elimination, src/app/elimination.ts). מצב ההדחה עצמו נגזר
+   * מההצבעות (ראו elimFull / elimBefore למטה); כאן רק מה שעל המסך:
+   *   elimPending — השקופית שההדחה שלה ממתינה לרווח (כמו boardPending),
+   *   elimOverlay — מסך ההדחה פתוח, elimIntro — מסך הכללים לפני השאלה הראשונה.
+   */
+  const [elimPending, setElimPending] = useState<number | null>(null);
+  const elimPendingRef = useRef<number | null>(null);
+  elimPendingRef.current = elimPending;
+  const [elimOverlay, setElimOverlay] = useState(false);
+  const elimOverlayRef = useRef(false);
+  elimOverlayRef.current = elimOverlay;
+  const [elimIntro, setElimIntro] = useState(false);
+  const elimIntroRef = useRef(false);
+  elimIntroRef.current = elimIntro;
+  /** השקופית שמסך ההדחה שלה כבר הוצג או נקבע — כדי שלא ייפתח שוב בכל רינדור. */
+  const elimShownForRef = useRef<number | null>(null);
   /** מסך דירוג קבוצות (פקודת מנחה 4, בשלב חשיפת התשובה). */
   const [groupsOverlay, setGroupsOverlay] = useState(false);
   const groupsOverlayRef = useRef(false);
@@ -2692,6 +2718,30 @@ export function GameHost({
       setDoubleOverlay(false);
       return;
     }
+    // «הדחה»: מסך הכללים לפני השאלה הראשונה — רווח סוגר ומתחיל.
+    if (elimIntroRef.current) {
+      setElimIntro(false);
+      return;
+    }
+    // מסך ההדחה פתוח — רווח סוגר וממשיך. כשהמשחק הוכרע (נשאר משתתף אחד) הוא
+    // עובר ישר למסך המנצחים: אין עוד עם מי לשחק.
+    if (elimOverlayRef.current) {
+      setElimOverlay(false);
+      if (elimDecidedHereRef.current) {
+        setLeadersOverlay(false);
+        setStage('winners');
+      }
+      return;
+    }
+    // ההדחה של השאלה חושבה וממתינה: קודם התשובה הנכונה על המסך, ורווח זה פותח
+    // את מסך ההדחה (ולא מקדם שקופית).
+    if (elimPendingRef.current !== null && elimPendingRef.current === engine.getState().currentSlideId) {
+      setElimPending(null);
+      elimPendingRef.current = null;
+      setElimOverlay(true);
+      audio.play('generic', soundsRef.current.genericMediaSound.src);
+      return;
+    }
     // לוח המרוץ (סולמות וחבלים) פתוח — רווח סוגר אותו וממשיך לשקופית הבאה.
     if (boardOverlayRef.current) {
       setBoardOverlay(false);
@@ -3024,6 +3074,9 @@ export function GameHost({
         const rescueNow = rescueQuizOf(engine.getCurrentSlide()) !== null;
         for (const [voterId, answerId] of Object.entries(snapshot.voters)) {
           if (!rescueVoteCounts(rescueNow, removedRef.current, voterId)) continue; // הוסר מהמשחק — לא נספר
+          // «הדחה»: מי שהודח (או הצטרף מאוחר מדי) כבר לא משחק — ההקשות שלו לא נספרות.
+          if (elimActiveRef.current && voterId !== hostVoterIdRef.current && !canVote(elimBeforeRef.current, voterId))
+            continue;
           if (!admitRef.current(voterId)) continue;
           voters[voterId] = answerId;
         }
@@ -3306,6 +3359,9 @@ export function GameHost({
     doubleOverlay || // «תוצאת הדאבל» — המשחק ממתין עד רווח
     boardOverlay ||
     boardPending !== null || // הלוח מחושב וממתין לרווח — לא מדלגים עליו אוטומטית
+    elimOverlay ||
+    elimIntro ||
+    elimPending !== null || // מסך ההדחה ממתין לרווח — לא מדלגים עליו אוטומטית
     raffle !== null ||
     connectCategory !== null ||
     boardSetupPrompt || // «אין קבוצות למרוץ» — ממתינים להחלטת המפעיל
@@ -3337,6 +3393,9 @@ export function GameHost({
                 correctOverlay ||
                 doubleOverlay ||
                 boardPending !== null ||
+                elimOverlay ||
+                elimIntro ||
+                elimPending !== null ||
                 connectCategory !== null ||
                 boardSetupPrompt ||
                 settingsOpen ||
@@ -4052,6 +4111,91 @@ export function GameHost({
     } else setBoardSetupPrompt(true);
   }, [isSnakesGame, stage, engine]);
 
+  // -------------------------------------------------------------------------
+  // «הדחה» (gameType: elimination): מי שצובר את מכסת הטעויות יוצא, והאחרון
+  // שנשאר מנצח. הכול נגזר מההצבעות ומסדר השקופיות (src/app/elimination.ts),
+  // ולכן שחזור מגיבוי, רענון וחזרה אחורה מקבלים בדיוק אותו מצב בלי שמירה.
+  //   elimBefore — עד לפני השקופית הנוכחית: מי רשאי להצביע בה (סינון ההקשות).
+  //   elimFull   — כולל השקופית הנוכחית אחרי חשיפת התשובה: מסך ההדחה והתג.
+  // -------------------------------------------------------------------------
+  const isElimination = setting.gameType === 'elimination';
+  const elimLimit = setting.gameTypeSettings.elimination.strikes;
+  const elimActiveRef = useRef(isElimination);
+  elimActiveRef.current = isElimination;
+  const elimIgnore = useMemo(() => {
+    const ids = new Set(removedRef.current);
+    if (hostVoterId !== '') ids.add(hostVoterId);
+    return ids;
+    // removedRef משתנה יחד עם ההצבעות (removeVoters מעדכן את state), ולכן state.votesBySlide.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hostVoterId, state.votesBySlide]);
+  const elimBefore = useMemo(() => {
+    if (!isElimination) return emptyElimination(elimLimit);
+    const completed = new Set(state.slidesCompleted);
+    return computeElimination({
+      slides: engine.getGame().questions,
+      votesBySlide: state.votesBySlide,
+      decided: (id) => completed.has(id),
+      limit: elimLimit,
+      beforeIndex: state.currentSlideIndex,
+      ignore: elimIgnore,
+    });
+  }, [isElimination, elimLimit, engine, state.slidesCompleted, state.votesBySlide, state.currentSlideIndex, elimIgnore]);
+  const elimBeforeRef = useRef(elimBefore);
+  elimBeforeRef.current = elimBefore;
+  const elimFull = useMemo(() => {
+    if (!isElimination) return emptyElimination(elimLimit);
+    const completed = new Set(state.slidesCompleted);
+    const currentDecided = state.phase === 'results' && reveal.revealCorrect;
+    return computeElimination({
+      slides: engine.getGame().questions,
+      votesBySlide: state.votesBySlide,
+      decided: (id) => completed.has(id) || (currentDecided && id === state.currentSlideId),
+      limit: elimLimit,
+      beforeIndex: state.currentSlideIndex + 1,
+      ignore: elimIgnore,
+    });
+  }, [isElimination, elimLimit, engine, state.slidesCompleted, state.votesBySlide, state.currentSlideIndex, state.currentSlideId, state.phase, reveal.revealCorrect, elimIgnore]);
+  /** האם המשחק הוכרע בשקופית הנוכחית (סגירת מסך ההדחה עוברת למסך המנצחים). */
+  const elimDecidedHereRef = useRef(false);
+  elimDecidedHereRef.current = isElimination && elimFull.decidedAt !== null && elimFull.decidedAt === state.currentSlideId;
+  const elimViewNow = useMemo(
+    () => (isElimination ? eliminationView(elimFull, nameOf) : null),
+    [isElimination, elimFull, nameOf],
+  );
+
+  // הדירוג בסוף: מי שנשאר קודם, אחריו מי שהודח מאוחר יותר (GameEngine.getWinners).
+  useEffect(() => {
+    engine.setRankBoost(isElimination ? eliminationRank(elimFull) : null);
+  }, [engine, isElimination, elimFull]);
+
+  // אחרי חשיפת התשובה: אם מישהו הודח, «כולם טעו» או שהמשחק הוכרע — מסך ההדחה
+  // ממתין לרווח הבא (לא נפתח מעצמו, כדי שהקהל יראה קודם את התשובה הנכונה).
+  useEffect(() => {
+    if (!isElimination || stage !== 'playing') return;
+    if (state.phase !== 'results' || !reveal.revealCorrect) return;
+    if (elimShownForRef.current === state.currentSlideId) return;
+    if (!roundWorthShowing(elimFull, state.currentSlideId)) return;
+    elimShownForRef.current = state.currentSlideId;
+    setElimPending(state.currentSlideId);
+  }, [isElimination, stage, state.phase, reveal.revealCorrect, state.currentSlideId, elimFull]);
+  // מעבר לשקופית אחרת: המתנה שלא נפתחה מתבטלת (רווח בשקופית אחרת לא יפתח אותה).
+  useEffect(() => {
+    setElimPending((p) => (p !== null && p !== state.currentSlideId ? null : p));
+    setElimOverlay(false);
+    if (elimShownForRef.current !== state.currentSlideId) elimShownForRef.current = null;
+  }, [state.currentSlideId]);
+
+  /** מסך הכללים: בכניסה הראשונה למשחק (לא בשחזור מאמצע). */
+  const elimIntroDoneRef = useRef(false);
+  useEffect(() => {
+    if (!isElimination || stage !== 'playing' || elimIntroDoneRef.current) return;
+    elimIntroDoneRef.current = true;
+    const st = engine.getState();
+    if (st.slidesCompleted.length > 0 || st.currentSlideIndex > 0) return; // שחזור מאמצע המשחק
+    setElimIntro(true);
+  }, [isElimination, stage, engine]);
+
   /** «יצירת 4 קבוצות» בחלון הפתיחה: קבוצות 1–4 ומסך ההתחברות. */
   const createBoardTeams = useCallback(() => {
     const name = engine.getGame().name.trim() || 'קבוצות המשחק';
@@ -4352,6 +4496,13 @@ export function GameHost({
     setBoardOverlay(false);
     boardDoneRef.current = null;
     setBoardPending(null);
+    // «הדחה»: כולם חוזרים למשחק (המצב נגזר מההצבעות, שהתאפסו), ומסך הכללים
+    // יופיע שוב בתחילת ההפעלה החדשה.
+    setElimPending(null);
+    setElimOverlay(false);
+    setElimIntro(false);
+    elimShownForRef.current = null;
+    elimIntroDoneRef.current = false;
     // ריצה חדשה גם מבחינת הגיבוי: זמן התחלה טרי, והשמירות שיבואו יפתחו גיבוי
     // חי חדש לאותו משחק — במקום להיראות כהמשך של הריצה הקודמת. אם הריצה
     // הקודמת הסתיימה (game-over), הגיבוי הנעול שלה בארכיון "נפתח" מחדש בכוונה.
@@ -4435,6 +4586,17 @@ export function GameHost({
               board,
               groups: roster.categories.find((c) => c.id === boardCategoryId(roster))?.groups ?? [],
               progression: setting.gameTypeSettings.snakesLadders.progression,
+            }
+          : null,
+        elimination: isElimination
+          ? {
+              badge:
+                elimFull.participants.length >= 2 && !elimOverlay && !elimIntro
+                  ? { alive: elimFull.alive.length, total: elimFull.participants.length, limit: elimLimit }
+                  : null,
+              intro: elimIntro ? elimLimit : null,
+              view: elimOverlay ? elimViewNow : null,
+              rank: eliminationRank(elimFull),
             }
           : null,
         connect:
@@ -4703,6 +4865,17 @@ export function GameHost({
             onCue={(kind) => audio.playCue(kind)}
             onClose={() => setBoardOverlay(false)}
           />
+        )}
+
+        {/* «הדחה»: תג «נשארו N מתוך M», מסך הכללים בהתחלה, ומסך ההדחה אחרי שאלה */}
+        {stage === 'playing' && isElimination && !elimOverlay && !elimIntro && elimFull.participants.length >= 2 && (
+          <EliminationBadge alive={elimFull.alive.length} total={elimFull.participants.length} limit={elimLimit} />
+        )}
+        {stage === 'playing' && elimIntro && (
+          <EliminationIntro limit={elimLimit} onClose={() => advanceRef.current()} />
+        )}
+        {stage === 'playing' && elimOverlay && elimViewNow !== null && (
+          <EliminationOverlay view={elimViewNow} onClose={() => advanceRef.current()} />
         )}
 
         {/* תוצאות ההימור — אחרי חשיפת התשובה בשאלה שהכריעה הימור; רווח סוגר וממשיך */}

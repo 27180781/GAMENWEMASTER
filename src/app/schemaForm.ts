@@ -132,6 +132,8 @@ const LABELS: Record<string, string> = {
   gameType: 'סוג המשחק',
   gameTypeSettings: 'הגדרות סוג המשחק',
   snakesLadders: 'סולמות וחבלים',
+  elimination: 'הדחה',
+  strikes: 'כמה טעויות מדיחות (1–5)',
   teams: 'שמות הקבוצות',
   progression: 'אופן ההתקדמות',
   src: 'קובץ / קישור',
