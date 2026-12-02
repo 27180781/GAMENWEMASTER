@@ -83,6 +83,9 @@ function FunctionScreen({
   } else if (action === 'draw') {
     icon = '🎁';
     text = 'הגרלה';
+  } else if (action === 'duel') {
+    icon = '⚔️';
+    text = 'דו־קרב';
   } else if (status === 'error') {
     icon = '⛔';
     text = 'השליחה נכשלה';
@@ -176,7 +179,7 @@ export function SlideView({
         />
       );
     }
-    if (fn?.action === 'draw' && draw !== null) {
+    if ((fn?.action === 'draw' || fn?.action === 'duel') && draw !== null) {
       return <DrawScreen view={draw} mainColor={game.setting.mainColor} secondaryColor={game.setting.secondaryColor} />;
     }
     return <FunctionScreen action={fn?.action ?? 'api'} status={functionStatus} detail={functionDetail} />;

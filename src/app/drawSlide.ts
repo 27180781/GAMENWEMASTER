@@ -45,6 +45,7 @@
  */
 
 import { scoredLikeTrivia, type GameFile, type Slide } from '../engine/index.ts';
+import { duelConfigOf, duelDrawConfig, isDuelMark } from './duel.ts';
 
 export type DrawPool = 'all' | 'active' | 'correct_last' | 'top' | 'groups';
 export type DrawStyle = 'names' | 'wheel';
@@ -78,6 +79,8 @@ export interface DrawConfig {
   task: string;
   /** קופסת הפתעה: הפרס מוסתר עד הזכייה. */
   mystery: boolean;
+  /** שקופית «דו־קרב» (duel.ts): ההגרלה בוחרת את שני המתמודדים, והפרס בסוף הקרב. */
+  duel?: { rounds: number; bonusPoints: number };
 }
 
 export const DRAW_MAX_WINNERS = 20;
@@ -105,14 +108,16 @@ function musicSrcOf(v: unknown): string {
   return typeof src === 'string' ? src.trim() : '';
 }
 
-/** האם השקופית היא שקופית הגרלה. */
+/** האם השקופית היא שקופית הגרלה (או «דו־קרב», שפותח בהגרלה של שני המתמודדים). */
 export function isDrawSlide(slide: Slide | null | undefined): boolean {
-  return slide?.type === 'function' && slide.function?.action === 'draw';
+  return slide?.type === 'function' && (slide.function?.action === 'draw' || slide.function?.action === 'duel');
 }
 
 /** ההגדרות של שקופית הגרלה, מנורמלות (ערך חסר או פגום = ברירת המחדל); null כשאינה כזו. */
 export function drawConfigOf(slide: Slide | null | undefined): DrawConfig | null {
   if (!isDrawSlide(slide)) return null;
+  const duel = duelConfigOf(slide);
+  if (duel !== null) return duelDrawConfig(duel);
   const raw = (slide!.function?.draw ?? {}) as Record<string, unknown>;
   const pool = POOLS.includes(raw.pool as DrawPool) ? (raw.pool as DrawPool) : 'all';
   return {
@@ -142,7 +147,8 @@ export function drawConfigOf(slide: Slide | null | undefined): DrawConfig | null
 }
 
 /** האם זוכי ההגרלה מקבלים את הפרס מיד (ולא רק אחרי שאלת הפרס). */
-export function drawAwardsNow(config: Pick<DrawConfig, 'challenge'>): boolean {
+export function drawAwardsNow(config: Pick<DrawConfig, 'challenge' | 'duel'>): boolean {
+  if (config.duel !== undefined) return false; // בדו־קרב המוגרלים רק מתמודדים
   return config.challenge === 'none' || config.challenge === 'task';
 }
 
@@ -161,7 +167,7 @@ export function winnersElsewhere(results: DrawResults, slideId: number): Set<str
   const out = new Set<string>();
   for (const [key, list] of Object.entries(results)) {
     if (Number(key) === slideId) continue;
-    for (const w of list) out.add(w.id);
+    for (const w of list) if (!isDuelMark(w)) out.add(w.id); // תוצאות סיבובי דו־קרב אינן זכייה
   }
   return out;
 }
@@ -499,6 +505,8 @@ export interface DrawView {
   task?: string;
   /** קופסת הפתעה: הפרס מוסתר עד הזכייה. */
   mystery?: boolean;
+  /** שקופית «דו־קרב»: כמה סיבובים ומה הבונוס לזוכה (המוגרלים הם המתמודדים). */
+  duel?: { rounds: number; bonusPoints: number };
   /** הזוכים שכבר נחשפו (בלי זה שהסיבוב שלו רץ). */
   winners: DrawPerson[];
   spin: DrawSpinView | null;

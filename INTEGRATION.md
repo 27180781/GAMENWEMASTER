@@ -472,6 +472,13 @@ POST /functions/v1/save-offline-result
 אינם ברירת המחדל, כך שהגרלה ישנה יוצאת כמו קודם. זוכי שאלת פרס נשמרים ב-`meta.drawWinners` תחת המזהה של שקופית השאלה.
 `setting.secretPrize` (מחרוזת, עד 120 תווים) — הפרס הסודי למקום הראשון, נשלח רק כשאינו ריק. הפירוט ב-SPEC.md §5.4.
 
+## שקופית «דו־קרב» (`function.action = "duel"`, `function.duel`)
+
+`{ "action": "duel", "duel": { "pick", "topCount", "groups", "rounds", "audience", "bonusPoints", "prize", "onLose",
+"excludePrevious", "style" } }`, כל השדות רשות (2026-12-02). המנוע סלחן: ערך לא מוכר = ברירת המחדל, מספר מחוץ לטווח נחתך,
+`rounds` שאינו 1 או 5 = 3. תוצאות הקרב נשמרות ב-`meta.drawWinners` (רשומות עם `group` שמתחיל ב-`⚔`), כך שהשרת אינו צריך שדה
+חדש. מנוע ישן מציג על השקופית את מסך ה-API. הפירוט ב-SPEC.md §5.5.
+
 ## משחק «הדחה» (`setting.gameType = "elimination"`, `setting.gameTypeSettings.elimination.strikes`)
 
 סוג משחק שלישי, ליד `classic` ו-`snakes_ladders_team`. כולם עונים על אותן שאלות, ומי שצובר `strikes` טעויות (1–5, ברירת

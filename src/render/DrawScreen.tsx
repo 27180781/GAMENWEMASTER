@@ -260,13 +260,31 @@ export function DrawScreen({
   const last = view.winners.length > 0 ? view.winners[view.winners.length - 1]! : null;
   const showList = view.total > 1 && view.winners.length > 0;
   const nothingLeft = spin === null && view.poolSize === 0 && view.winners.length < view.total;
-  const prizeLine = drawPrizeLine(view.prize, view.bonusPoints);
+  const prizeLine =
+    view.duel !== undefined
+      ? (() => {
+          const line = drawPrizeLine(view.prize, view.duel.bonusPoints);
+          return line === '' ? '' : `למנצח בקרב: ${line}`;
+        })()
+      : drawPrizeLine(view.prize, view.bonusPoints);
   const isQuestion = view.challenge === 'question';
   const isFirst = view.challenge === 'first';
   // קופסת הפתעה: בהגרלה רגילה הפרס נחשף כשהזוכה על המסך; בשאלת פרס רק בשאלה עצמה.
   const prizeHidden = view.mystery === true && (isQuestion || isFirst || spin !== null || last === null);
-  const title = isQuestion || isFirst ? '🎁 שאלת פרס' : view.challenge === 'task' ? '🎭 הגרלת משימה' : '🎁 הגרלה';
-  const challengeLine = isFirst
+  const duel = view.duel;
+  const title =
+    duel !== undefined
+      ? '⚔️ דו־קרב!'
+      : isQuestion || isFirst
+        ? '🎁 שאלת פרס'
+        : view.challenge === 'task'
+          ? '🎭 הגרלת משימה'
+          : '🎁 הגרלה';
+  const challengeLine = duel !== undefined
+    ? duel.rounds === 1
+      ? 'שאלה אחת: הראשון שעונה נכון מנצח בקרב'
+      : `הטוב מ-${duel.rounds}: בכל שאלה, הראשון שעונה נכון לוקח את הסיבוב`
+    : isFirst
     ? 'הראשון שעונה נכון על השאלה הבאה זוכה'
     : isQuestion
       ? view.rule === 'fastest'
@@ -308,7 +326,9 @@ export function DrawScreen({
           ) : last !== null ? (
             <div className="draw-names draw-names--done">
               <div className="draw-winner-label">
-                {isQuestion
+                {duel !== undefined
+                  ? `מתמודד ${view.winners.length}`
+                  : isQuestion
                   ? view.total > 1
                     ? `עונה ${view.winners.length} על שאלת הפרס`
                     : 'יענה על שאלת הפרס'
@@ -318,7 +338,12 @@ export function DrawScreen({
               </div>
               <PersonLine person={last} done big />
               {last.group !== undefined && last.group !== '' && <div className="draw-person-group">קבוצה: {last.group}</div>}
-              {!isQuestion && view.bonusPoints > 0 && <div className="draw-bonus">+{view.bonusPoints} נקודות</div>}
+              {!isQuestion && duel === undefined && view.bonusPoints > 0 && <div className="draw-bonus">+{view.bonusPoints} נקודות</div>}
+              {duel !== undefined && view.winners.length >= 2 && (
+                <div className="draw-duel-pair">
+                  {view.winners[0]!.name} <span aria-hidden="true">⚔️</span> {view.winners[1]!.name}
+                </div>
+              )}
               {view.task !== undefined && view.task !== '' && <div className="draw-task">המשימה: {view.task}</div>}
             </div>
           ) : (
@@ -327,7 +352,13 @@ export function DrawScreen({
               {!isFirst && (
                 <>
                   <div className="draw-idle-count">{view.poolSize}</div>
-                  <div className="draw-idle-label">{view.poolSize === 1 ? 'משתתף אחד בהגרלה' : 'משתתפים בהגרלה'}</div>
+                  <div className="draw-idle-label">
+                    {duel !== undefined
+                      ? 'משתתפים יכולים להיבחר לקרב'
+                      : view.poolSize === 1
+                        ? 'משתתף אחד בהגרלה'
+                        : 'משתתפים בהגרלה'}
+                  </div>
                 </>
               )}
             </div>

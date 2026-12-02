@@ -283,6 +283,8 @@ const VOTABLE_TYPES = new Set(['trivia', 'survey', 'ans_images', 'bet']);
  *   • action "draw"   — הגרלה בין המשתתפים (function.draw): מי משתתף, כמה זוכים,
  *                        סגנון, משך, צלילים, על מה מגרילים ובונוס לזוכה. הכללים
  *                        ב-src/app/drawSlide.ts. מנוע ישן נופל ל-"api" בלי כתובת.
+ *   • action "duel"   — «דו־קרב» (function.duel): הגרלת שני מתמודדים, וה-rounds
+ *                        השאלות המנוקדות שאחריה הן קרב ביניהם. הכללים ב-src/app/duel.ts.
  * הקונפיג נשמר ברמת השקופית תחת `function` (לא בתוך setting). כל השדות
  * סלחניים כדי לתמוך בקבצים שנוצרו לפני שהוגדרו כל האפשרויות.
  */
@@ -305,6 +307,7 @@ export const functionConfigSchema = z.object({
       players: 'הסרת משתתפים מהמשחק',
       restore_players: 'החזרת כל המשתתפים שהוסרו',
       draw: 'הגרלה בין המשתתפים',
+      duel: 'דו־קרב בין שני משתתפים',
     },
     'api',
   ),
@@ -383,6 +386,31 @@ export const functionConfigSchema = z.object({
       rule: choice({ each: 'כל מוגרל שצדק זוכה', fastest: 'ראש בראש: רק המהיר שצדק' }, 'each').catch('each'),
       task: z.string().optional().default('').catch(''),
       mystery: z.boolean().optional().default(false).catch(false),
+    })
+    .passthrough()
+    .optional(),
+  /** «דו־קרב» (action "duel") — ראו src/app/duel.ts. כל השדות סלחניים. */
+  duel: z
+    .object({
+      pick: choice(
+        {
+          all: 'הגרלה מכולם',
+          active: 'הגרלה ממי שהצביע',
+          top: 'הגרלה מהמובילים',
+          top2: 'שני המובילים',
+          groups: 'נציג מכל אחת משתי קבוצות',
+        },
+        'active',
+      ).catch('active'),
+      topCount: emptyableNumber(10).optional().catch(undefined),
+      groups: z.array(z.string()).optional().default([]).catch([]),
+      rounds: emptyableNumber(3).optional().catch(undefined),
+      audience: choice({ watch: 'הקהל צופה', play: 'הקהל עונה במקביל' }, 'watch').catch('watch'),
+      bonusPoints: emptyableNumber(200).optional().catch(undefined),
+      prize: z.string().optional().default('').catch(''),
+      onLose: choice({ none: 'כלום', remove: 'המפסיד מוסר מהמשחק' }, 'none').catch('none'),
+      excludePrevious: z.boolean().optional().default(true).catch(true),
+      style: choice({ names: 'שמות מתחלפים', wheel: 'גלגל מזל' }, 'names').catch('names'),
     })
     .passthrough()
     .optional(),
