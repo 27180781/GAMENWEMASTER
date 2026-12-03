@@ -6,9 +6,10 @@
  */
 
 import { useEffect, useState } from 'react';
-import { isImageQuestion, type Slide, type SubjectCommand } from '../engine/index.ts';
+import { classifyMediaUrl, isImageQuestion, type Slide, type SubjectCommand } from '../engine/index.ts';
 import { VILLA_DOUBLE_MAX_TICKETS, doubleIntroLines } from '../app/villaDouble.ts';
 import { FitText } from './FitText.tsx';
+import { MediaPlayer } from './MediaPlayer.tsx';
 import { displayText } from './multiline.ts';
 
 export function SubjectSlide({ slide, command }: { slide: Slide; command: SubjectCommand }) {
@@ -36,14 +37,26 @@ export function SubjectSlide({ slide, command }: { slide: Slide; command: Subjec
       </div>
     );
   }
+  // שיר או מנגינה שהבונה שמר בחריץ המדיה של שקופית הטקסט (question.src עם קובץ
+  // שמע): מתנגן ברקע כל עוד השקופית על המסך, בלולאה, ונעצר כשעוברים הלאה. עד
+  // 2026-12 שקופית טקסט התעלמה מ-src לגמרי, ולכן שיר שהועלה שם לא נשמע.
+  const song = subjectSongSrc(slide);
   return (
     <div className="subject-slide">
+      {song !== '' && <MediaPlayer src={song} asBackground className="subject-song" />}
       {/* FitText מקטין עד שהטקסט כולו נכנס בתקציב הגובה, במקום לקצץ את סופו. */}
       <FitText className="subject-text" min={16}>
         {displayText(slide.question.que)}
       </FitText>
     </div>
   );
+}
+
+/** קובץ השמע של שקופית טקסט (question.src), או '' כשאין או כשהוא אינו שמע. */
+export function subjectSongSrc(slide: Slide): string {
+  if (slide.type !== 'subject' || isImageQuestion(slide.question)) return '';
+  const src = slide.question.src.trim();
+  return src !== '' && classifyMediaUrl(src) === 'audio' ? src : '';
 }
 
 /** «שאלת דאבל 3 מתוך 10»: תג מבריק, נקודה לכל שאלת דאבל במשחק, ומה היא שווה. */

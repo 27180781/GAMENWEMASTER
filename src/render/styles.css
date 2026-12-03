@@ -1316,6 +1316,16 @@ body {
 
 .media-audio-icon { font-size: 140px; animation: hint-pulse 1.6s infinite; }
 
+/* שיר הרקע של שקופית טקסט (SubjectSlide): רק נשמע. בלי אייקון 🎵 ובלי עיגול
+   טעינה מעל הטקסט. */
+.subject-song {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
 /* עיגול טעינה מעל המדיה — מוצג כשהנגן ממתין לנתונים: גם בהתחלה (הסרטון עומד
    על הפריים הראשון) וגם בעצירה באמצע. בלי זה נראה כאילו המשחק נתקע. מופיע
    בהשהיה קלה כדי שהמתנה של רגע לא תבהב על המסך. */
