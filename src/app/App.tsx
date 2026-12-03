@@ -160,8 +160,12 @@ function mergeUsersIntoRoster(file: GameFile, opts: { sealed?: boolean } = {}): 
   }
   // «סולמות וחבלים»: הקבוצות שהבונה הגדיר נכנסות למרשם גם בלי משתתפים, כדי
   // שמסך ההתחברות לקבוצות ייפתח עם קבוצות גם במשחק טלפונים (snakesLadders.ts).
-  if (file.setting.gameType === 'snakes_ladders_team') {
-    const teams = file.setting.gameTypeSettings.snakesLadders.teams;
+  if (file.setting.gameType === 'snakes_ladders_team' || file.setting.gameType === 'conquest_team') {
+    // «כיבוש שטחים» עובד על אותה חלוקה לקבוצות (conquest.ts).
+    const teams =
+      file.setting.gameType === 'conquest_team'
+        ? file.setting.gameTypeSettings.conquest.teams
+        : file.setting.gameTypeSettings.snakesLadders.teams;
     // אותו שם קטגוריה ש-syncRosterWithFile נותן לקבוצות שמגיעות מהמשתתפים.
     const categoryName = file.name.trim() !== '' ? file.name.trim() : 'קבוצות המשחק';
     const base = result?.roster ?? loadRoster(file.id);

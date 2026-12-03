@@ -797,8 +797,8 @@ export const globalSettingsSchema = z.object({
     .string()
     .optional()
     .default('classic')
-    .transform((v): 'classic' | 'snakes_ladders_team' | 'elimination' =>
-      v === 'snakes_ladders_team' || v === 'elimination' ? v : 'classic',
+    .transform((v): 'classic' | 'snakes_ladders_team' | 'elimination' | 'conquest_team' =>
+      v === 'snakes_ladders_team' || v === 'elimination' || v === 'conquest_team' ? v : 'classic',
     )
     // המטא-דאטה נשמרת גם אחרי ה-transform, כדי שהעורך יציג בורר בעברית ולא
     // תיבת טקסט עם הערך האנגלי הגולמי (ראו parseChoice ב-schemaForm.ts).
@@ -807,6 +807,7 @@ export const globalSettingsSchema = z.object({
         classic: 'משחק קלאסי',
         snakes_ladders_team: 'סולמות וחבלים קבוצתי',
         elimination: 'הדחה: האחרון שנשאר מנצח',
+        conquest_team: 'כיבוש שטחים קבוצתי',
       })}`,
     ),
   /** הגדרות ייעודיות לסוג המשחק. כולן אופציונליות עם ברירות מחדל שמישות. */
@@ -868,9 +869,62 @@ export const globalSettingsSchema = z.object({
         })
         .optional()
         .default({ strikes: 2 }),
+      /**
+       * «כיבוש שטחים קבוצתי» (gameType: conquest_team, src/app/conquest.ts): הקבוצות
+       * כובשות משבצות במפה אחרי כל שאלה מנוקדת, ומנצחת מי שמחזיקה הכי הרבה שטח.
+       *   board  — 24 (6×4) או 36 (6×6) משבצות; חסר/פגום = 24.
+       *   attack — 'best' (רק הקבוצה המובילה בשאלה כובשת) או 'above_average'
+       *            (כל קבוצה שעברה את הממוצע); חסר/פגום = 'best'.
+       *   bigWin — כמה משבצות כובשת קבוצה שענתה 80% ומעלה, 1–3; חסר/פגום = 2.
+       *   teams  — שמות הקבוצות, כמו ב-snakesLadders.teams (עד 9).
+       * מערכת יצירת המשחקים שולחת את האובייקט רק במשחק מהסוג הזה.
+       */
+      conquest: z
+        .object({
+          board: z
+            .union([z.number(), z.string(), z.null()])
+            .optional()
+            .catch(undefined)
+            .transform((v): 24 | 36 => (v === 36 || v === '36' ? 36 : 24)),
+          attack: z
+            .string()
+            .optional()
+            .catch(undefined)
+            .transform((v): 'best' | 'above_average' => (v === 'above_average' ? 'above_average' : 'best'))
+            .describe(
+              `choice:${JSON.stringify({
+                best: 'רק הקבוצה שענתה הכי טוב',
+                above_average: 'כל קבוצה שעברה את הממוצע',
+              })}`,
+            ),
+          bigWin: z
+            .union([z.number(), z.literal(''), z.null()])
+            .optional()
+            .catch(undefined)
+            .transform((v) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(3, Math.max(1, Math.round(v))) : 2)),
+          teams: z
+            .array(z.unknown())
+            .optional()
+            .catch(undefined)
+            .transform((v) => {
+              const out: string[] = [];
+              for (const t of v ?? []) {
+                if (typeof t !== 'string') continue;
+                const name = t.trim().slice(0, 40);
+                if (name !== '' && !out.includes(name)) out.push(name);
+              }
+              return out.slice(0, 9);
+            }),
+        })
+        .optional()
+        .default({ board: 24, attack: 'best', bigWin: 2, teams: [] }),
     })
     .optional()
-    .default({ snakesLadders: { progression: 'percent', teams: [] }, elimination: { strikes: 2 } }),
+    .default({
+      snakesLadders: { progression: 'percent', teams: [] },
+      elimination: { strikes: 2 },
+      conquest: { board: 24, attack: 'best', bigWin: 2, teams: [] },
+    }),
 });
 
 export type AutoTransition = z.infer<typeof autoTransitionSchema>;

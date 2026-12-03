@@ -50,6 +50,7 @@ import {
 } from '../render/screens.tsx';
 import { SlideView } from '../render/SlideView.tsx';
 import { SnakesLaddersBoard, SnakesLaddersFinale } from '../render/SnakesLaddersBoard.tsx';
+import { ConquestBoard, ConquestFinale } from '../render/ConquestBoard.tsx';
 import { Stage } from '../render/Stage.tsx';
 import { themeRootProps } from '../render/theme.ts';
 import type { TimerView } from '../render/TimerRing.tsx';
@@ -791,6 +792,9 @@ function LiveScreen({
                     progression={overlays.board.progression}
                   />
                 )}
+                {stage === 'playing' && overlays.conquest != null && (
+                  <ConquestBoard state={overlays.conquest.state} groups={overlays.conquest.groups} />
+                )}
                 {stage === 'playing' && overlays.bet !== null && (
                   <BetResultsOverlay
                     outcomes={state.betOutcomes[state.currentSlideId] ?? {}}
@@ -823,7 +827,18 @@ function LiveScreen({
                     final={overlays.groups.race.final}
                   />
                 )}
-                {stage !== 'opening' && overlays.groups !== null && overlays.groups.race === undefined && (
+                {stage !== 'opening' && overlays.groups?.conquest !== undefined && (
+                  <ConquestFinale
+                    standings={overlays.groups.conquest.standings}
+                    groups={overlays.groups.conquest.groups}
+                    size={overlays.groups.conquest.size}
+                    final={overlays.groups.conquest.final}
+                  />
+                )}
+                {stage !== 'opening' &&
+                  overlays.groups !== null &&
+                  overlays.groups.race === undefined &&
+                  overlays.groups.conquest === undefined && (
                   <GroupStandingsOverlay
                     roster={roster}
                     scores={state.scores}

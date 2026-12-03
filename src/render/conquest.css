@@ -1,0 +1,196 @@
+/* «כיבוש שטחים קבוצתי» (ConquestBoard.tsx): המפה אחרי שאלה ומסך התוצאות. */
+
+.cq-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 57;
+  background: radial-gradient(ellipse at 50% 0%, #17406b, #030812);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 30px;
+  animation: screen-fade 0.35s ease;
+}
+.cq-overlay--final {
+  background: radial-gradient(ellipse at 50% 15%, #1d5a8c, #040b18 72%);
+}
+
+.cq-panel {
+  width: 1820px;
+  max-width: 100%;
+  height: 100%;
+  max-height: 1010px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  color: #fff;
+}
+.cq-title {
+  margin: 0;
+  text-align: center;
+  font-size: 64px;
+  font-weight: 900;
+  color: #ffd23f;
+  text-shadow: 0 6px 0 rgba(0, 0, 0, 0.35);
+}
+.cq-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 28px;
+}
+
+.cq-map {
+  display: grid;
+  gap: 10px;
+  padding: 18px;
+  border-radius: 28px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  min-height: 0;
+}
+.cq-tile {
+  position: relative;
+  border-radius: 16px;
+  border: 3px solid rgba(255, 255, 255, 0.35);
+  box-shadow: inset 0 -8px 0 rgba(0, 0, 0, 0.18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.35s ease;
+}
+.cq-tile.is-free {
+  background: rgba(255, 255, 255, 0.07);
+  border-style: dashed;
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow: none;
+}
+.cq-tile.is-home {
+  border-color: #fff;
+  border-width: 5px;
+}
+.cq-tile.is-fresh {
+  animation: cq-claim 0.55s cubic-bezier(0.2, 1.4, 0.4, 1);
+  z-index: 1;
+}
+.cq-home {
+  font-size: 54px;
+  line-height: 1;
+  filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.35));
+}
+@keyframes cq-claim {
+  0% { transform: scale(0.5); filter: brightness(2); }
+  70% { transform: scale(1.12); }
+  100% { transform: scale(1); filter: none; }
+}
+
+.cq-side {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: hidden;
+}
+.cq-row {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr) 100px 90px 70px;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 20px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  font-size: 34px;
+  font-weight: 800;
+}
+.cq-row.is-attacker {
+  background: rgba(255, 210, 63, 0.16);
+  border-color: rgba(255, 210, 63, 0.7);
+}
+.cq-avatar {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 4px solid rgba(255, 255, 255, 0.95);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 40px;
+}
+.cq-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
+.cq-pct { opacity: 0.8; text-align: start; }
+.cq-count {
+  font-size: 44px;
+  font-weight: 900;
+  text-align: center;
+}
+.cq-gain { color: #7dff9a; text-align: start; }
+.cq-loss { color: #ff8a8a; text-align: start; }
+.cq-hint { margin: 0; text-align: center; font-size: 28px; opacity: 0.75; }
+
+.cq-final {
+  width: 1400px;
+  max-width: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  color: #fff;
+  text-align: center;
+}
+.cq-final-crown { font-size: 96px; line-height: 1; }
+.cq-final-title {
+  margin: 0;
+  font-size: 72px;
+  font-weight: 900;
+  color: #ffd23f;
+  text-shadow: 0 6px 0 rgba(0, 0, 0, 0.35);
+}
+.cq-final-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: hidden;
+}
+.cq-final-row {
+  display: grid;
+  grid-template-columns: 90px 86px minmax(0, 1.2fr) minmax(0, 1fr) 220px;
+  align-items: center;
+  gap: 22px;
+  padding: 14px 26px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  animation: screen-fade 0.5s ease-out backwards;
+}
+.cq-final-row.is-first {
+  background: rgba(255, 210, 63, 0.18);
+  border-color: #ffd23f;
+  box-shadow: 0 0 40px rgba(255, 210, 63, 0.35);
+}
+.cq-final-place { font-size: 60px; font-weight: 900; line-height: 1; }
+.cq-final-name {
+  font-size: 46px;
+  font-weight: 900;
+  text-align: start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cq-final-track {
+  height: 22px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+  direction: rtl;
+}
+.cq-final-fill { display: block; height: 100%; border-radius: 11px; }
+.cq-final-count { font-size: 32px; font-weight: 800; text-align: start; opacity: 0.9; }

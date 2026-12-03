@@ -25,9 +25,9 @@ const COLS = 6;
 const ROWS = Math.ceil(BOARD_SIZE / COLS);
 
 /** צבעי הקבוצות (מחזורי) — בולטים ומובחנים על מסך גדול. */
-const GROUP_COLORS = ['#e5326b', '#2fa8e0', '#38b24a', '#ffd23f', '#9b5de5', '#ff8c42'];
+export const GROUP_COLORS = ['#e5326b', '#2fa8e0', '#38b24a', '#ffd23f', '#9b5de5', '#ff8c42'];
 /** אימוג'י הדמות לכל קבוצה (מחזורי). */
-const GROUP_AVATARS = ['🦁', '🐘', '🦊', '🐻', '🦄', '🐢'];
+export const GROUP_AVATARS = ['🦁', '🐘', '🦊', '🐻', '🦄', '🐢'];
 
 /** המקום שבו קבוצה הגיעה לסוף הלוח (1 = הראשונה). */
 function finishPlace(board: BoardState, groupId: string): number {
