@@ -20,6 +20,7 @@ import { doubleView } from '../app/villaDouble.ts';
 import { RaffleOverlay } from '../render/RaffleOverlay.tsx';
 import { DrawScreen } from '../render/DrawScreen.tsx';
 import { PrizeBanner } from '../render/PrizeBanner.tsx';
+import prizeVoucher from './assets/prize-voucher.svg';
 import type { DrawView } from '../app/drawSlide.ts';
 import type { PrizeQuestionView } from '../app/prizeQuestion.ts';
 import { SnakesLaddersBoard, SnakesLaddersFinale } from '../render/SnakesLaddersBoard.tsx';
@@ -528,7 +529,25 @@ const PRIZE_SHOTS: ScreenDef[] = [
   {
     id: 'draw-mystery-won',
     label: 'הגרלה — קופסת הפתעה אחרי שהזוכה נחשף',
+    settleMs: 1800,
     build: (ctx) => drawShot(ctx, { mystery: true, winners: [{ name: 'יוסי כהן', idLabel: '17' }] }),
+  },
+  {
+    id: 'draw-mystery-image',
+    label: 'הגרלה — הקופסה נפתחת אל תמונת הפרס',
+    settleMs: 1800,
+    build: (ctx) => drawShot(ctx, { mystery: true, prizeImage: prizeVoucher, winners: [{ name: 'יוסי כהן', idLabel: '17' }] }),
+  },
+  {
+    id: 'draw-mystery-opening',
+    label: 'הגרלה — הקופסה באמצע הפתיחה',
+    settleMs: 650,
+    build: (ctx) => drawShot(ctx, { mystery: true, prizeImage: prizeVoucher, winners: [{ name: 'יוסי כהן', idLabel: '17' }] }),
+  },
+  {
+    id: 'draw-prize-image',
+    label: 'הגרלה — תמונת פרס בלי קופסה',
+    build: (ctx) => drawShot(ctx, { prizeImage: prizeVoucher }),
   },
   {
     id: 'draw-task',
@@ -562,6 +581,12 @@ const PRIZE_SHOTS: ScreenDef[] = [
     label: 'שאלת פרס — זכה (קופסת הפתעה נפתחת)',
     settleMs: 1200,
     build: (ctx) => prizeShot(ctx, 'results', { mystery: true, winners: ['שרה לוי'] }),
+  },
+  {
+    id: 'prize-won-image',
+    label: 'שאלת פרס — זכה, הקופסה נפתחת אל תמונת הפרס',
+    settleMs: 1800,
+    build: (ctx) => prizeShot(ctx, 'results', { mystery: true, prizeImage: prizeVoucher, winners: ['שרה לוי'] }),
   },
   {
     id: 'prize-lost',

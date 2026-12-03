@@ -118,6 +118,13 @@ export const AMB_NONE_CORRECT = ['amb_none_correct_1', 'amb_none_correct_2'] as 
 export const AMB_RAFFLE = ['amb_raffle_1', 'amb_raffle_2'] as const;
 /** אחרי שזוכה בשקופית «הגרלה» נחשף (ואחרי שמו, כשיש לו קטע). */
 export const AMB_DRAW_CONGRATS = ['amb_draw_congrats_1', 'amb_draw_congrats_2'] as const;
+/**
+ * «דו־קרב» (src/app/duel.ts, בקשת לקוחה של האקסטרים 2026-12-03 דרך נסים: «בדו קרב אין קריינות»):
+ * הפתיחה של שקופית הקרב במקום «הגרלה!». בנק שעוד לא הוקלט מחדש בלי המפתחות האלה נשאר עם «הגרלה!».
+ */
+export const AMB_DUEL_INTRO = ['duel_intro_1', 'duel_intro_2'] as const;
+/** אחרי שהמנצח בדו־קרב נחשף (אחרי שמו, כשיש). */
+export const AMB_DUEL_CONGRATS = ['duel_champion_congrats_1', 'duel_champion_congrats_2'] as const;
 /** רוב המשתתפים צדקו — «מהירות מרשימה» הוא ניסוח חלופי לאותו רגע. */
 export const AMB_MOST_CORRECT = ['amb_most_correct', 'amb_fast'] as const;
 /** הפרש זעום בראש הטבלה: אומרים שצמוד, לא כמה. */

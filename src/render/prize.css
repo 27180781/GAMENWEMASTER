@@ -171,3 +171,20 @@
     transform: scale(1);
   }
 }
+
+/* ---- קופסת ההפתעה ותמונת הפרס בכרטיס הזוכה (MysteryBox.tsx) ---- */
+.prize-card-box {
+  display: flex;
+  justify-content: center;
+  margin: 4px 0 10px;
+}
+.prize-card-img {
+  display: block;
+  margin: 0 auto 10px;
+  max-width: 320px;
+  max-height: 220px;
+  object-fit: contain;
+  border-radius: 18px;
+  border: 4px solid #ffd23f;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
+}

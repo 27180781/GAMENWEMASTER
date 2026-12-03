@@ -67,6 +67,15 @@ export function mediaFields(game: GameFile): MediaField[] {
         label: `${n} · מנגינת ההגרלה`,
       });
     }
+    // תמונת הפרס של שקופית «הגרלה» (function.draw.prizeImage) — נטענת מראש וממופה בחבילה.
+    const prizeImage = slide.type === 'function' ? slide.function?.draw?.prizeImage : undefined;
+    if (prizeImage) {
+      fields.push({
+        get: () => prizeImage.src ?? '',
+        set: (v) => (prizeImage.src = v),
+        label: `${n} · תמונת הפרס`,
+      });
+    }
     // ans_images: כל תשובה היא נתיב תמונה
     if (slide.type === 'ans_images') {
       slide.question.answers.forEach((answer, j) => {

@@ -277,3 +277,42 @@
   60% { transform: scale(1.08); }
   100% { transform: scale(1); }
 }
+
+/* ---- תמונת הפרס וקופסת ההפתעה במסך ההגרלה (MysteryBox.tsx) ---- */
+.draw-won-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 80px;
+  max-width: 100%;
+}
+.draw-won-solo {
+  display: contents;
+}
+.draw-idle-box {
+  display: flex;
+  justify-content: center;
+  margin: 10px 0 24px;
+}
+.draw-prize-img {
+  display: block;
+  max-width: 520px;
+  max-height: 420px;
+  object-fit: contain;
+  border-radius: 24px;
+  border: 6px solid #ffd23f;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55);
+  background: rgba(0, 0, 0, 0.25);
+  animation: draw-in 0.5s ease-out;
+}
+.draw-prize-img--idle {
+  margin: 0 auto 20px;
+  max-height: 300px;
+}
+.draw-idle--compact .draw-idle-count {
+  font-size: 130px;
+}
+.draw-idle--compact .draw-announce {
+  font-size: 52px;
+  margin-bottom: 8px;
+}
