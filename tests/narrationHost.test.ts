@@ -195,3 +195,63 @@ describe('בתוך הבמאי', () => {
     expect(clips[2]).not.toContain('dvora-intro.mp3');
   });
 });
+
+describe('הערות על קבוצות (בקשת נסים 2026-12-03)', () => {
+  const GROUP_HOST: HostSetting = {
+    ...HOST,
+    groupRemarks: [
+      { situation: 'general', group: 'הכחולים', url: 'blue-general.mp3' },
+      { situation: 'lead', group: 'הכחולים', url: 'blue-lead.mp3' },
+      { situation: 'lead', group: 'הצהובים', url: 'yellow-lead.mp3' },
+    ],
+  };
+  const groupsShown = (groups: { name: string; points: number }[], over: Partial<DisplayedState> = {}) =>
+    base({ phase: 'results', overlay: 'groups', groups, groupClips: { הכחולים: 'blue.mp3' }, host: GROUP_HOST, ...over });
+  const off = (over: Partial<DisplayedState> = {}) => base({ phase: 'results', host: GROUP_HOST, ...over });
+
+  it('readHostSetting קורא groupRemarks, וזורק מצב או שם לא תקינים', () => {
+    const host = readHostSetting({
+      frequency: 'low',
+      names: {},
+      remarks: [],
+      groupRemarks: [
+        { situation: 'lead', group: ' הכחולים ', url: 'a.mp3' },
+        { situation: 'streak', group: 'הכחולים', url: 'b.mp3' },
+        { situation: 'general', group: '', url: 'c.mp3' },
+        { situation: 'general', group: 'הצהובים', url: '' },
+      ],
+    });
+    expect(host).toEqual({ frequency: 'low', names: {}, remarks: [], groupRemarks: [{ situation: 'lead', group: 'הכחולים', url: 'a.mp3' }] });
+    // קובץ בלי השדה נשאר בלי המפתח.
+    expect(readHostSetting({ frequency: 'low', names: {}, remarks: [] })).toEqual({ frequency: 'low', names: {}, remarks: [] });
+  });
+
+  it('★ אחרי השורה על הקבוצה המובילה: קודם הערת lead שלה, בפתיחה הבאה general, ואחר כך כלום', () => {
+    const lead = [{ name: 'הכחולים', points: 100 }, { name: 'הצהובים', points: 40 }];
+    const at = (n: number) => ({ slideId: n, questionOrdinal: n });
+    const clips = run([groupsShown(lead, at(1)), off(at(2)), groupsShown(lead, at(2)), off(at(3)), groupsShown(lead, at(3))]);
+    expect(clips[0]).toEqual(['amb_group_lead_pre.mp3', 'blue.mp3', 'blue-lead.mp3']);
+    expect(clips[2]).toEqual(['amb_group_lead_pre.mp3', 'blue.mp3', 'blue-general.mp3']);
+    expect(clips[4]).toEqual(['amb_group_lead_pre.mp3', 'blue.mp3']);
+  });
+
+  it('בתיקו בראש הטבלה אין הערה על קבוצה', () => {
+    const clips = run([groupsShown([{ name: 'הכחולים', points: 50 }, { name: 'הצהובים', points: 50 }])]);
+    expect(clips[0]).toEqual(['amb_group_close.mp3']);
+  });
+
+  it('הערה על קבוצה שאינה מובילה לא נאמרת; וגם בלי קטע שם לקבוצה ההערה נאמרת אחרי ההפרש', () => {
+    const clips = run([groupsShown([{ name: 'הצהובים', points: 90 }, { name: 'הכחולים', points: 40 }])]);
+    expect(clips[0]).toEqual(['amb_group_gap_pre.mp3', ...clips[0]!.slice(1, -1), 'yellow-lead.mp3']);
+    expect(clips[0]).not.toContain('blue-lead.mp3');
+  });
+
+  it('קטעי ההערות על קבוצות נטענים מראש', () => {
+    const raw = rawGame([rawSlide({ id: 1, type: 'trivia', answers: fourAnswers(1) })]);
+    (raw.setting as Record<string, unknown>).narration = {
+      bank: {},
+      host: { frequency: 'low', names: {}, remarks: [], groupRemarks: [{ situation: 'lead', group: 'א', url: 'gr.mp3' }] },
+    };
+    expect(hostClips(parseGameFile(raw))).toEqual(['gr.mp3']);
+  });
+});

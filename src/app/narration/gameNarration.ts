@@ -38,7 +38,11 @@ export function groupNameClips(game: GameFile): string[] {
 export function hostClips(game: GameFile): string[] {
   const host = readHostSetting(game.setting.narration?.host);
   if (host === null) return [];
-  return [...Object.values(host.names), ...host.remarks.map((r) => r.url)].filter((url) => url !== '');
+  return [
+    ...Object.values(host.names),
+    ...host.remarks.map((r) => r.url),
+    ...(host.groupRemarks ?? []).map((r) => r.url),
+  ].filter((url) => url !== '');
 }
 
 /**
@@ -52,6 +56,7 @@ export function playableHost(game: GameFile, failed: (url: string) => boolean): 
     frequency: host.frequency,
     names: Object.fromEntries(Object.entries(host.names).filter(([, url]) => !failed(url))),
     remarks: host.remarks.filter((r) => !failed(r.url)),
+    ...(host.groupRemarks ? { groupRemarks: host.groupRemarks.filter((r) => !failed(r.url)) } : {}),
   };
 }
 

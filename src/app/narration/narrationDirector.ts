@@ -44,6 +44,7 @@ import {
 import {
   emptyHostMemory,
   generalRemark,
+  groupRemark,
   hostGateOpen,
   introRemark,
   remarkAbout,
@@ -603,6 +604,21 @@ function groupParts(s: DisplayedState): NarrationPart[] | null {
   return ['amb_group_close'];
 }
 
+/**
+ * אירוע טבלת הקבוצות: השורה על הקבוצה המובילה, ואחריה הערת המנחה האינטראקטיבי על
+ * הקבוצה הזאת כשיש (hostRemarks.ts › groupRemark). בתיקו בראש הטבלה אין הערה.
+ */
+function groupsEvent(s: DisplayedState, memory: NarrationMemory): NarrationEvent | null {
+  const parts = groupParts(s);
+  if (parts === null) return null;
+  const top = s.groups[0];
+  const second = s.groups[1];
+  const tied = top !== undefined && second !== undefined && Math.round(top.points - second.points) === 0;
+  const pick = s.host && top !== undefined && !tied ? groupRemark(s.host, memory.host, top.name) : null;
+  if (pick === null) return { key: 'groups', parts };
+  return { key: 'groups', parts: [...parts, ...pick.urls.map((url) => ({ url }))], host: pick.memory };
+}
+
 /** כל האירועים שמתאימים למצב הנוכחי, לפי סדר ההשמעה. */
 function candidates(s: DisplayedState, memory: NarrationMemory): NarrationEvent[] {
   const events: NarrationEvent[] = [];
@@ -670,8 +686,8 @@ function candidates(s: DisplayedState, memory: NarrationMemory): NarrationEvent[
   // המשחק, וההכרזות של המסך שמתחתיו ממתינות עד שהוא נסגר — אחרת "והמנצחים
   // הם…" היה נאמר מעל טבלת הקבוצות.
   if ((s.stage === 'winners' || s.stage === 'scoreboard') && s.overlay === 'groups') {
-    const parts = groupParts(s);
-    if (parts !== null) events.push({ key: 'groups', parts });
+    const event = groupsEvent(s, memory);
+    if (event !== null) events.push(event);
     return events;
   }
 
@@ -772,8 +788,8 @@ function candidates(s: DisplayedState, memory: NarrationMemory): NarrationEvent[
   }
 
   if (s.overlay === 'groups') {
-    const parts = groupParts(s);
-    if (parts !== null) events.push({ key: 'groups', parts });
+    const event = groupsEvent(s, memory);
+    if (event !== null) events.push(event);
     return events;
   }
 
