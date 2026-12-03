@@ -158,6 +158,15 @@ import {
 } from './snakesLadders.ts';
 import { SnakesLaddersBoard, SnakesLaddersFinale } from '../render/SnakesLaddersBoard.tsx';
 import {
+  conquestStandings,
+  countsForConquest,
+  emptyConquest,
+  playConquestRound,
+  rebuildConquest,
+  type ConquestState,
+} from './conquest.ts';
+import { ConquestBoard, ConquestFinale } from '../render/ConquestBoard.tsx';
+import {
   canVote,
   computeElimination,
   eliminationRank,
@@ -792,6 +801,10 @@ export function GameHost({
   raffleRef.current = raffle;
   /** מצב לוח "סולמות וחבלים קבוצתי" (רק ב-gameType מתאים). */
   const [board, setBoard] = useState<BoardState>(EMPTY_BOARD);
+  /** מפת «כיבוש שטחים קבוצתי» (conquest.ts) — אותו מסלול של הלוח: boardOverlay / boardPending. */
+  const [conquest, setConquest] = useState<ConquestState>(() => emptyConquest());
+  const conquestRef = useRef(conquest);
+  conquestRef.current = conquest;
   /** האם לוח המרוץ מוצג כרגע. */
   const [boardOverlay, setBoardOverlay] = useState(false);
   const boardOverlayRef = useRef(false);
@@ -1598,7 +1611,8 @@ export function GameHost({
    * האם מסך המנצחים נפתח בדירוג קבוצות: במשחק קלאסי עם קבוצות (פס הקבוצות),
    * וב«סולמות וחבלים» עם מרוץ — שם הדירוג הוא «תוצאות מרוץ הקבוצות» לפי הלוח.
    */
-  const isBoardGame = setting.gameType === 'snakes_ladders_team';
+  const isConquestGame = setting.gameType === 'conquest_team';
+  const isBoardGame = setting.gameType === 'snakes_ladders_team' || isConquestGame;
   const finaleAvailable = railAvailable || (isBoardGame && boardRaceReady(roster));
   const finaleAvailableRef = useRef(finaleAvailable);
   finaleAvailableRef.current = finaleAvailable;
@@ -1838,6 +1852,20 @@ export function GameHost({
         setStage(data.meta.phase === 'ended' ? 'winners' : 'playing');
         // מרוץ הקבוצות: מצב הלוח נגזר מההצבעות, ולכן משחזרים אותו בהרצה חוזרת
         // של הסבבים שהושלמו — כך משחק שנקטע חוזר בדיוק לאותו מיקום על הלוח.
+        if (engine.getGame().setting.gameType === 'conquest_team') {
+          const catId = boardCategoryId(rosterRef.current);
+          if (catId !== null) {
+            const g = engine.getGame();
+            const st2 = engine.getState();
+            setConquest(
+              rebuildConquest(g.questions, st2.votesBySlide, new Set(st2.slidesCompleted), {
+                roster: rosterRef.current,
+                categoryId: catId,
+                settings: g.setting.gameTypeSettings.conquest,
+              }),
+            );
+          }
+        }
         if (engine.getGame().setting.gameType === 'snakes_ladders_team') {
           const catId = boardCategoryId(rosterRef.current);
           if (catId !== null) {
@@ -3626,7 +3654,11 @@ export function GameHost({
       };
     }
     const boardMove =
-      narrationOverlay === 'board'
+      narrationOverlay === 'board' && isConquestGame
+        ? conquest.lastRound.some((row) => row.gained.length > 0)
+          ? 'climb'
+          : null
+        : narrationOverlay === 'board'
         ? board.lastRound.some((row) => row.jump === 'ladder')
           ? 'climb'
           : board.lastRound.some((row) => row.jump === 'snake')
@@ -3734,6 +3766,8 @@ export function GameHost({
     groupsCatIndex,
     groupBonus,
     board,
+    conquest,
+    isConquestGame,
     isBoardGame,
     isComposite,
     useClicker,
@@ -4133,7 +4167,8 @@ export function GameHost({
   // קבוצה → צעדים → סולם/חבל) ומעלים את הלוח. האפקט תופס את כל דרכי החשיפה
   // (ידנית, אוטומטית, וחשיפה-מלאה) באופן אחיד, ורץ פעם אחת לכל שקופית.
   // -------------------------------------------------------------------------
-  const isSnakesGame = engine.getGame().setting.gameType === 'snakes_ladders_team';
+  const isSnakesGame =
+    engine.getGame().setting.gameType === 'snakes_ladders_team' || engine.getGame().setting.gameType === 'conquest_team';
   const boardDoneRef = useRef<number | null>(null);
   useEffect(() => {
     if (!isSnakesGame || stage !== 'playing') return;
@@ -4147,6 +4182,10 @@ export function GameHost({
     if (boardDoneRef.current === state.currentSlideId) return; // כבר חושב לשקופית הזו
     const categoryId = boardCategoryId(rosterRef.current);
     if (categoryId === null) return; // אין חלוקה לקבוצות — אין מרוץ
+    const correctIds = slide.question.answers.filter((a) => a.correct).map((a) => a.id);
+    const isConquest = engine.getGame().setting.gameType === 'conquest_team';
+    // «כיבוש שטחים»: סקר (בלי תשובה נכונה) אינו סבב, והמפה לא נפתחת אחריו.
+    if (isConquest && !countsForConquest(correctIds)) return;
     boardDoneRef.current = state.currentSlideId;
     const votes = state.votesBySlide[state.currentSlideId] ?? {};
     // מי שענה ועוד אינו בקבוצה (הצטרף אחרי מסך ההתחברות, או לא הקיש בו) משובץ
@@ -4156,16 +4195,30 @@ export function GameHost({
       rosterRef.current = assigned;
       updateRoster(assigned);
     }
-    const next = playRound({
-      roster: assigned,
-      categoryId,
-      votes,
-      correctAnswerIds: slide.question.answers.filter((a) => a.correct).map((a) => a.id),
-      progression: engine.getGame().setting.gameTypeSettings.snakesLadders.progression,
-      seed: state.currentSlideId, // דטרמיניסטי — רענון/גיבוי מציגים אותו לוח
-      board: boardRef.current,
-    });
-    setBoard(next);
+    if (isConquest) {
+      setConquest(
+        playConquestRound({
+          roster: assigned,
+          categoryId,
+          votes,
+          correctAnswerIds: correctIds,
+          settings: engine.getGame().setting.gameTypeSettings.conquest,
+          seed: state.currentSlideId,
+          state: conquestRef.current,
+        }),
+      );
+    } else {
+      const next = playRound({
+        roster: assigned,
+        categoryId,
+        votes,
+        correctAnswerIds: correctIds,
+        progression: engine.getGame().setting.gameTypeSettings.snakesLadders.progression,
+        seed: state.currentSlideId, // דטרמיניסטי — רענון/גיבוי מציגים אותו לוח
+        board: boardRef.current,
+      });
+      setBoard(next);
+    }
     // לא נפתח כאן: קודם התשובה הנכונה על המסך, והלוח ממתין לרווח הבא (advance).
     setBoardPending(state.currentSlideId);
   }, [isSnakesGame, stage, state.phase, reveal.revealCorrect, state.currentSlideId, state.votesBySlide, engine, updateRoster]);
@@ -4627,6 +4680,7 @@ export function GameHost({
     // חושב לשקופית X" מתנקה — אחרת אחרי איפוס הלוח לא היה נפתח לשקופית שכבר
     // הוצגה בריצה הקודמת.
     setBoard(EMPTY_BOARD);
+    setConquest(emptyConquest(engine.getGame().setting.gameTypeSettings.conquest.board));
     setBoardOverlay(false);
     boardDoneRef.current = null;
     setBoardPending(null);
@@ -4704,7 +4758,16 @@ export function GameHost({
         groups: groupsOverlay
           ? {
               categoryIndex: groupsCatIndex,
-              ...(isBoardGame && boardRaceReady(roster)
+              ...(isConquestGame && boardRaceReady(roster)
+                ? {
+                    conquest: {
+                      standings: conquestStandings(roster, boardCategoryId(roster)!, conquest),
+                      groups: roster.categories.find((c) => c.id === boardCategoryId(roster))?.groups ?? [],
+                      size: conquest.size,
+                      final: stage !== 'playing',
+                    },
+                  }
+                : isBoardGame && boardRaceReady(roster)
                 ? {
                     race: {
                       standings: boardStandings(roster, boardCategoryId(roster)!, board),
@@ -4715,7 +4778,11 @@ export function GameHost({
                 : {}),
             }
           : null,
-        board: boardOverlay
+        conquest:
+          boardOverlay && isConquestGame
+            ? { state: conquest, groups: roster.categories.find((c) => c.id === boardCategoryId(roster))?.groups ?? [] }
+            : null,
+        board: boardOverlay && !isConquestGame
           ? {
               board,
               groups: roster.categories.find((c) => c.id === boardCategoryId(roster))?.groups ?? [],
@@ -4994,7 +5061,15 @@ export function GameHost({
         )}
 
         {/* לוח "סולמות וחבלים קבוצתי" — עולה אוטומטית אחרי חשיפת התשובה */}
-        {stage === 'playing' && boardOverlay && (
+        {stage === 'playing' && boardOverlay && isConquestGame && (
+          <ConquestBoard
+            state={conquest}
+            groups={roster.categories.find((c) => c.id === boardCategoryId(roster))?.groups ?? []}
+            onCue={(kind) => audio.playCue(kind)}
+            onClose={() => setBoardOverlay(false)}
+          />
+        )}
+        {stage === 'playing' && boardOverlay && !isConquestGame && (
           <SnakesLaddersBoard
             board={board}
             groups={
@@ -5042,7 +5117,16 @@ export function GameHost({
 
         {/* דירוג הקבוצות (פקודת מנחה 4) — קבוצה מובילה + מובילים בכל קבוצה; מקש 5 מחליף סוג.
             גם מעל מסכי הסיום (המנצחים והניקוד של כולם). */}
-        {stage !== 'opening' && groupsOverlay && isBoardGame && boardRaceReady(roster) && (
+        {stage !== 'opening' && groupsOverlay && isConquestGame && boardRaceReady(roster) && (
+          <ConquestFinale
+            standings={conquestStandings(roster, boardCategoryId(roster)!, conquest)}
+            groups={roster.categories.find((c) => c.id === boardCategoryId(roster))?.groups ?? []}
+            size={conquest.size}
+            final={stage !== 'playing'}
+            onClose={() => setGroupsOverlay(false)}
+          />
+        )}
+        {stage !== 'opening' && groupsOverlay && isBoardGame && !isConquestGame && boardRaceReady(roster) && (
           <SnakesLaddersFinale
             standings={boardStandings(roster, boardCategoryId(roster)!, board)}
             groups={roster.categories.find((c) => c.id === boardCategoryId(roster))?.groups ?? []}
@@ -5141,16 +5225,17 @@ export function GameHost({
         {boardSetupPrompt && (
           <div className="license-modal">
             <div className="license-modal-box" role="dialog" aria-labelledby="board-setup-title">
-              <div className="license-modal-icon">🎲</div>
-              <h2 id="board-setup-title">אין קבוצות למרוץ</h2>
+              <div className="license-modal-icon">{isConquestGame ? '🗺️' : '🎲'}</div>
+              <h2 id="board-setup-title">{isConquestGame ? 'אין קבוצות לכיבוש' : 'אין קבוצות למרוץ'}</h2>
               <p>
-                «סולמות וחבלים» הוא מרוץ בין קבוצות, ולמשחק הזה עוד אין לפחות שתי קבוצות. אפשר ליצור עכשיו ארבע
-                קבוצות: המשתתפים יקישו את מספר הקבוצה שלהם, ומי שלא יבחר ישובץ לבד.
+                {isConquestGame ? '«כיבוש שטחים» הוא תחרות בין קבוצות' : '«סולמות וחבלים» הוא מרוץ בין קבוצות'}, ולמשחק
+                הזה עוד אין לפחות שתי קבוצות. אפשר ליצור עכשיו ארבע קבוצות: המשתתפים יקישו את מספר הקבוצה שלהם, ומי
+                שלא יבחר ישובץ לבד.
               </p>
               <div className="resume-actions">
                 <button onClick={createBoardTeams}>יצירת 4 קבוצות</button>
                 <button className="resume-new" onClick={() => setBoardSetupPrompt(false)}>
-                  להמשיך בלי מרוץ
+                  {isConquestGame ? 'להמשיך בלי כיבוש' : 'להמשיך בלי מרוץ'}
                 </button>
               </div>
             </div>

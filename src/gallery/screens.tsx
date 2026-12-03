@@ -29,6 +29,8 @@ import type { RailPlayer, RevealState } from '../render/QuestionSlide.tsx';
 import type { TimerView } from '../render/TimerRing.tsx';
 import { JOIN_DIAL_DISPLAY } from '../app/urlParams.ts';
 import { playRound, EMPTY_BOARD, BOARD_SIZE, boardStandings } from '../app/snakesLadders.ts';
+import { conquestStandings, emptyConquest, normalizeConquest, playConquestRound } from '../app/conquest.ts';
+import { ConquestBoard, ConquestFinale } from '../render/ConquestBoard.tsx';
 import type { RosterData } from '../app/roster.ts';
 import { buildGroupRail, presentPlayers, type GroupRailData } from '../app/groupRail.ts';
 import {
@@ -1150,6 +1152,50 @@ export const SCREENS: ScreenDef[] = [
       return {
         game,
         node: <SnakesLaddersFinale standings={boardStandings(roster, 'cat1', board)} groups={GROUP_LIST} onClose={noop} />,
+      };
+    },
+  },
+  {
+    id: 'conquest-board',
+    label: 'כיבוש שטחים — המפה אחרי שאלה',
+    settleMs: 2400,
+    build: (ctx) => {
+      const roster = makeRoster(true);
+      const settings = normalizeConquest({ attack: 'above_average' });
+      let state = emptyConquest(24);
+      const rounds = [votesBy([5, 9, 4, 6], 30), votesBy([2, 20, 4, 4], 30), votesBy([9, 9, 6, 6], 30), votesBy([3, 25, 1, 1], 30)];
+      rounds.forEach((votes, i) => {
+        state = playConquestRound({ roster, categoryId: 'cat1', votes, correctAnswerIds: [2], settings, seed: i + 1, state });
+      });
+      return withResults(ctx, () => <ConquestBoard state={state} groups={GROUP_LIST} onClose={noop} />, {
+        setting: { gameType: 'conquest_team' },
+        roster,
+      });
+    },
+  },
+  {
+    id: 'conquest-finale',
+    label: 'כיבוש שטחים — תוצאות הכיבוש (תחילת מסך המנצחים)',
+    build: (ctx) => {
+      const roster = makeRoster(true);
+      const settings = normalizeConquest({});
+      let state = emptyConquest(24);
+      for (let i = 0; i < 8; i++)
+        state = playConquestRound({
+          roster,
+          categoryId: 'cat1',
+          votes: votesBy(i % 3 === 0 ? [2, 20, 4, 4] : [9, 9, 6, 6], 30),
+          correctAnswerIds: [2],
+          settings,
+          seed: i + 1,
+          state,
+        });
+      const game = makeGame(ctx, [Q4]);
+      return {
+        game,
+        node: (
+          <ConquestFinale standings={conquestStandings(roster, 'cat1', state)} groups={GROUP_LIST} size={24} onClose={noop} />
+        ),
       };
     },
   },

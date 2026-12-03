@@ -21,6 +21,7 @@ import type {
 import type { RailPlayer, RevealState } from '../render/QuestionSlide.tsx';
 import type { RaffleEntry } from '../render/RaffleOverlay.tsx';
 import type { BoardState, GroupProgress } from '../app/snakesLadders.ts';
+import type { ConquestStanding, ConquestState } from '../app/conquest.ts';
 import type { EliminationView } from '../app/elimination.ts';
 import type { Category, Group } from '../app/roster.ts';
 import type { GroupRailData } from '../app/groupRail.ts';
@@ -118,7 +119,11 @@ export interface LiveOverlays {
     categoryIndex: number;
     /** «סולמות וחבלים» עם מרוץ: דירוג הלוח במקום דירוג הניקוד (SnakesLaddersFinale). */
     race?: { standings: GroupProgress[]; groups: Group[]; final: boolean };
+    /** «כיבוש שטחים»: דירוג לפי השטח (ConquestFinale). */
+    conquest?: { standings: ConquestStanding[]; groups: Group[]; size: 24 | 36; final: boolean };
   } | null;
+  /** מפת «כיבוש שטחים» אחרי שאלה. חסר בצילום ממנוע ישן = לא מוצג. */
+  conquest?: { state: ConquestState; groups: Group[] } | null;
   /** לוח סולמות וחבלים. */
   board: { board: BoardState; groups: Group[]; progression: 'dice' | 'percent' } | null;
   /** מסך ההצטרפות לקבוצות. */

@@ -33,6 +33,7 @@ import type { RaffleEntry } from '../render/RaffleOverlay.tsx';
 import type { TimerView } from '../render/TimerRing.tsx';
 import { avatarColor } from '../render/avatar.ts';
 import type { BoardState } from '../app/snakesLadders.ts';
+import type { ConquestState } from '../app/conquest.ts';
 import type { EliminationView } from '../app/elimination.ts';
 import { hasGroupData } from '../app/groupScore.ts';
 import type { GroupRailData } from '../app/groupRail.ts';
@@ -85,6 +86,8 @@ export interface LiveHostInput {
     double?: DoubleView | null;
     groups: { categoryIndex: number } | null;
     board: { board: BoardState; groups: Group[]; progression: 'dice' | 'percent' } | null;
+    /** מפת «כיבוש שטחים» פתוחה; חסר / null = סגורה. */
+    conquest?: { state: ConquestState; groups: Group[] } | null;
     connect: {
       categoryName: string;
       groups: Group[];
@@ -516,7 +519,7 @@ export class LiveSnapshotBuilder {
     this.timerAnchor = timer;
 
     // ---- קבוצות ----
-    const boardShown = playing && input.overlays.board !== null;
+    const boardShown = playing && (input.overlays.board !== null || input.overlays.conquest != null);
     const connectShown = input.overlays.connect !== null;
     const rosterNeeded =
       (groupsShown || fnScreen || boardShown || connectShown) && hasGroupData(input.roster);
@@ -542,7 +545,8 @@ export class LiveSnapshotBuilder {
       // מספרים בלבד (כמה צדקו, כרטיסים, שורת ההשוואה), ורק אחרי החשיפה.
       double: playing && revealed && input.overlays.double != null ? { ...input.overlays.double } : null,
       groups: groupsOverlayShown ? input.overlays.groups : null,
-      board: boardShown ? input.overlays.board : null,
+      board: playing ? input.overlays.board : null,
+      conquest: playing ? (input.overlays.conquest ?? null) : null,
       connect: input.overlays.connect,
       ...(input.overlays.elimination != null
         ? {

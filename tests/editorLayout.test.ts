@@ -86,7 +86,7 @@ describe('אין תוויות באנגלית במה שהעורך מציג', () =
     const gameType = FIELDS.find((n) => n.key === 'gameType');
     expect(gameType?.kind).toBe('enum');
     if (gameType?.kind !== 'enum') return;
-    expect(gameType.options.map((o) => o.value)).toEqual(['classic', 'snakes_ladders_team', 'elimination']);
+    expect(gameType.options.map((o) => o.value)).toEqual(['classic', 'snakes_ladders_team', 'elimination', 'conquest_team']);
     for (const o of gameType.options) expect(isHebrew(o.label), o.value).toBe(true);
   });
 
