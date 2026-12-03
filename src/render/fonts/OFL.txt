@@ -11,3 +11,4 @@ David Libre — Copyright 2016 The David Libre Project Authors (https://github.c
 Bellefair — Copyright 2015 The Bellefair Project Authors (https://github.com/shinntype/bellefair)
 Rubik Dirt — Copyright 2020 The Rubik Filtered Project Authors (https://github.com/NaN-xyz/Rubik-Filtered)
 Heebo — Copyright 2015 The Heebo Project Authors (https://github.com/OdedEzer/heebo)
+Rubik (rubik-latin-*.woff2, the English letters of Kanuba) — Copyright 2015 The Rubik Project Authors (https://github.com/googlefonts/rubik)
