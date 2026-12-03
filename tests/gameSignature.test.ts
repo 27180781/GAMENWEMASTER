@@ -49,6 +49,9 @@ const sig = require('../electron/gameSignature.cjs') as {
   ) => { demoOnly: boolean; why: 'changed' | 'unsigned' | null };
   sealTermsOf: (check: { state: string; payload?: Payload }) => SealTerms | null;
   boundSealConfig: <T extends Record<string, unknown>>(config: T, terms: SealTerms | null) => T;
+  sealUntilOf: (check: { state: string; payload?: Payload }) => number | null;
+  sealExpiry: (check: { state: string; payload?: Payload }, config: unknown, now: number) => { expired: boolean; until: number | null };
+  sealClock: (dir: string | null, now?: number) => number;
   signaturesDir: (userData: string) => string;
   readSidecar: (userData: string, content: string) => { signature?: unknown; refused?: string; at?: number } | null;
   surveyFiles: (opts: {
@@ -325,6 +328,68 @@ describe('תנאי הרישיון החתומים ו-EXE סגור', () => {
   it('בלי תנאים התצורה חוזרת כמו שהיא', () => {
     const config = { allowClickers: true, allowPhones: true, limit: 500 };
     expect(sig.boundSealConfig(config, null)).toBe(config);
+  });
+});
+
+describe('תוקף לקובץ סגור (קישור הורדה עם תוקף)', () => {
+  const UNTIL = '2026-12-31T22:00:00.000Z';
+  const T = Date.parse(UNTIL);
+  // אותו ווקטור כמו ב-scripts/test-edge-shared.mjs במערכת: signOfflinePackage עם seal.until.
+  const UNTIL_PAYLOAD =
+    '{"admin":false,"content":"539c036b3f3466ce52bc8b7ad959fe8e8b7cb4c7fc81b72b4d7727c09c0afddf","game":"00000000-0000-4000-8000-000000000001","seal":{"clickers":true,"limit":20,"phones":true,"room":"2047","until":"2026-12-31T22:00:00.000Z"},"v":1}';
+  const signedUntil = () => {
+    const signature = signatureFor(VECTOR_GAME, { seal: { ...BOTH, until: UNTIL } as unknown as SealTerms });
+    return { game: asRead({ ...VECTOR_GAME, signature }), signature };
+  };
+
+  it('החתימה עם תוקף זהה לזו של המערכת, ותקינה', () => {
+    const { game, signature } = signedUntil();
+    expect(signature.payload).toBe(UNTIL_PAYLOAD);
+    const check = sig.checkGame(game, KEYS);
+    expect(check.state).toBe('valid');
+    expect(sig.sealUntilOf(check)).toBe(T);
+    // התנאים עצמם לא השתנו: התוקף אינו חלק מהם
+    expect(sig.sealTermsOf(check)).toEqual(BOTH);
+  });
+
+  it('בלי תוקף — כמו תמיד, בלי הגבלת זמן (ברירת המחדל)', () => {
+    const check = sig.checkGame(signed(), KEYS);
+    expect(sig.sealUntilOf(check)).toBeNull();
+    expect(sig.sealExpiry(check, { allowClickers: true }, Number.MAX_SAFE_INTEGER)).toEqual({ expired: false, until: null });
+    expect(sig.sealExpiry({ state: 'unsigned' }, { allowClickers: true }, Date.now())).toEqual({ expired: false, until: null });
+    expect(sig.sealExpiry({ state: 'unsigned' }, null, Date.now())).toEqual({ expired: false, until: null });
+  });
+
+  it('לפני התאריך פתוח, אחריו נעול; המוקדם מבין התצורה והחתימה קובע', () => {
+    const check = sig.checkGame(signedUntil().game, KEYS);
+    const config = { allowClickers: true, until: UNTIL };
+    expect(sig.sealExpiry(check, config, T - 1)).toEqual({ expired: false, until: T });
+    expect(sig.sealExpiry(check, config, T + 1)).toEqual({ expired: true, until: T });
+    // תצורה שהוארכה ביד — החתימה עדיין קובעת
+    expect(sig.sealExpiry(check, { until: '2030-01-01T00:00:00Z' }, T + 1).expired).toBe(true);
+    // תצורה בלי תוקף — החתימה קובעת
+    expect(sig.sealExpiry(check, { allowClickers: true }, T + 1).expired).toBe(true);
+    // תאריך מוקדם בתצורה
+    expect(sig.sealExpiry(check, { until: '2026-12-01T00:00:00Z' }, Date.parse('2026-12-02T00:00:00Z')).expired).toBe(true);
+  });
+
+  it('תצורה עם תוקף שהחתימה שלה נמחקה או שונתה — נעול; תקלה בבדיקה — רק התאריך', () => {
+    const config = { allowClickers: true, until: UNTIL };
+    expect(sig.sealExpiry({ state: 'unsigned' }, config, T - 1000).expired).toBe(true);
+    expect(sig.sealExpiry({ state: 'invalid' }, config, T - 1000).expired).toBe(true);
+    expect(sig.sealExpiry({ state: 'error' }, config, T - 1000).expired).toBe(false);
+    expect(sig.sealExpiry({ state: 'error' }, config, T + 1000).expired).toBe(true);
+    // חבילה של מנהל אינה נושאת תוקף חתום
+    const admin = { state: 'valid', payload: { v: 1, game: GAME_A, content: VECTOR_CONTENT, seal: { ...BOTH, until: UNTIL }, admin: true } };
+    expect(sig.sealUntilOf(admin)).toBeNull();
+  });
+
+  it('השעון אינו חוזר אחורה: השעה המאוחרת ביותר שנראתה נשמרת', () => {
+    expect(sig.sealClock(dir, 1000)).toBe(1000);
+    expect(sig.sealClock(dir, 500)).toBe(1000);
+    expect(sig.sealClock(dir, 2000)).toBe(2000);
+    expect(sig.sealClock(null, 5)).toBe(5);
+    expect(sig.sealClock(join(dir, 'missing', 'deeper'), 7)).toBe(7);
   });
 });
 

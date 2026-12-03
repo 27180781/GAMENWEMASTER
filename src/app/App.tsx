@@ -35,7 +35,7 @@ import { askConfirm } from '../render/ConfirmDialog.tsx';
 import { NewGameDialog } from '../render/NewGameDialog.tsx';
 import { DeviceNotices, DevicePanel, type DeviceNotice } from '../render/DevicePanel.tsx';
 import { DeviceLockScreen } from '../render/DeviceLockScreen.tsx';
-import { licenseSources, type GameLicense } from './gameLicense.ts';
+import { formatSealUntil, licenseSources, type GameLicense } from './gameLicense.ts';
 import { newGameFile } from './newGame.ts';
 import { ensureBoardTeams } from './snakesLadders.ts';
 import {
@@ -434,9 +434,13 @@ export function App() {
    * ולכן הוא רץ עם שחקני דמה בלבד: 'changed' — שונה אחרי שנחתם; 'unsigned' —
    * בלי חתימה והמתג «לחייב חתימה» דולק. null = כרגיל, גם בדפדפן ובכל תקלה בבדיקה.
    */
-  const [signatureLock, setSignatureLock] = useState<'changed' | 'unsigned' | null>(null);
-  const applySignature = (signature: GameSignatureInfo | null | undefined) =>
+  const [signatureLock, setSignatureLock] = useState<'changed' | 'unsigned' | 'expired' | null>(null);
+  /** עד מתי המשחק הסגור בתוקף (ISO), כשהוגדר לו תוקף בקישור ההורדה. */
+  const [sealUntil, setSealUntil] = useState<string | null>(null);
+  const applySignature = (signature: GameSignatureInfo | null | undefined) => {
     setSignatureLock(signature?.demoOnly === true ? (signature.why ?? 'changed') : null);
+    setSealUntil(typeof signature?.until === 'string' ? signature.until : null);
+  };
   /** עקיפת כתובת הגיבוי דרך ‎?backupUrl=‎ (לבדיקות מול שרת מקומי), או null. */
   const backupUrlOverride = useMemo(() => {
     const value = new URLSearchParams(window.location.search).get('backupUrl');
@@ -1411,8 +1415,10 @@ export function App() {
   const lockText = (what: string) =>
     `${what} במחשב הזה דורשת אישור מהמנהל במערכת יצירת המשחקים${deviceNumber !== null ? ` (מספר המחשב: ${deviceNumber})` : ''}`;
   /** למה המשחק שעל המסך רץ עם שחקני דמה בלבד (signatureLock), ומה עושים. */
-  const signatureLockText = (why: 'changed' | 'unsigned') =>
-    sealConfig !== null
+  const signatureLockText = (why: 'changed' | 'unsigned' | 'expired') =>
+    why === 'expired'
+      ? `תוקף המשחק הזה הסתיים${sealUntil !== null ? ` (${formatSealUntil(sealUntil)})` : ''}, ולכן הוא נפתח במצב דמה בלבד. לחידוש פנו לחוויה בקליק.`
+      : sealConfig !== null
       ? 'קובץ המשחק שבתוכנה הזו שונה אחרי שנוצר, ולכן הוא נפתח במצב דמה בלבד. כדי לשחק עם שלטים או טלפונים, צרו את קובץ ה-EXE מחדש במערכת יצירת המשחקים.'
       : `${why === 'changed' ? 'קובץ המשחק שונה אחרי שהורד מהמערכת' : 'לקובץ המשחק אין חתימה של המערכת'}, ולכן הוא נפתח במצב דמה בלבד. כדי לשחק עם שלטים או טלפונים, הורידו את המשחק מחדש עם הקוד שלו.${deviceNumber !== null ? ` (מספר המחשב: ${deviceNumber})` : ''}`;
   const createLocked = deviceOn && devicePerms?.createGame !== true;
@@ -1564,6 +1570,7 @@ export function App() {
           qrAvailable={!offline && (pendingGame.room ?? '') !== ''}
           {...(sealConfig !== null ? { sealConfig } : {})}
           {...(signatureLock !== null ? { demoOnly: signatureLockText(signatureLock) } : {})}
+          {...(sealConfig !== null && sealUntil !== null ? { sealUntilText: formatSealUntil(sealUntil) } : {})}
           {...(desktopApp && sealConfig === null ? { onPickAnother: () => guard('החלפת המשחק', pickAnotherGame) } : {})}
           {...(desktopApp && sealConfig === null && canCreateGame() ? { onNewGame: openNewGame } : {})}
           {...(receiverLabAllowed ? { onReceiverLab: openReceiverLab } : {})}

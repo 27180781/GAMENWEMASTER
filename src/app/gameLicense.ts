@@ -61,6 +61,24 @@ export function phonesExpired(game: Pick<GameFile, 'setting'>, now: number = Dat
   return Number.isFinite(t) && now >= t;
 }
 
+/** תאריך ISO לתצוגה (שעון ישראל, יום ושעה); לא תאריך — המחרוזת עצמה. */
+export function formatSealUntil(iso: string): string {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return iso;
+  try {
+    return new Intl.DateTimeFormat('he-IL', {
+      timeZone: 'Asia/Jerusalem',
+      day: 'numeric',
+      month: 'numeric',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(t));
+  } catch {
+    return new Date(t).toLocaleString('he-IL');
+  }
+}
+
 /** התאריך שבו רישיון הטלפונים פג, לתצוגה (שעון ישראל), או null. */
 export function phonesUntilText(game: Pick<GameFile, 'setting'>): string | null {
   const until = game.setting.phonesUntil;

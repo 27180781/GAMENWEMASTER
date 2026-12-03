@@ -2016,7 +2016,26 @@ function checkLoadedGame(dataJson) {
     sealedGame !== null
       ? gameSignature.boundSealConfig(/** @type {Record<string, unknown>} */ (sealedGame.config), gameSignature.sealTermsOf(check))
       : null;
-  return { signature: { state: check.state, demoOnly: policy.demoOnly, why: policy.why }, config };
+  // תוקף לקובץ סגור: רק כשהוגדר במפורש בקישור ההורדה (ברירת המחדל: בלי הגבלת
+  // זמן, כמו תמיד). אחרי התאריך המשחק נפתח עם שחקני דמה בלבד.
+  /** @type {{ expired: boolean, until: number | null }} */
+  let expiry = { expired: false, until: null };
+  if (sealedGame !== null) {
+    try {
+      const probe = gameSignature.sealExpiry(check, sealedGame.config, 0);
+      if (probe.until !== null || probe.expired) {
+        expiry = gameSignature.sealExpiry(check, sealedGame.config, gameSignature.sealClock(userData()));
+      }
+    } catch (err) {
+      console.error('[seal] בדיקת התוקף נכשלה:', /** @type {Error} */ (err).message);
+    }
+  }
+  const until = expiry.until !== null ? new Date(expiry.until).toISOString() : null;
+  if (expiry.expired) {
+    console.warn('[seal] תוקף המשחק הסגור עבר:', until, '— שחקני דמה בלבד');
+    return { signature: { state: check.state, demoOnly: true, why: 'expired', until }, config };
+  }
+  return { signature: { state: check.state, demoOnly: policy.demoOnly, why: policy.why, until }, config };
 }
 
 /**
