@@ -78,7 +78,8 @@ export function canvasScale(cssWidth: number, dpr: number): number {
 
 const now = (): number => performance.now() / 1000;
 /** טקסט עברי לבדיקת הגופן — גופן עם unicode-range נטען רק בשבילו. */
-const FONT_SAMPLE = 'אבגד 123';
+// גם אות לטינית: ב-Kanuba היא מגיעה מקובץ אחר (Rubik), שצריך להיטען לפני המדידה.
+const FONT_SAMPLE = 'אבגד Ab 123';
 let instances = 0;
 
 export interface RunnerOptions {
