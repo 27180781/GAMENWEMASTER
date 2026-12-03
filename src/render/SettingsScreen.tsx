@@ -70,6 +70,8 @@ interface SettingsScreenProps {
    * "איך משחקים?" נשאר רק מצב דמה, עם ההסבר הזה.
    */
   demoOnly?: string;
+  /** משחק סגור שהוגדר לו תוקף בקישור ההורדה: עד מתי, לתצוגה (שעון ישראל). */
+  sealUntilText?: string;
   /** רק במשחק עם קריינות (hasNarration): מתג הקריינות והעוצמה, כמו בתפריט ESC. */
   narration?: NarrationControl;
 }
@@ -105,6 +107,7 @@ export function SettingsScreen({
   sealConfig,
   sources,
   demoOnly,
+  sealUntilText,
   narration,
 }: SettingsScreenProps) {
   // אונליין-דמו (‎?demo=1‎, לא אופליין): הקהל המדומה תמיד פעיל. אופליין: תלוי
@@ -603,6 +606,11 @@ export function SettingsScreen({
             {demoOnly !== undefined && (
               <p className="clicker-intro-locked" role="alert">
                 🔒 {demoOnly}
+              </p>
+            )}
+            {demoOnly === undefined && sealUntilText !== undefined && (
+              <p className="clicker-intro-locked" role="note">
+                ⏳ המשחק בתוקף עד {sealUntilText}.
               </p>
             )}
             {demoOnly === undefined && roomExpired && (sealConfig?.allowPhones ?? true) && (sources?.phones ?? true) && (

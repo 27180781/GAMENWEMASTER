@@ -381,6 +381,78 @@ function boundSealConfig(config, terms) {
   };
 }
 
+/** @param {unknown} v @returns {number | null} */
+function parseUntil(v) {
+  if (typeof v !== 'string' || v.trim() === '') return null;
+  const ms = Date.parse(v);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/**
+ * התוקף שהשרת חתם לקובץ הסגור (`seal.until`), או null: אין חתימה תקינה, חבילה
+ * של מנהל, או חבילה בלי תוקף — וזו ברירת המחדל: משחק שהורד ממשיך לעבוד בלי
+ * הגבלת זמן. רק קישור הורדה (או חתימה) שהוגדר בו תוקף במפורש מוסיף אותו.
+ * @param {{ state: string, payload?: SignaturePayload }} check
+ * @returns {number | null}
+ */
+function sealUntilOf(check) {
+  if (check.state !== 'valid' || !check.payload || check.payload.admin === true) return null;
+  const seal = check.payload.seal;
+  if (seal === null || typeof seal !== 'object') return null;
+  return parseUntil(/** @type {Record<string, unknown>} */ (seal).until);
+}
+
+/**
+ * האם תוקף הקובץ הסגור עבר. התוקף נכתב בשני מקומות: בתצורה שבסוף ה-EXE
+ * (`until`) ובתנאים החתומים של החבילה (`seal.until`), והמוקדם מביניהם קובע.
+ * תצורה עם תוקף שהחבילה שלה בלי חתימה תקינה נחשבת כפגה: החתימה שנשאה את
+ * התוקף נמחקה או שונתה. תקלה בבדיקה עצמה (`error`) אינה נועלת — אז רק התאריך
+ * שבתצורה קובע. בלי תוקף בשניהם — כרגיל, בלי הגבלת זמן.
+ * @param {{ state: string, payload?: SignaturePayload }} check
+ * @param {unknown} config התצורה של ה-EXE הסגור, או null
+ * @param {number} now
+ * @returns {{ expired: boolean, until: number | null }}
+ */
+function sealExpiry(check, config, now) {
+  const configured =
+    config !== null && typeof config === 'object' ? parseUntil(/** @type {Record<string, unknown>} */ (config).until) : null;
+  const signed = sealUntilOf(check);
+  if (configured === null && signed === null) return { expired: false, until: null };
+  const until = configured === null ? signed : signed === null ? configured : Math.min(configured, signed);
+  const signatureGone = configured !== null && signed === null && (check.state === 'unsigned' || check.state === 'invalid');
+  return { expired: signatureGone || (until !== null && now > until), until };
+}
+
+/**
+ * השעה לבדיקת התוקף: לא לפני השעה המאוחרת ביותר שהתוכנה כבר ראתה במחשב הזה,
+ * כדי שהחזרת השעון של Windows אחורה לא תחזיר לחיים קובץ שפג. השעה נשמרת
+ * בתיקיית הנתונים; תקלה בקריאה או בכתיבה — השעון של המחשב.
+ * @param {string | null} dir
+ * @param {number} [now]
+ * @returns {number}
+ */
+function sealClock(dir, now = Date.now()) {
+  if (!dir) return now;
+  const file = path.join(dir, 'seal-clock.json');
+  let seen = 0;
+  try {
+    const v = Number(JSON.parse(fs.readFileSync(file, 'utf8')).seen);
+    if (Number.isFinite(v)) seen = v;
+  } catch {
+    /* אין קובץ — מתחילים מהשעון */
+  }
+  const effective = Math.max(now, seen);
+  if (effective > seen) {
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(file, JSON.stringify({ seen: effective }));
+    } catch {
+      /* לא נשמר — השעון בלבד */
+    }
+  }
+  return effective;
+}
+
 // ---------------------------------------------------------------------------
 // הקבצים שבמחשב, לבדיקה מול המערכת
 // ---------------------------------------------------------------------------
@@ -560,6 +632,9 @@ module.exports = {
   signaturePolicy,
   sealTermsOf,
   boundSealConfig,
+  sealUntilOf,
+  sealExpiry,
+  sealClock,
   signaturesDir,
   readSidecar,
   surveyFiles,

@@ -57,7 +57,10 @@ export interface SealedGameInfo {
 export interface GameSignatureInfo {
   state: 'valid' | 'invalid' | 'unsigned' | 'error';
   demoOnly: boolean;
-  why: 'changed' | 'unsigned' | null;
+  /** 'expired' — תוקף שהוגדר לקובץ הסגור (בקישור ההורדה) עבר. */
+  why: 'changed' | 'unsigned' | 'expired' | null;
+  /** עד מתי הקובץ הסגור בתוקף (ISO), או null — בלי הגבלת זמן. גרסה ישנה: חסר. */
+  until?: string | null;
 }
 
 /**
