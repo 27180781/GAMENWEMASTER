@@ -1316,6 +1316,16 @@ body {
 
 .media-audio-icon { font-size: 140px; animation: hint-pulse 1.6s infinite; }
 
+/* שיר הרקע של שקופית טקסט (SubjectSlide): רק נשמע. בלי אייקון 🎵 ובלי עיגול
+   טעינה מעל הטקסט. */
+.subject-song {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
 /* עיגול טעינה מעל המדיה — מוצג כשהנגן ממתין לנתונים: גם בהתחלה (הסרטון עומד
    על הפריים הראשון) וגם בעצירה באמצע. בלי זה נראה כאילו המשחק נתקע. מופיע
    בהשהיה קלה כדי שהמתנה של רגע לא תבהב על המסך. */
@@ -7289,6 +7299,31 @@ body {
   max-height: 994px;
   object-fit: contain;
   border-radius: 20px;
+}
+
+/* שקופית טקסט עם תמונה (question.src במצב טקסט): הטקסט והתמונה זה לצד זה
+   באותה שקופית. מידות הבמה (1920×1080). */
+.subject-slide--with-image {
+  flex-direction: row;
+  gap: 48px;
+  padding: 0 60px;
+  box-sizing: border-box;
+}
+/* רוחב קבוע לטקסט: FitText מודד לפני שהתמונה נטענת, ורוחב שמשתנה אחרי הטעינה
+   היה חותך טקסט ארוך. */
+.subject-slide--with-image .subject-text {
+  flex: 0 0 auto;
+  width: 52%;
+  max-width: none;
+}
+.subject-side-image {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 42%;
+  max-height: 880px;
+  object-fit: contain;
+  border-radius: 20px;
+  box-shadow: 0 20px 54px rgba(0, 0, 0, 0.4);
 }
 
 /* בורר "טקסט / תמונה" בעורך */
