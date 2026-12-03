@@ -12,6 +12,11 @@
  *      («[שם], במקום הראשון!»), כי המנוע לא יודע אם השם של בן או של בת.
  *   הערה כללית בלי `who` (`remarks[]` בלי `who`) נאמרת במקום קריאת האווירה הרגילה.
  *
+ * 3. **הערה על קבוצה** (`groupRemarks[]`, בקשת נסים 2026-12-03): משפט שלם על קבוצה, עם השם
+ *    שלה בתוך ההקלטה. נאמר אחרי השורה על הקבוצה המובילה בטבלת הקבוצות: קודם הערת `lead`
+ *    שלה, אחר כך `general`; כל אחת פעם אחת. בתיקו בראש הטבלה לא נאמרת הערה. מערך נפרד
+ *    מ-`remarks` כדי שמנוע ישן לא יאמר אותה כהערה כללית.
+ *
  * מתי: אחרי חשיפת התשובה הנכונה (רצף, המהיר ביותר), בלוח המובילים (הובלה חדשה),
  * ובמסך ההתחברות (הערת היכרות למשתתף שכבר התחבר). התדירות מגבילה כמה שאלות
  * עוברות בין הערה להערה; משפט אישי לעולם לא נאמר פעמיים.
@@ -31,11 +36,25 @@ export interface HostRemark {
   url: string;
 }
 
+/** מצבי הערה על קבוצה. */
+export type HostGroupSituation = 'lead' | 'general';
+
+export const HOST_GROUP_SITUATIONS: readonly HostGroupSituation[] = ['lead', 'general'];
+
+export interface HostGroupRemark {
+  situation: HostGroupSituation;
+  /** שם הקבוצה בדיוק כמו במרשם (המפתח של `setting.narration.groups`). */
+  group: string;
+  url: string;
+}
+
 export interface HostSetting {
   frequency: HostFrequency;
   /** שם המשתתף בדיוק כמו במרשם → קטע השם. */
   names: Record<string, string>;
   remarks: HostRemark[];
+  /** הערות על קבוצות; חסר = אין. */
+  groupRemarks?: HostGroupRemark[];
 }
 
 /** משפטי הבנק בלי שם (נאמרים אחרי קטע השם). */
@@ -157,6 +176,19 @@ export function introRemark(host: HostSetting, memory: HostMemory, connectedName
   return { urls: [r.url], memory: remember(memory, null, r.url), label: 'host:intro' };
 }
 
+/**
+ * הערה על הקבוצה המובילה בטבלת הקבוצות: קודם `lead` שלה שלא נאמרה, אחר כך `general`.
+ * אינה כפופה לתדירות: טבלת הקבוצות נפתחת רק כשהמפעיל פותח אותה.
+ */
+export function groupRemark(host: HostSetting, memory: HostMemory, group: string): HostPick | null {
+  const name = group.trim();
+  if (name === '') return null;
+  const mine = (host.groupRemarks ?? []).filter((r) => r.group.trim() === name && !memory.used.has(r.url));
+  const r = mine.find((x) => x.situation === 'lead') ?? mine.find((x) => x.situation === 'general');
+  if (r === undefined) return null;
+  return { urls: [r.url], memory: remember(memory, null, r.url), label: `host:group:${r.situation}` };
+}
+
 /** מה שה-host יודע ברגע חשיפת התשובה הנכונה. */
 export interface HostRevealFacts {
   /** שם המהיר ביותר שענה נכון (null = אין / לא ידוע). */
@@ -211,8 +243,21 @@ export function readHostSetting(raw: unknown): HostSetting | null {
       remarks.push({ situation: x.situation as HostSituation, url: x.url, ...(who ? { who } : {}) });
     }
   }
-  if (names.size === 0 && remarks.length === 0) return { frequency, names: {}, remarks: [] };
-  return { frequency, names: Object.fromEntries(names), remarks };
+  const groupRemarks: HostGroupRemark[] = [];
+  if (Array.isArray(o.groupRemarks)) {
+    for (const r of o.groupRemarks as unknown[]) {
+      if (r === null || typeof r !== 'object') continue;
+      const x = r as Record<string, unknown>;
+      if (typeof x.url !== 'string' || x.url === '') continue;
+      if (!HOST_GROUP_SITUATIONS.includes(x.situation as HostGroupSituation)) continue;
+      const group = typeof x.group === 'string' ? x.group.trim() : '';
+      if (group === '') continue;
+      groupRemarks.push({ situation: x.situation as HostGroupSituation, group, url: x.url });
+    }
+  }
+  const extra = groupRemarks.length > 0 ? { groupRemarks } : {};
+  if (names.size === 0 && remarks.length === 0) return { frequency, names: {}, remarks: [], ...extra };
+  return { frequency, names: Object.fromEntries(names), remarks, ...extra };
 }
 
 /**
