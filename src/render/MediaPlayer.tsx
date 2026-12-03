@@ -22,6 +22,8 @@ interface MediaPlayerProps {
   /** רקע: וידאו מושתק בלולאה, בלי דיווח סיום. */
   asBackground?: boolean;
   className?: string;
+  /** עוצמה 0–1 לשמע ולווידאו עם קול (ברירת מחדל 1). למשל שיר רקע שיורד מתחת לקריין. */
+  volume?: number;
 }
 
 /**
@@ -38,7 +40,13 @@ function shortName(src: string): string {
   return clean.split('/').pop() || clean.slice(0, 50);
 }
 
-export function MediaPlayer({ src, onEnded, asBackground = false, className }: MediaPlayerProps) {
+export function MediaPlayer({
+  src,
+  onEnded,
+  asBackground = false,
+  className,
+  volume = 1,
+}: MediaPlayerProps) {
   const kind = classifyMediaUrl(src);
   // מדיה שנכשלה בטעינה: במקום מסך שחור/ריק — חיווי ברור למפעיל (רווח ממשיך
   // כרגיל). ברקע — פשוט לא מציגים כלום (החיווי היה מכער את השקופית).
@@ -106,6 +114,12 @@ export function MediaPlayer({ src, onEnded, asBackground = false, className }: M
     if (el instanceof HTMLVideoElement) el.muted = asBackground || forceMuted;
     else if (el instanceof HTMLAudioElement) el.muted = forceMuted;
   }, [forceMuted, asBackground, loadSrc]);
+
+  useEffect(() => {
+    const el = elRef.current;
+    if (!el) return;
+    el.volume = Math.min(1, Math.max(0, volume));
+  }, [volume, loadSrc]);
 
   // מסך הצפייה: מי שנכנס באמצע סרטון קופץ לנקודה שבה המסך הראשי נמצא. אחרי
   // עצירה מתחת לשכבה ההתחלה זזה (mediaClock.ts), וצופה שכבר נמצא באותה נקודה

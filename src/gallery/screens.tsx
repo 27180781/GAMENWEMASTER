@@ -196,6 +196,10 @@ const SUBJECT: SlideSpec = {
   score: '',
 };
 
+/** טקסט ארוך לשקופית טקסט עם תמונה: הטקסט חייב להיכנס כולו בחצי המסך שלו. */
+const SUBJECT_LONG =
+  'וכעת נעשה עצירה מהמשחק ונאחל ברכת מזל טוב חמה לכל ילדי ימי ההולדת של החודש,\nנקבל אותם לקדמת הבמה במחיאות כפיים!\nיוסף, יהודית, דניאל ויעל\n\nנאחל לכולם שפע ברכות, אושר, בריאות ושמחה!\nאוהבים אתכם!';
+
 /** מסך ההכרזה שלפני שאלת דאבל (הגרלת הווילה, villaDouble.ts). */
 const DOUBLE_INTRO: SlideSpec = {
   id: 1,
@@ -750,6 +754,14 @@ export const SCREENS: ScreenDef[] = [
     label: 'שקופית טקסט',
     build: (ctx) => {
       const game = makeGame(ctx, [SUBJECT]);
+      return { game, node: playing(engineAt(game, 1, 'showing'), { reveal: revealVoting(0) }) };
+    },
+  },
+  {
+    id: 'subject-image',
+    label: 'שקופית טקסט עם תמונה',
+    build: (ctx) => {
+      const game = makeGame(ctx, [{ ...SUBJECT, que: SUBJECT_LONG, src: IMAGES.questionImage }]);
       return { game, node: playing(engineAt(game, 1, 'showing'), { reveal: revealVoting(0) }) };
     },
   },

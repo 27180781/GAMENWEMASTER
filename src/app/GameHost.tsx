@@ -166,7 +166,7 @@ import {
   roundWorthShowing,
 } from './elimination.ts';
 import { EliminationBadge, EliminationIntro, EliminationOverlay } from '../render/EliminationOverlay.tsx';
-import { MediaPauseContext } from '../render/mediaPause.ts';
+import { MediaPauseContext, NarrationSpeakingContext } from '../render/mediaPause.ts';
 import { WinnersSoundContext } from '../render/winners/soundContext.ts';
 import {
   HOST_HEARTBEAT_MS,
@@ -4790,6 +4790,7 @@ export function GameHost({
       {/* שכבה חוסמת פתוחה = המשחק עצור, וזה כולל את המדיה: וידאו/סאונד נעצרים
           וממשיכים מאותה נקודה כשהיא נסגרת (הטיימר כבר קפא כך ממילא). */}
       <MediaPauseContext.Provider value={overlayActive}>
+        <NarrationSpeakingContext.Provider value={narrationActive && narrationSpeaking}>
       <WinnersSoundContext.Provider value={audio}>
       <Stage>
         {/* באנר הצטרפות עליון — משחק אונליין עם קוד חדר, לכל אורך המשחק. במסך
@@ -5424,6 +5425,7 @@ export function GameHost({
         {useClicker && <ClickerDiagnostic showPresses={stage === 'opening'} />}
       </Stage>
       </WinnersSoundContext.Provider>
+        </NarrationSpeakingContext.Provider>
       </MediaPauseContext.Provider>
     </div>
   );

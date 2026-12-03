@@ -30,3 +30,9 @@ export const MediaClockContext = createContext<number | null>(null);
  * העפים) לא מנפישים את מה שכבר היה כשהצופה נכנס. במסך הראשי false.
  */
 export const LiveMirrorContext = createContext(false);
+
+/**
+ * הקריין מדבר עכשיו (במסך הראשי, כשהקריינות פעילה). שיר הרקע של שקופית טקסט
+ * יורד מתחתיו, כדי שהטקסט המוקרא יישמע. ברירת המחדל false.
+ */
+export const NarrationSpeakingContext = createContext(false);
