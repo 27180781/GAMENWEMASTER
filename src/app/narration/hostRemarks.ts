@@ -84,6 +84,11 @@ export interface HostMemory {
   bankUse: Readonly<Record<string, number>>;
   /** משפט הבנק האחרון שנאמר. */
   lastBank: string | null;
+  /**
+   * כמה הערות שהבעלים כתבו נאמרו אחרי חשיפה מאז שורת השם האוטומטית האחרונה
+   * («[שם], הכי מהיר!»). חסר = 0. ראו revealRemark.
+   */
+  ownSinceAuto?: number;
 }
 
 export function emptyHostMemory(): HostMemory {
@@ -97,6 +102,15 @@ export interface HostPick {
   /** לדיבוג: מה נבחר. */
   label: string;
 }
+
+/**
+ * אחרי כמה הערות שהבעלים כתבו נאמרת שורת שם אוטומטית אחת (שם + משפט מהבנק על הרצף או המהיר
+ * ביותר). בקשת לקוחה 2026-12-04: עד אז שורת «המהיר ביותר» נאמרה בכל חשיפה שהיה בה מישהו שצדק,
+ * כלומר כמעט תמיד, וההערות שהבעלים כתבו (כלליות, בלי `who`) נאמרו רק כשאף אחד לא צדק, כך שלא
+ * נשמעו. עכשיו הערות הבעלים קודמות, ושורת שם אוטומטית משתלבת ביניהן פעם ב-AUTO_EVERY הערות,
+ * ותמיד כשההערות שלהם נגמרו.
+ */
+export const AUTO_EVERY = 3;
 
 /** האם עבר מספיק זמן מאז ההערה הקודמת. */
 export function hostGateOpen(host: HostSetting, memory: HostMemory, ordinal: number): boolean {
@@ -125,6 +139,7 @@ function remember(memory: HostMemory, ordinal: number | null, used?: string, ban
     lastOrdinal: ordinal ?? memory.lastOrdinal,
     bankUse: bankKey !== undefined ? { ...memory.bankUse, [bankKey]: (memory.bankUse[bankKey] ?? 0) + 1 } : memory.bankUse,
     lastBank: bankKey ?? memory.lastBank,
+    ownSinceAuto: memory.ownSinceAuto ?? 0,
   };
   return next;
 }
@@ -142,13 +157,37 @@ export function remarkAbout(
   ordinal: number,
   seed: number,
 ): HostPick | null {
+  return personalRemark(host, memory, who, situation, ordinal) ?? autoNameLine(host, bank, memory, who, situation, ordinal, seed);
+}
+
+/** הערה אישית שהבעלים אישרו על המשתתף: קודם למצב הזה, אחר כך הכללית שלו. */
+export function personalRemark(
+  host: HostSetting,
+  memory: HostMemory,
+  who: string,
+  situation: 'lead' | 'streak' | 'fast',
+  ordinal: number,
+): HostPick | null {
   const name = who.trim();
   if (name === '') return null;
   const mine = host.remarks.filter((r) => r.who !== undefined && r.who.trim() === name && !memory.used.has(r.url));
   const personal = mine.find((r) => r.situation === situation) ?? mine.find((r) => r.situation === 'general');
-  if (personal !== undefined) {
-    return { urls: [personal.url], memory: remember(memory, ordinal, personal.url), label: `host:${personal.situation}:personal` };
-  }
+  if (personal === undefined) return null;
+  return { urls: [personal.url], memory: remember(memory, ordinal, personal.url), label: `host:${personal.situation}:personal` };
+}
+
+/** שורת שם אוטומטית: קטע השם של המשתתף ואחריו משפט מהבנק. */
+export function autoNameLine(
+  host: HostSetting,
+  bank: Record<string, string>,
+  memory: HostMemory,
+  who: string,
+  situation: 'lead' | 'streak' | 'fast',
+  ordinal: number,
+  seed: number,
+): HostPick | null {
+  const name = who.trim();
+  if (name === '') return null;
   const nameClip = host.names[name];
   if (nameClip === undefined || nameClip === '') return null;
   const key = pickBank(situation, bank, memory, seed);
@@ -197,7 +236,13 @@ export interface HostRevealFacts {
   streak: { name: string; count: number } | null;
 }
 
-/** ההערה שאחרי חשיפת התשובה הנכונה: רצף ראוי קודם, אחר כך המהיר ביותר. */
+/**
+ * ההערה שאחרי חשיפת התשובה הנכונה. הסדר (בקשת לקוחה 2026-12-04, «ההערות שכתבתי חשובות יותר»):
+ *   1. הערה אישית שהבעלים כתבו על מי שברצף ראוי או על המהיר ביותר;
+ *   2. הערה כללית שהבעלים כתבו ועוד לא נאמרה, כל עוד לא הגיע תור שורת שם אוטומטית;
+ *   3. שורת שם אוטומטית (רצף ראוי קודם, אחר כך המהיר ביותר), פעם ב-AUTO_EVERY הערות של הבעלים;
+ *   4. הערה כללית של הבעלים כשאין שורת שם לומר.
+ */
 export function revealRemark(
   host: HostSetting,
   bank: Record<string, string>,
@@ -207,15 +252,22 @@ export function revealRemark(
   seed: number,
 ): HostPick | null {
   if (!hostGateOpen(host, memory, ordinal)) return null;
-  if (facts.streak !== null && streakWorthy(facts.streak.count)) {
-    const pick = remarkAbout(host, bank, memory, facts.streak.name, 'streak', ordinal, seed);
-    if (pick !== null) return pick;
-  }
-  if (facts.fastest !== null) {
-    const pick = remarkAbout(host, bank, memory, facts.fastest, 'fast', ordinal, seed);
-    if (pick !== null) return pick;
-  }
-  return null;
+  const streakName = facts.streak !== null && streakWorthy(facts.streak.count) ? facts.streak.name : null;
+  const own = (pick: HostPick): HostPick => ({
+    ...pick,
+    memory: { ...pick.memory, ownSinceAuto: (memory.ownSinceAuto ?? 0) + 1 },
+  });
+  const personal =
+    (streakName !== null ? personalRemark(host, memory, streakName, 'streak', ordinal) : null) ??
+    (facts.fastest !== null ? personalRemark(host, memory, facts.fastest, 'fast', ordinal) : null);
+  if (personal !== null) return own(personal);
+  const general = generalRemark(host, memory, 'general', ordinal);
+  if (general !== null && (memory.ownSinceAuto ?? 0) < AUTO_EVERY) return own(general);
+  const auto =
+    (streakName !== null ? autoNameLine(host, bank, memory, streakName, 'streak', ordinal, seed) : null) ??
+    (facts.fastest !== null ? autoNameLine(host, bank, memory, facts.fastest, 'fast', ordinal, seed) : null);
+  if (auto !== null) return { ...auto, memory: { ...auto.memory, ownSinceAuto: 0 } };
+  return general !== null ? own(general) : null;
 }
 
 /**

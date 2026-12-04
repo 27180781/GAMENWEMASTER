@@ -45,9 +45,7 @@ import {
 } from './ambience.ts';
 import {
   emptyHostMemory,
-  generalRemark,
   groupRemark,
-  hostGateOpen,
   introRemark,
   remarkAbout,
   revealRemark,
@@ -606,11 +604,8 @@ function hostRevealEvent(s: DisplayedState, memory: NarrationMemory): NarrationE
   if (!host || s.questionOrdinal <= 0) return null;
   if (s.slideType === 'bet' || s.slideType === 'survey') return null;
   const facts = s.hostFacts ?? { fastest: null, streak: null };
-  const pick =
-    revealRemark(host, s.bank, memory.host, facts, s.questionOrdinal, memory.seed) ??
-    (hostGateOpen(host, memory.host, s.questionOrdinal)
-      ? generalRemark(host, memory.host, 'general', s.questionOrdinal)
-      : null);
+  // הערות הבעלים קודמות לשורת השם האוטומטית (revealRemark).
+  const pick = revealRemark(host, s.bank, memory.host, facts, s.questionOrdinal, memory.seed);
   if (pick === null) return null;
   return { key: 'host', situation: 'host', parts: pick.urls.map((url) => ({ url })), host: pick.memory };
 }

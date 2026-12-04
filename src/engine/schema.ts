@@ -320,6 +320,9 @@ export const functionConfigSchema = z.object({
   screen: z
     .object({
       type: choice({ winners: 'מסך מנצחים', leaderboard: 'טבלת מובילים' }, 'winners'),
+      // מנגינה למסך (בקשת לקוחה 2026-12-04): נבחרת בעורך מהספרייה. חסר = ברירת המחדל
+      // (src/app/screenSound.ts).
+      music: z.object({ src: z.string().optional().default('') }).passthrough().optional().catch(undefined),
     })
     .optional(),
   score: z

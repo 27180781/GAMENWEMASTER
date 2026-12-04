@@ -138,10 +138,41 @@ describe('בחירת ההערה', () => {
 
   it('★ רצף ראוי קודם למהיר ביותר; רצף של 4 אינו ראוי', () => {
     expect([2, 3, 4, 5, 6, 7].map(streakWorthy)).toEqual([false, true, false, true, false, true]);
-    const pick = revealRemark(HOST, BANK, emptyHostMemory(), { fastest: 'דבורה', streak: { name: 'יוסי', count: 3 } }, 1, 0)!;
+    const noGeneral: HostSetting = { ...HOST, remarks: HOST.remarks.filter((r) => r.who !== undefined) };
+    const pick = revealRemark(noGeneral, BANK, emptyHostMemory(), { fastest: 'דבורה', streak: { name: 'יוסי', count: 3 } }, 1, 0)!;
     expect(pick.urls).toEqual(['name-yossi.mp3', 'host_streak_1.mp3']);
-    const fast = revealRemark(HOST, BANK, emptyHostMemory(), { fastest: 'דבורה', streak: { name: 'יוסי', count: 4 } }, 1, 0)!;
+    const fast = revealRemark(noGeneral, BANK, emptyHostMemory(), { fastest: 'דבורה', streak: { name: 'יוסי', count: 4 } }, 1, 0)!;
     expect(fast.urls).toEqual(['name-dvora.mp3', 'host_fast_1.mp3']);
+  });
+
+  it('★ הערות הבעלים קודמות לשורת «המהיר ביותר», שמשתלבת פעם בשלוש הערות (בקשת לקוחה 2026-12-04)', () => {
+    const owner: HostSetting = {
+      frequency: 'high',
+      names: { 'דבורה': 'name-dvora.mp3' },
+      remarks: [1, 2, 3, 4, 5].map((n) => ({ situation: 'general' as const, url: `own-${n}.mp3` })),
+    };
+    let memory = emptyHostMemory();
+    const said: string[] = [];
+    for (let q = 1; q <= 10; q += 1) {
+      const pick = revealRemark(owner, BANK, memory, { fastest: 'דבורה', streak: null }, q, 0);
+      if (pick === null) continue;
+      said.push(pick.urls[pick.urls.length - 1]!);
+      memory = pick.memory;
+    }
+    expect(said).toEqual([
+      'own-1.mp3', 'own-2.mp3', 'own-3.mp3', 'host_fast_1.mp3',
+      'own-4.mp3', 'own-5.mp3',
+      'host_fast_2.mp3', 'host_fast_3.mp3', 'host_fast_4.mp3', 'host_fast_1.mp3',
+    ]);
+  });
+
+  it('★ הערה אישית על המהיר ביותר עדיין קודמת לכול', () => {
+    const owner: HostSetting = {
+      frequency: 'high',
+      names: { 'דבורה': 'name-dvora.mp3' },
+      remarks: [{ situation: 'general', url: 'own-1.mp3' }, { situation: 'fast', who: 'דבורה', url: 'dvora-fast.mp3' }],
+    };
+    expect(revealRemark(owner, BANK, emptyHostMemory(), { fastest: 'דבורה', streak: null }, 1, 0)!.urls).toEqual(['dvora-fast.mp3']);
   });
 
   it('★ התדירות: «מעט» = לפחות 4 שאלות בין הערות', () => {
@@ -163,9 +194,11 @@ describe('בחירת ההערה', () => {
 });
 
 describe('בתוך הבמאי', () => {
-  it('★ אחרי התשובה הנכונה — הערת המנחה במקום תגובת האווירה', () => {
-    const clips = run(reveal(1, 1, { fastest: 'דבורה', streak: null }));
-    expect(clips[1]).toEqual(['score_correct_is.mp3', 'ans1.mp3', 'name-dvora.mp3', 'host_fast_1.mp3']);
+  it('★ אחרי התשובה הנכונה — הערת המנחה במקום תגובת האווירה: קודם הערת הבעלים, אחר כך המהיר ביותר', () => {
+    const facts = { fastest: 'דבורה', streak: null };
+    const clips = run([...reveal(1, 1, facts), ...reveal(2, 2, facts)]);
+    expect(clips[1]).toEqual(['score_correct_is.mp3', 'ans1.mp3', 'general-1.mp3']);
+    expect(clips[3]).toEqual(['score_correct_is.mp3', 'ans1.mp3', 'name-dvora.mp3', 'host_fast_1.mp3']);
   });
 
   it('★ בלי עובדות — הערה כללית, ובפעם הבאה (כשנגמרו) תגובת האווירה הרגילה', () => {

@@ -222,6 +222,7 @@ import {
   screenWinnersTotal,
   type ScreenReveal,
 } from './screenWinners.ts';
+import { screenSlideSoundSrc } from './screenSound.ts';
 import {
   DRAW_HOLD_MS,
   DRAW_LATE_LEAD_MS,
@@ -4144,6 +4145,15 @@ export function GameHost({
     audio.play('winnersList', leadersSoundSrc);
     return () => audio.stop('winnersList');
   }, [leadersOverlay, audio, leadersSoundSrc]);
+
+  // שקופית «מסך» (טבלת מובילים / מסך מנצחים) — המנגינה שלה (screenSound.ts). כשהמנחה
+  // פותח עליה את שכבת המובילים, השכבה מנגנת באותו ערוץ.
+  const screenSoundSrc = stage === 'playing' ? screenSlideSoundSrc(slide, sounds.winnersListMediaSound.src) : '';
+  useEffect(() => {
+    if (screenSoundSrc === '' || leadersOverlay) return;
+    audio.play('winnersList', screenSoundSrc);
+    return () => audio.stop('winnersList');
+  }, [screenSoundSrc, leadersOverlay, audio, state.currentSlideId, state.slideEntry]);
 
   // כיסוי עם צליל משלו ירד (מסך הפתיחה, טבלת המובילים, מסכי הסיום) — צליל
   // הצגת השאלה, אם השאלה עלתה מאחוריו ועדיין במצב "רק עלתה". בלי זה שאלה 1
