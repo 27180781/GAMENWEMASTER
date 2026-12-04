@@ -67,6 +67,15 @@ export function mediaFields(game: GameFile): MediaField[] {
         label: `${n} · מנגינת ההגרלה`,
       });
     }
+    // המנגינה של «מסך מנצחים» / «טבלת מובילים» בשקופית פונקציה (function.screen.music).
+    const screenMusic = slide.type === 'function' ? slide.function?.screen?.music : undefined;
+    if (screenMusic) {
+      fields.push({
+        get: () => screenMusic.src ?? '',
+        set: (v) => (screenMusic.src = v),
+        label: `${n} · מנגינת המסך`,
+      });
+    }
     // תמונת הפרס של שקופית «הגרלה» (function.draw.prizeImage) — נטענת מראש וממופה בחבילה.
     const prizeImage = slide.type === 'function' ? slide.function?.draw?.prizeImage : undefined;
     if (prizeImage) {
