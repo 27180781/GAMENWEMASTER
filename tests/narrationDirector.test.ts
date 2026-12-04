@@ -1926,3 +1926,67 @@ describe('שקופית טקסט ושקופית הגרלה', () => {
     expect(clipsOf([draw({ revealed: 2, winnerName: 'דנה' })])).toEqual([[]]);
   });
 });
+
+describe('דו־קרב', () => {
+  const host = { frequency: 'normal' as const, names: { דנה: 'dana.mp3', יוסי: 'yossi.mp3' }, remarks: [] };
+  const opening = (d: Partial<NarrationDrawView>, over: Partial<DisplayedState> = {}) =>
+    base({
+      bank: AMB_BANK,
+      slideType: 'function',
+      votable: false,
+      questionOrdinal: 0,
+      functionAction: 'draw',
+      questionClip: null,
+      draw: { revealed: 0, spinning: false, late: false, justRevealed: false, winnerName: null, noCongrats: true, duel: true, ...d },
+      ...over,
+    });
+
+  it('★ פתיחה: «דו־קרב!», שמות המתמודדים בלי «מזל טוב», ו«הקרב מתחיל» אחרי השני', () => {
+    const clips = clipsOf([
+      opening({}, { host }),
+      opening({ revealed: 1, justRevealed: true, winnerName: 'דנה' }, { host }),
+      opening({ revealed: 2, justRevealed: true, winnerName: 'יוסי' }, { host }),
+    ]);
+    expect(clips[0]).toEqual(['duel_intro_1.mp3']);
+    expect(clips[1]).toEqual(['dana.mp3']);
+    expect(clips[2]).toEqual(['yossi.mp3', 'duel_ready.mp3']);
+  });
+
+  it('בנק שלא הוקלט עם משפטי הקרב — «הגרלה!» כמו קודם', () => {
+    const bank = new Proxy({}, { get: (_t, key: string) => (key.startsWith('duel_') ? undefined : `${key}.mp3`) }) as Record<string, string>;
+    expect(clipsOf([opening({}, { bank })])[0]).toEqual(['amb_raffle_1.mp3']);
+  });
+
+  const round = (duel: Partial<NonNullable<DisplayedState['duel']>>, over: Partial<DisplayedState> = {}) =>
+    base({
+      bank: AMB_BANK,
+      host,
+      duel: { round: 2, rounds: 3, roundWinner: null, champion: null, loserRemoved: false, ...duel },
+      ...over,
+    });
+
+  it('★ «סיבוב שני בדו־קרב» במקום «שאלה מספר N»', () => {
+    expect(clipsOf([round({}, { questionShown: true })])[0]).toEqual(['duel_round_2.mp3', 'q1.mp3']);
+    expect(clipsOf([round({ round: 1, rounds: 1 }, { questionShown: true })])[0]).toEqual(['duel_round_single.mp3', 'q1.mp3']);
+  });
+
+  const revealed = { questionShown: true, phase: 'results' as const, answersShown: 2, revealCorrect: true };
+
+  it('★ אחרי החשיפה: מי לקח את הסיבוב, במקום תגובת האווירה', () => {
+    const [d] = runSteps([round({ roundWinner: 'דנה' }, revealed)]);
+    expect(d!.clips.slice(-2)).toEqual(['dana.mp3', 'duel_round_to.mp3']);
+    const [none] = runSteps([round({ roundWinner: '' }, revealed)]);
+    expect(none!.clips.at(-1)).toBe('duel_round_none.mp3');
+    const [noName] = runSteps([round({ roundWinner: 'רותי' }, revealed)]);
+    expect(noName!.clips.at(-1)).toBe('duel_round_point.mp3');
+  });
+
+  it('★ השאלה המכריעה: המנצח, «מזל טוב», והמפסיד שיוצא; תיקו', () => {
+    const [d] = runSteps([round({ roundWinner: 'יוסי', champion: 'יוסי', loserRemoved: true }, revealed)]);
+    expect(d!.clips.slice(-4)).toEqual(['yossi.mp3', 'duel_champion_named.mp3', 'duel_champion_congrats_1.mp3', 'duel_loser_out.mp3']);
+    const [anon] = runSteps([round({ roundWinner: 'רותי', champion: 'רותי' }, revealed)]);
+    expect(anon!.clips.slice(-2)).toEqual(['duel_champion.mp3', 'duel_champion_congrats_1.mp3']);
+    const [tie] = runSteps([round({ roundWinner: '', champion: '' }, revealed)]);
+    expect(tie!.clips.at(-1)).toBe('duel_tie.mp3');
+  });
+});

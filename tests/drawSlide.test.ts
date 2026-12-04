@@ -94,6 +94,7 @@ describe('drawConfigOf — ההגדרות מהבונה', () => {
       rule: 'each',
       task: '',
       mystery: false,
+      prizeImage: '',
     });
   });
 
@@ -496,5 +497,16 @@ describe('טקסט לפני ההגרלה ונקודות במשחק', () => {
     expect(drawPrizeLine('שובר', 20)).toBe('שובר + 20 נקודות');
     expect(drawPrizeLine('', 30)).toBe('30 נקודות במשחק');
     expect(drawPrizeLine('', 0)).toBe('');
+  });
+});
+
+describe('תמונת הפרס (prizeImage)', () => {
+  it('נקראת מ-{ src }, וערך פגום = בלי', async () => {
+    const { drawConfigOf } = await import('../src/app/drawSlide.ts');
+    const slide = (draw: unknown) =>
+      ({ type: 'function', function: { action: 'draw', draw } }) as unknown as Parameters<typeof drawConfigOf>[0];
+    expect(drawConfigOf(slide({ mystery: true, prizeImage: { src: ' https://x/p.png ' } }))!.prizeImage).toBe('https://x/p.png');
+    expect(drawConfigOf(slide({ prizeImage: 'nope' }))!.prizeImage).toBe('');
+    expect(drawConfigOf(slide({}))!.prizeImage).toBe('');
   });
 });

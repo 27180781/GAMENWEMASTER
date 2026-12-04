@@ -1,0 +1,263 @@
+/* ---- «קופסת הפתעה» (MysteryBox.tsx) ---- */
+.mbox {
+  --mbox-color: var(--draw-main, var(--prize-main, #b3262f));
+  --mbox-gold: #ffd23f;
+  position: relative;
+  width: var(--mbox-s, 260px);
+  height: var(--mbox-s, 260px);
+  flex: none;
+}
+.mbox-gift {
+  position: absolute;
+  inset: 0;
+}
+.mbox--closed .mbox-gift {
+  animation: mbox-wiggle 2.6s ease-in-out infinite;
+  transform-origin: 50% 100%;
+}
+
+/* גוף הקופסה */
+.mbox-body {
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  bottom: 2%;
+  height: 58%;
+  border-radius: calc(var(--mbox-s, 260px) * 0.04);
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.22), transparent 30%, transparent 70%, rgba(0, 0, 0, 0.28)),
+    linear-gradient(180deg, color-mix(in srgb, var(--mbox-color) 88%, #fff), color-mix(in srgb, var(--mbox-color) 75%, #000));
+  box-shadow:
+    0 calc(var(--mbox-s, 260px) * 0.06) calc(var(--mbox-s, 260px) * 0.14) rgba(0, 0, 0, 0.5),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.12);
+}
+/* המכסה */
+.mbox-lid {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  top: 28%;
+  height: 16%;
+  border-radius: calc(var(--mbox-s, 260px) * 0.04);
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.18), transparent 30%, transparent 70%, rgba(0, 0, 0, 0.24)),
+    linear-gradient(180deg, color-mix(in srgb, var(--mbox-color) 80%, #fff), var(--mbox-color));
+  box-shadow: 0 calc(var(--mbox-s, 260px) * 0.03) calc(var(--mbox-s, 260px) * 0.05) rgba(0, 0, 0, 0.45);
+  transform-origin: 12% 100%;
+}
+.mbox-ribbon {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 16%;
+  transform: translateX(-50%);
+  background: linear-gradient(90deg, #d9a400, var(--mbox-gold) 45%, #fff3b0 55%, #d9a400);
+}
+.mbox-body::after {
+  /* הסרט האופקי שמסביב לגוף */
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 38%;
+  height: 14%;
+  background: linear-gradient(180deg, #d9a400, var(--mbox-gold) 45%, #fff3b0 55%, #d9a400);
+  opacity: 0.95;
+}
+/* הפפיון */
+.mbox-bow {
+  position: absolute;
+  bottom: 88%;
+  width: 30%;
+  height: 120%;
+  border: calc(var(--mbox-s, 260px) * 0.035) solid var(--mbox-gold);
+  border-radius: 50% 50% 10% 50%;
+  box-sizing: border-box;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.35));
+}
+.mbox-bow--l {
+  right: 50%;
+  transform: rotate(-28deg);
+  transform-origin: 100% 100%;
+}
+.mbox-bow--r {
+  left: 50%;
+  border-radius: 50% 50% 50% 10%;
+  transform: rotate(28deg);
+  transform-origin: 0 100%;
+}
+.mbox-knot {
+  position: absolute;
+  bottom: 70%;
+  left: 50%;
+  width: 14%;
+  height: 50%;
+  transform: translateX(-50%);
+  border-radius: 30%;
+  background: radial-gradient(circle at 40% 35%, #fff3b0, var(--mbox-gold) 55%, #d9a400);
+}
+/* נצנוצים וסימן השאלה */
+.mbox-spark {
+  position: absolute;
+  color: #fff3b0;
+  font-size: calc(var(--mbox-s, 260px) * 0.12);
+  text-shadow: 0 0 12px var(--mbox-gold);
+  opacity: 0;
+  animation: mbox-twinkle 2.2s ease-in-out infinite;
+}
+.mbox-spark--1 {
+  top: 6%;
+  right: 2%;
+}
+.mbox-spark--2 {
+  top: 46%;
+  left: -4%;
+  animation-delay: 0.7s;
+}
+.mbox-spark--3 {
+  bottom: 4%;
+  right: -2%;
+  animation-delay: 1.4s;
+}
+.mbox-q {
+  position: absolute;
+  left: 50%;
+  bottom: 10%;
+  transform: translateX(-50%);
+  font-size: calc(var(--mbox-s, 260px) * 0.2);
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 3px 10px rgba(0, 0, 0, 0.6);
+  margin-left: calc(var(--mbox-s, 260px) * 0.2);
+}
+
+/* הפתיחה */
+.mbox--open .mbox-lid {
+  animation: mbox-lid-off 0.9s cubic-bezier(0.3, 1.2, 0.5, 1) forwards;
+}
+.mbox--open .mbox-body {
+  animation: mbox-sink 0.7s ease-in 0.55s forwards;
+}
+.mbox-reveal {
+  position: absolute;
+  inset: -12%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+}
+.mbox-rays {
+  position: absolute;
+  inset: -20%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, rgba(255, 243, 176, 0.85), rgba(255, 210, 63, 0.35) 35%, transparent 62%),
+    repeating-conic-gradient(rgba(255, 210, 63, 0.38) 0 9deg, transparent 9deg 22deg);
+  -webkit-mask-image: radial-gradient(circle, #000 35%, transparent 70%);
+  mask-image: radial-gradient(circle, #000 35%, transparent 70%);
+  opacity: 0;
+  animation:
+    mbox-rays-in 0.6s ease-out 0.4s forwards,
+    mbox-spin 14s linear 0.4s infinite;
+}
+.mbox-prize {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transform: translateY(25%) scale(0.15);
+  animation: mbox-prize-up 0.8s cubic-bezier(0.2, 1.5, 0.4, 1) 0.6s forwards;
+}
+.mbox-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: calc(var(--mbox-s, 260px) * 0.06);
+  box-shadow:
+    0 0 0 calc(var(--mbox-s, 260px) * 0.02) var(--mbox-gold),
+    0 calc(var(--mbox-s, 260px) * 0.06) calc(var(--mbox-s, 260px) * 0.18) rgba(0, 0, 0, 0.55);
+  background: rgba(0, 0, 0, 0.25);
+}
+.mbox-text {
+  max-width: 100%;
+  padding: 0.3em 0.6em;
+  border-radius: 0.5em;
+  font-size: calc(var(--mbox-s, 260px) * 0.16);
+  font-weight: 900;
+  line-height: 1.15;
+  text-align: center;
+  color: var(--draw-text, var(--prize-text, #fff));
+  background: var(--mbox-color);
+  border: calc(var(--mbox-s, 260px) * 0.02) solid var(--mbox-gold);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+  overflow-wrap: anywhere;
+}
+
+@keyframes mbox-wiggle {
+  0%,
+  62%,
+  100% {
+    transform: rotate(0) scale(1);
+  }
+  66% {
+    transform: rotate(-7deg) scale(1.04);
+  }
+  72% {
+    transform: rotate(6deg) scale(1.06);
+  }
+  78% {
+    transform: rotate(-4deg) scale(1.04);
+  }
+  84% {
+    transform: rotate(2deg) scale(1.02);
+  }
+}
+@keyframes mbox-twinkle {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.4) rotate(0);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1) rotate(45deg);
+  }
+}
+@keyframes mbox-lid-off {
+  0% {
+    transform: none;
+  }
+  25% {
+    transform: translateY(-6%) rotate(4deg);
+  }
+  100% {
+    transform: translate(-40%, -320%) rotate(-48deg);
+    opacity: 0;
+  }
+}
+@keyframes mbox-sink {
+  to {
+    transform: translateY(30%) scale(0.85);
+    opacity: 0;
+  }
+}
+@keyframes mbox-rays-in {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes mbox-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes mbox-prize-up {
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

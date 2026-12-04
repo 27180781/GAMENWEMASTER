@@ -26,6 +26,8 @@ import {
   AMB_NONE_CORRECT,
   AMB_RAFFLE,
   AMB_DRAW_CONGRATS,
+  AMB_DUEL_CONGRATS,
+  AMB_DUEL_INTRO,
   AMB_READY_LOBBY,
   AMB_READY_START,
   CLOSE_RACE_RATIO,
@@ -93,6 +95,25 @@ export interface NarrationDrawView {
   winnerName: string | null;
   /** «שאלת פרס»: מי שהוגרל עוד לא זכה — רק השם, בלי «מזל טוב». */
   noCongrats?: boolean;
+  /** שקופית «דו־קרב»: המוגרלים הם שני המתמודדים (פתיחה משלה, ו«הקרב מתחיל» אחרי השני). */
+  duel?: boolean;
+}
+
+/**
+ * שאלה שהיא סיבוב בדו־קרב (src/app/duel.ts): ה-host מחשב מ-DuelQuestionView, הבמאי
+ * מחליט מה לומר — «סיבוב שני בדו־קרב» במקום «שאלה מספר N», ואחרי חשיפת התשובה מי לקח
+ * את הסיבוב, ובשאלה שהכריעה מי ניצח (או תיקו).
+ */
+export interface NarrationDuelView {
+  /** 1-based. */
+  round: number;
+  rounds: number;
+  /** אחרי החשיפה: מי לקח ('' = אף אחד); null = עוד לא נחשף. */
+  roundWinner: string | null;
+  /** אחרי החשיפה של השאלה המכריעה: שם המנצח ('' = תיקו); null = עוד לא. */
+  champion: string | null;
+  /** המפסיד הוסר מהמשחק. */
+  loserRemoved: boolean;
 }
 
 /** דירוג קבוצה אחת למסך הקבוצות (ה-host מחשב, הבמאי רק מחליט מה לומר). */
@@ -166,6 +187,8 @@ export interface DisplayedState {
   functionAction: 'api' | 'screen' | 'score' | 'players' | 'draw' | null;
   /** שקופית הגרלה: מצב ההגרלה (null בכל שקופית אחרת). */
   draw?: NarrationDrawView | null;
+  /** שאלה שהיא סיבוב בדו־קרב (null / חסר בכל שקופית אחרת). */
+  duel?: NarrationDuelView | null;
   /** האם פעולת הפונקציה כבר בוצעה (ה-host כתב functionDetail). */
   functionDone: boolean;
   /** כמה משתתפים נשארו מחוברים אחרי ההסרה; null/0 = לא ידוע. */
@@ -351,6 +374,7 @@ function signatureOf(s: DisplayedState): string {
     // הגרלה: תחילת סיבוב, השניות האחרונות שלו והחשיפה (לא סוף ההשהיה שאחריה, כדי
     // ש«מזל טוב» לא ייקטע כשהסיבוב נסגר).
     s.draw ? `${s.draw.revealed}${s.draw.spinning ? 's' : ''}${s.draw.late ? 'l' : ''}` : '-',
+    s.duel ? `d${s.duel.round}${s.duel.roundWinner !== null ? 'r' : ''}${s.duel.champion !== null ? 'c' : ''}` : '-',
   ].join('|');
 }
 
@@ -464,6 +488,51 @@ function howtoKey(mode: DisplayedState['voteMode']): string | null {
   if (mode === 'phones') return 'flow_howto_phones';
   if (mode === 'both') return 'flow_howto_both';
   return null;
+}
+
+/** האם לפחות אחד מהמפתחות הוקלט בבנק. */
+function hasAnyKey(bank: Record<string, string>, keys: readonly string[]): boolean {
+  return keys.some((k) => (bank[k] ?? '') !== '');
+}
+
+/** «סיבוב ראשון בדו־קרב!» … «סיבוב חמישי…», או «שאלת הדו־קרב!» בקרב של שאלה אחת. */
+export function duelRoundKey(d: Pick<NarrationDuelView, 'round' | 'rounds'>): string | null {
+  if (d.rounds <= 1) return 'duel_round_single';
+  return d.round >= 1 && d.round <= 5 ? `duel_round_${d.round}` : null;
+}
+
+/**
+ * אחרי חשיפת התשובה בסיבוב של דו־קרב: בשאלה שהכריעה — «[שם] ניצח בדו־קרב! מזל טוב!»
+ * (בלי קטע לשם: «יש לנו מנצח בדו־קרב!»), או «תיקו!»; בסיבוב רגיל — «[שם] לוקח את
+ * הסיבוב!» (בלי שם: «יש נקודה בדו־קרב!»), או שאף אחד לא צדק. null כשאין מה לומר
+ * (אינה שאלת קרב, עוד לא הוכרעה, או שאף מפתח לא הוקלט בבנק — ואז נשארת תגובת האווירה).
+ */
+function duelResultEvent(s: DisplayedState): NarrationEvent | null {
+  const d = s.duel;
+  if (!d || d.roundWinner === null) return null;
+  const nameClip = (name: string): string | undefined => (name !== '' ? s.host?.names[name] : undefined);
+  let parts: NarrationPart[];
+  if (d.champion !== null) {
+    if (d.champion === '') {
+      parts = ['duel_tie'];
+    } else {
+      const clip = nameClip(d.champion);
+      parts = [
+        ...(clip ? [{ url: clip }, 'duel_champion_named'] : ['duel_champion']),
+        { variants: AMB_DUEL_CONGRATS },
+        ...(d.loserRemoved ? ['duel_loser_out'] : []),
+      ];
+    }
+  } else if (d.roundWinner === '') {
+    parts = ['duel_round_none'];
+  } else {
+    const clip = nameClip(d.roundWinner);
+    parts = clip ? [{ url: clip }, 'duel_round_to'] : ['duel_round_point'];
+  }
+  // בנק שעוד לא הוקלט עם משפטי הקרב: שם לבדו בלי משפט נשמע מוזר, ולכן שותקים כאן.
+  const anyRecorded = parts.some((p) => typeof p === 'string' && (s.bank[p] ?? '') !== '');
+  if (!anyRecorded) return null;
+  return { key: d.champion !== null ? 'duel:final' : 'duel:round', parts };
 }
 
 /** הכרזת התשובה הנכונה (הטבלה ב-2.1, שורת "התשובה הנכונה נחשפה"). */
@@ -817,15 +886,22 @@ function candidates(s: DisplayedState, memory: NarrationMemory): NarrationEvent[
       const d = s.draw;
       // לפני הזוכה הראשון: הטקסט שנכתב להגרלה (קטע השקופית), ובלעדיו «הגרלה!».
       if (d.revealed === 0 && !d.spinning) {
+        // דו־קרב: «דו־קרב! שני משתתפים יתמודדו ראש בראש» (בנק ישן בלעדיו: «הגרלה!»).
+        const intro = d.duel === true && hasAnyKey(s.bank, AMB_DUEL_INTRO) ? AMB_DUEL_INTRO : AMB_RAFFLE;
         events.push({
           key: 'fn:draw:intro',
-          parts: [s.questionClip ? { url: s.questionClip } : { variants: AMB_RAFFLE }],
+          parts: [s.questionClip ? { url: s.questionClip } : { variants: intro }],
         });
       }
       if (d.spinning && d.late) events.push({ key: `fn:draw:late:${d.revealed + 1}`, parts: ['amb_draw_lands'] });
       if (d.justRevealed && d.revealed > 0) {
         const name = d.winnerName !== null ? s.host?.names[d.winnerName] : undefined;
-        const parts = [...(name ? [{ url: name }] : []), ...(d.noCongrats ? [] : [{ variants: AMB_DRAW_CONGRATS }])];
+        const parts: NarrationPart[] = [
+          ...(name ? [{ url: name }] : []),
+          ...(d.noCongrats ? [] : [{ variants: AMB_DRAW_CONGRATS }]),
+          // דו־קרב: אחרי המתמודד השני — «הקרב מתחיל!».
+          ...(d.duel === true && d.revealed === 2 ? ['duel_ready'] : []),
+        ];
         if (parts.length > 0) events.push({ key: `fn:draw:won:${d.revealed}`, parts });
       }
     } else if (s.functionAction === 'players') {
@@ -853,8 +929,12 @@ function candidates(s: DisplayedState, memory: NarrationMemory): NarrationEvent[
     const ambience = questionAmbience(s, memory);
     if (ambience !== null) events.push(ambience);
     const parts: NarrationPart[] = [];
+    const duelRound = s.duel ? duelRoundKey(s.duel) : null;
     if (s.slideType === 'bet') {
       parts.push('bet_round');
+    } else if (duelRound !== null && s.bank[duelRound]) {
+      // סיבוב בדו־קרב: «סיבוב שני בדו־קרב!» במקום «שאלה מספר N».
+      parts.push(duelRound);
     } else if (s.announceQuestionNumber && s.questionOrdinal > 0) {
       parts.push('flow_question_number', ...numberClipKeys(s.questionOrdinal, 'f'));
     }
@@ -891,10 +971,14 @@ function candidates(s: DisplayedState, memory: NarrationMemory): NarrationEvent[
   if (s.phase === 'results' && s.revealCorrect) {
     const parts = correctParts(s);
     if (parts.length > 0) events.push({ key: 'correct', parts });
+    // סיבוב בדו־קרב: מי לקח אותו או מי ניצח — במקום תגובת האווירה ובמקום הערת המנחה.
+    const duel = duelResultEvent(s);
     // המנחה האינטראקטיבי: רצף או המהיר ביותר, ובלעדיהם הערה כללית — במקום תגובת
     // האווירה הרגילה, כדי שאחרי התשובה הנכונה יישמע משפט אחד ולא שניים.
-    const host = hostRevealEvent(s, memory);
-    if (host !== null) {
+    const host = duel === null ? hostRevealEvent(s, memory) : null;
+    if (duel !== null) {
+      events.push(duel);
+    } else if (host !== null) {
       events.push(host);
     } else {
       const reaction = reactionEvent(s);

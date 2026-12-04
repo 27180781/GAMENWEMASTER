@@ -16,6 +16,7 @@ import { wheelStopAngle } from '../app/drawSlide.ts';
 import type { SoundPlan } from '../app/winnersSynth.ts';
 import { spinSchedule } from './RaffleOverlay.tsx';
 import { WinnersSoundContext } from './winners/soundContext.ts';
+import { MysteryBox } from './MysteryBox.tsx';
 import './draw.css';
 import './prize.css';
 
@@ -272,6 +273,15 @@ export function DrawScreen({
   // קופסת הפתעה: בהגרלה רגילה הפרס נחשף כשהזוכה על המסך; בשאלת פרס רק בשאלה עצמה.
   const prizeHidden = view.mystery === true && (isQuestion || isFirst || spin !== null || last === null);
   const duel = view.duel;
+  const prizeImage = view.prizeImage !== undefined && view.prizeImage !== '' ? view.prizeImage : '';
+  // ליד הזוכה: הקופסה נפתחת אל תמונת הפרס (בשאלת פרס היא נשארת סגורה עד השאלה), ובלי
+  // קופסה תמונת הפרס כמו שהיא.
+  const wonAside =
+    duel !== undefined ? null : view.mystery === true ? (
+      <MysteryBox open={!isQuestion && !isFirst} size={400} image={prizeImage} label={view.prize} />
+    ) : prizeImage !== '' ? (
+      <img className="draw-prize-img" src={prizeImage} alt={view.prize !== '' ? view.prize : 'הפרס'} draggable={false} />
+    ) : null;
   const title =
     duel !== undefined
       ? '⚔️ דו־קרב!'
@@ -324,6 +334,7 @@ export function DrawScreen({
               <NamesSpin key={spin.run} spin={spin} onDone={onDone} />
             )
           ) : last !== null ? (
+            <div className={wonAside !== null ? 'draw-won-row' : 'draw-won-solo'}>
             <div className="draw-names draw-names--done">
               <div className="draw-winner-label">
                 {duel !== undefined
@@ -346,9 +357,21 @@ export function DrawScreen({
               )}
               {view.task !== undefined && view.task !== '' && <div className="draw-task">המשימה: {view.task}</div>}
             </div>
+            {wonAside}
+            </div>
           ) : (
-            <div className="draw-idle">
+            <div className={`draw-idle${duel === undefined && (view.mystery === true || prizeImage !== '') ? ' draw-idle--compact' : ''}`}>
               {view.text !== undefined && view.text !== '' && <div className="draw-announce">{view.text}</div>}
+              {duel === undefined && view.mystery === true ? (
+                <div className="draw-idle-box">
+                  <MysteryBox open={false} size={isFirst ? 360 : 280} />
+                </div>
+              ) : (
+                duel === undefined &&
+                prizeImage !== '' && (
+                  <img className="draw-prize-img draw-prize-img--idle" src={prizeImage} alt={view.prize !== '' ? view.prize : 'הפרס'} draggable={false} />
+                )
+              )}
               {!isFirst && (
                 <>
                   <div className="draw-idle-count">{view.poolSize}</div>

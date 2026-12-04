@@ -117,6 +117,7 @@ export function duelDrawConfig(cfg: DuelConfig): DrawConfig {
     rule: 'each',
     task: '',
     mystery: false,
+    prizeImage: '',
     duel: { rounds: cfg.rounds, bonusPoints: cfg.bonusPoints },
   };
 }

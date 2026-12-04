@@ -7,6 +7,7 @@
 
 import { useMemo, type CSSProperties } from 'react';
 import { prizeLine, prizeRuleLine, type PrizeQuestionView } from '../app/prizeQuestion.ts';
+import { MysteryBox } from './MysteryBox.tsx';
 import './prize.css';
 
 export function PrizeBanner({
@@ -38,7 +39,14 @@ export function PrizeBanner({
         <div className={`prize-card${won ? ' prize-card--won' : ' prize-card--lost'}`}>
           {won ? (
             <>
-              {view.mystery && <div className="prize-box prize-box--open" aria-hidden="true">🎁</div>}
+              {view.mystery ? (
+                <div className="prize-card-box">
+                  <MysteryBox open size={190} image={view.prizeImage} label={view.prize} />
+                </div>
+              ) : (
+                view.prizeImage !== undefined &&
+                view.prizeImage !== '' && <img className="prize-card-img" src={view.prizeImage} alt={line !== '' ? line : 'הפרס'} draggable={false} />
+              )}
               <div className="prize-card-names">{view.winners!.join(' · ')}</div>
               <div className="prize-card-line">
                 {view.winners!.length > 1 ? 'זכו' : 'זוכה'} {line !== '' ? `ב${line}` : 'בפרס'}!
@@ -46,7 +54,11 @@ export function PrizeBanner({
             </>
           ) : (
             <>
-              {view.mystery && <div className="prize-box" aria-hidden="true">🎁</div>}
+              {view.mystery && (
+                <div className="prize-card-box">
+                  <MysteryBox open={false} size={130} />
+                </div>
+              )}
               <div className="prize-card-line">
                 {view.challenge === 'first' ? 'אף אחד לא ענה נכון' : 'הפעם לא'}
                 {view.mystery ? ' · הפרס נשאר בקופסה' : ''}

@@ -100,6 +100,8 @@ export interface PrizeQuestionView {
   bonusPoints: number;
   /** קופסת הפתעה: הפרס מוסתר עד שמישהו זוכה. */
   mystery: boolean;
+  /** תמונת הפרס (חסר = בלי). */
+  prizeImage?: string;
   /** השמות של מי שעונה (רק ב-"question"). */
   players: string[];
   /** null — ההצבעה עוד לא הוכרעה; [] — אף אחד לא זכה; אחרת שמות הזוכים. */

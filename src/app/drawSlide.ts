@@ -37,6 +37,8 @@
  *     שעונה נכון זוכה.
  *   • "task" — מי שהוגרל מקבל משימה (task, למשל «לשיר שיר חנוכה») שמוצגת מתחת לשמו.
  *   • mystery — «קופסת הפתעה»: הפרס מוסתר בקופסה ונחשף רק ברגע הזכייה.
+ *   • prizeImage — { src }: תמונת הפרס. עם mystery היא בתוך הקופסה ונחשפת כשהיא נפתחת
+ *     (MysteryBox.tsx); בלעדיו היא מוצגת ליד הפרס ובכרטיס הזוכה.
  * חסר או לא מוכר = "none" ובלי קופסה, כך שקובץ ישן מתנהג בדיוק כמו קודם.
  *
  * הזוכה נבחר *לפני* האנימציה, בהגרלה אחת הוגנת; האנימציה היא תצוגה בלבד (כמו
@@ -82,6 +84,8 @@ export interface DrawConfig {
   task: string;
   /** קופסת הפתעה: הפרס מוסתר עד הזכייה. */
   mystery: boolean;
+  /** תמונת הפרס ('' = בלי). */
+  prizeImage: string;
   /** שקופית «דו־קרב» (duel.ts): ההגרלה בוחרת את שני המתמודדים, והפרס בסוף הקרב. */
   duel?: { rounds: number; bonusPoints: number };
 }
@@ -146,6 +150,7 @@ export function drawConfigOf(slide: Slide | null | undefined): DrawConfig | null
     rule: raw.rule === 'fastest' ? 'fastest' : 'each',
     task: typeof raw.task === 'string' ? raw.task.trim().slice(0, DRAW_TASK_MAX) : '',
     mystery: raw.mystery === true,
+    prizeImage: musicSrcOf(raw.prizeImage),
   };
 }
 
@@ -530,6 +535,8 @@ export interface DrawView {
   task?: string;
   /** קופסת הפתעה: הפרס מוסתר עד הזכייה. */
   mystery?: boolean;
+  /** תמונת הפרס (חסר = בלי). */
+  prizeImage?: string;
   /** שקופית «דו־קרב»: כמה סיבובים ומה הבונוס לזוכה (המוגרלים הם המתמודדים). */
   duel?: { rounds: number; bonusPoints: number };
   /** הזוכים שכבר נחשפו (בלי זה שהסיבוב שלו רץ). */

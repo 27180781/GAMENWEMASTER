@@ -387,6 +387,11 @@ export const functionConfigSchema = z.object({
       rule: choice({ each: 'כל מוגרל שצדק זוכה', fastest: 'ראש בראש: רק המהיר שצדק' }, 'each').catch('each'),
       task: z.string().optional().default('').catch(''),
       mystery: z.boolean().optional().default(false).catch(false),
+      /**
+       * תמונת הפרס (בקשת לקוחה של האקסטרים 2026-12-03 דרך נסים: «קופסת הפתעה אמיתית שאח"כ מתחלפת
+       * לתמונה של הפרס»): עם mystery היא בתוך הקופסה ונחשפת כשהקופסה נפתחת; בלעדיו היא מוצגת ליד הפרס.
+       */
+      prizeImage: z.object({ src: z.string().optional().default('') }).passthrough().optional().catch(undefined),
     })
     .passthrough()
     .optional(),

@@ -1334,6 +1334,7 @@ export function GameHost({
       ...(drawCfg.challenge === 'question' && drawCfg.rule === 'fastest' ? { rule: 'fastest' as const } : {}),
       ...(drawCfg.challenge === 'task' && drawCfg.task !== '' ? { task: drawCfg.task } : {}),
       ...(drawCfg.mystery ? { mystery: true } : {}),
+      ...(drawCfg.prizeImage !== '' ? { prizeImage: drawCfg.prizeImage } : {}),
       ...(drawCfg.duel !== undefined ? { duel: drawCfg.duel } : {}),
       winners: shown.map((w) => person(w.id, w.group)),
       spin: spinning
@@ -1348,7 +1349,7 @@ export function GameHost({
     };
     // drawPoolNow.length מספיק: הרשימה עצמה נבנית מחדש בכל רינדור
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drawCfg?.style, drawCfg?.playSound, drawCfg?.musicSrc, drawCfg?.prize, drawCfg?.text, drawCfg?.challenge, drawCfg?.rule, drawCfg?.task, drawCfg?.mystery, drawCfg?.duel?.rounds, drawCfg?.duel?.bonusPoints, drawTotalNow, drawGroupNow, drawCfg?.bonusPoints, drawPoolNow.length, drawHere, drawSpin, drawSpinning, nameOf]);
+  }, [drawCfg?.style, drawCfg?.playSound, drawCfg?.musicSrc, drawCfg?.prize, drawCfg?.text, drawCfg?.challenge, drawCfg?.rule, drawCfg?.task, drawCfg?.mystery, drawCfg?.prizeImage, drawCfg?.duel?.rounds, drawCfg?.duel?.bonusPoints, drawTotalNow, drawGroupNow, drawCfg?.bonusPoints, drawPoolNow.length, drawHere, drawSpin, drawSpinning, nameOf]);
   /** מה הקריין צריך לדעת על ההגרלה שמוצגת (narrationDirector, NarrationDrawView). */
   const drawNarration: NarrationDrawView | null = useMemo(() => {
     if (drawCfg === null) return null;
@@ -1364,9 +1365,10 @@ export function GameHost({
       winnerName: last !== undefined ? nameOf(last.id) : null,
       // בשאלת פרס המוגרל עוד לא זכה — הקריין אומר את שמו, בלי «מזל טוב».
       ...(drawAwardsNow(drawCfg) ? {} : { noCongrats: true }),
+      ...(drawCfg.duel !== undefined ? { duel: true } : {}),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drawCfg !== null, drawCfg?.challenge, drawHere, drawSpin, drawSpinning, drawMark, nameOf]);
+  }, [drawCfg !== null, drawCfg?.challenge, drawCfg?.duel !== undefined, drawHere, drawSpin, drawSpinning, drawMark, nameOf]);
   /** המעברים האוטומטיים ממתינים לחשיפה במסך המנצחים ולהגרלה שעוד לא הסתיימה. */
   const autoRevealPending = screenRevealPending || drawIsPending;
   const autoHoldMs = screenHoldMs + drawHoldMs;
@@ -1401,6 +1403,7 @@ export function GameHost({
       prize: cfg.prize,
       bonusPoints: cfg.bonusPoints,
       mystery: cfg.mystery,
+      ...(cfg.prizeImage !== '' ? { prizeImage: cfg.prizeImage } : {}),
       players: (prizePlayers ?? []).map((id) => nameOf(id)),
       winners: prizeDecided ? (prizeWonIds ?? []).map((w) => nameOf(w.id)) : null,
     };
@@ -3706,6 +3709,16 @@ export function GameHost({
       championShown,
       functionAction: narrationFunctionAction(s),
       draw: drawNarration,
+      duel:
+        duelView !== null
+          ? {
+              round: duelView.round,
+              rounds: duelView.rounds,
+              roundWinner: duelView.roundWinner,
+              champion: duelView.champion,
+              loserRemoved: duelView.loserRemoved !== null,
+            }
+          : null,
       // רק תוצאה של *השקופית הזאת* נחשבת "הפעולה בוצעה" — אחרת שקופית הישרדות
       // שנייה הייתה מכריזה מיד את המספר שנשאר מהשקופית הקודמת.
       functionDone: functionDetail !== '' && functionDetailSlide === state.currentSlideId,
@@ -3759,6 +3772,7 @@ export function GameHost({
     functionDetail,
     functionDetailSlide,
     drawNarration,
+    duelView,
     connectedIds,
     lobbyElapsedMs,
     narrationQuestionTotal,
