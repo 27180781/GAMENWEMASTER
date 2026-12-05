@@ -152,6 +152,15 @@
     0 18px 40px rgba(0, 0, 0, 0.5);
 }
 
+/* שאלת דאבל: הזהב שלה הוא תמונת רקע (מדרג עם ברק), והצינור למעלה מחליף את
+   תמונת הרקע, כך שנשאר כתב חום כהה על רקע כהה (נסים, 2026-12-05: «לא רואים את
+   הכיתוב»). כאן היא צינור ניאון כמו שאר התוויות, עם כתב זהב זוהר. */
+.game-root[data-visual-theme='neondraw'] .q-mode-pill--double {
+  color: #ffe27a;
+  text-shadow: 0 0 6px rgba(255, 200, 40, 0.75), 0 0 16px rgba(255, 170, 0, 0.45);
+  animation: qpop 0.4s ease both;
+}
+
 .game-root[data-visual-theme='neondraw'] :is(.lobby-join-code, .q-count-num, .q-count-track) {
   border-color: var(--vt-neon-core);
   box-shadow:
