@@ -868,6 +868,11 @@ export interface RosterSource {
   fingerprint: string | null;
   /** המספרים (remoteId) שהיו ב-`users`; null = לא ידוע (גרסה ישנה). */
   remoteIds: string[] | null;
+  /**
+   * שמות הקבוצות שהגיעו מהבונה (`groupName` ב-`users` וב-`pendingUsers`).
+   * חסר או null = לא ידוע (נשמר לפני שהשמות נשמרו). ראו pruneBuilderGroups.
+   */
+  groupNames?: string[] | null;
 }
 
 /**
@@ -949,7 +954,62 @@ export function syncRosterWithFile(
     }
   }
   base = mergeGameUsers(dropStaleBindings(base, users, pending), users, categoryName);
-  return { roster: mergePendingUsers(base, pending, categoryName), source: { fingerprint, remoteIds } };
+  const groupNames = fileGroupNames(users, pending);
+  const roster = pruneBuilderGroups(
+    mergePendingUsers(base, pending, categoryName),
+    categoryName,
+    groupNames,
+    previous?.groupNames ?? null,
+  );
+  return { roster, source: { fingerprint, remoteIds, groupNames } };
+}
+
+/** שמות הקבוצות שהבונה שלח בקובץ, בלי כפילויות ובסדר הופעתם. */
+export function fileGroupNames(users: readonly GameUser[], pending: readonly GamePendingUser[]): string[] {
+  const names = new Set<string>();
+  for (const u of users) if (u.groupName.trim() !== '') names.add(u.groupName.trim());
+  for (const u of pending) if (u.groupName.trim() !== '') names.add(u.groupName.trim());
+  return [...names];
+}
+
+/**
+ * קבוצה שהבונה כבר לא שולח נמחקת מהמרשם, כשאין בה אף אחד. המיזוג רק מוסיף
+ * קבוצות ומעביר אליהן משתתפים, ולכן לקוח שהחליף בבונה את החלוקה לקבוצות (למשל
+ * מקבוצות משפחה ל«אלופים» ו«אלופות») אחרי שכבר הריץ את המשחק באותו מחשב ראה את
+ * הקבוצות הישנות, ריקות, ברשימה ובדירוג הקבוצתי.
+ *
+ * רק בקטגוריה של המשחק (זו שהקבוצות מהבונה נכנסות אליה), ורק קבוצה ריקה: אין
+ * לה חברים ואין שם בתור שמחכה לה. קבוצה ריקה שהמפעיל יצר כאן במסך «שמות
+ * וקבוצות», או קבוצת לוח של «סולמות וחבלים», לא הגיעה מהבונה ולכן נשארת:
+ * נמחקת רק קבוצה ששמה היה ברשימת הבונה בפעם הקודמת (`previous`). כשהרשימה
+ * הקודמת לא ידועה (נשמרה לפני הגרסה הזאת), פעם אחת, נמחקת כל קבוצה ריקה בקטגוריה
+ * שאינה בקובץ, ורק כשהקובץ נושא קבוצות בכלל.
+ */
+export function pruneBuilderGroups(
+  roster: RosterData,
+  categoryName: string,
+  current: readonly string[],
+  previous: readonly string[] | null,
+): RosterData {
+  if (previous === null && current.length === 0) return roster;
+  const cat = roster.categories.find((c) => c.name.trim() === categoryName.trim());
+  if (cat === undefined) return roster;
+  const now = new Set(current);
+  const before = previous === null ? null : new Set(previous);
+  const counts = groupCounts(roster, cat.id);
+  const waiting = new Set(
+    roster.pendingNames
+      .filter((n) => n.group.trim() !== '' && (n.category ?? categoryName).trim() === categoryName.trim())
+      .map((n) => n.group.trim()),
+  );
+  const drop = cat.groups.filter((g) => {
+    const name = g.name.trim();
+    if (now.has(name) || (counts[g.id] ?? 0) > 0 || waiting.has(name)) return false;
+    return before === null || before.has(name);
+  });
+  let r = roster;
+  for (const g of drop) r = removeGroup(r, cat.id, g.id);
+  return r;
 }
 
 /**
@@ -1078,6 +1138,9 @@ const SOURCE_PREFIX = 'trivia-roster-src:';
  */
 const SOURCE_IDS_PREFIX = 'trivia-roster-ids:';
 
+/** שמות הקבוצות שהגיעו מהבונה בפעם הקודמת (pruneBuilderGroups). */
+const SOURCE_GROUPS_PREFIX = 'trivia-roster-groups:';
+
 export function rosterStorageKey(gameId: string): string {
   return STORAGE_PREFIX + (gameId.trim() === '' ? 'default' : gameId);
 }
@@ -1088,6 +1151,10 @@ export function rosterSourceKey(gameId: string): string {
 
 export function rosterSourceIdsKey(gameId: string): string {
   return SOURCE_IDS_PREFIX + (gameId.trim() === '' ? 'default' : gameId);
+}
+
+export function rosterSourceGroupsKey(gameId: string): string {
+  return SOURCE_GROUPS_PREFIX + (gameId.trim() === '' ? 'default' : gameId);
 }
 
 /**
@@ -1114,7 +1181,14 @@ export function loadRosterSource(gameId: string): RosterSource | null {
       const parsed: unknown = JSON.parse(rawIds);
       if (Array.isArray(parsed)) remoteIds = parsed.filter((id): id is string => typeof id === 'string');
     }
-    return fingerprint === null && remoteIds === null ? null : { fingerprint, remoteIds };
+    let groupNames: string[] | null = null;
+    const rawGroups = localStorage.getItem(rosterSourceGroupsKey(gameId));
+    if (rawGroups !== null) {
+      const parsed: unknown = JSON.parse(rawGroups);
+      if (Array.isArray(parsed)) groupNames = parsed.filter((g): g is string => typeof g === 'string');
+    }
+    if (fingerprint === null && remoteIds === null) return null;
+    return groupNames === null ? { fingerprint, remoteIds } : { fingerprint, remoteIds, groupNames };
   } catch {
     return null;
   }
@@ -1144,6 +1218,9 @@ export function saveRosterSource(gameId: string, source: RosterSource): void {
     if (source.fingerprint !== null) localStorage.setItem(rosterSourceKey(gameId), source.fingerprint);
     if (source.remoteIds !== null) {
       localStorage.setItem(rosterSourceIdsKey(gameId), JSON.stringify(source.remoteIds));
+    }
+    if (source.groupNames !== undefined && source.groupNames !== null) {
+      localStorage.setItem(rosterSourceGroupsKey(gameId), JSON.stringify(source.groupNames));
     }
   } catch {
     /* מכסת אחסון חריגה — מתעלמים */

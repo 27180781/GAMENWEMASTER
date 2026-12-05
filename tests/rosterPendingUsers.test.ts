@@ -172,7 +172,7 @@ describe('syncRosterWithFile', () => {
     const local = mergePendingUsers(EMPTY_ROSTER, [DANA], CAT);
     const res = syncRosterWithFile(local, file([]), null, false);
     expect(res?.roster.pendingNames).toEqual([]);
-    expect(res?.source).toEqual({ fingerprint: fingerprintUsers('{}'), remoteIds: [] });
+    expect(res?.source).toEqual({ fingerprint: fingerprintUsers('{}'), remoteIds: [], groupNames: [] });
   });
 
   it('שמות בלבד: התור מתמלא', () => {
@@ -270,7 +270,7 @@ describe('syncRosterWithFile', () => {
     ]);
     expect(playerGroupNames(r, '245')).toEqual(['כחולים']);
     expect(r.pendingNames).toEqual([]);
-    expect(res?.source).toEqual({ fingerprint: fingerprintUsers(newUsers), remoteIds: ['999'] });
+    expect(res?.source).toEqual({ fingerprint: fingerprintUsers(newUsers), remoteIds: ['999'], groupNames: ['כחולים'] });
   });
 
   it('משחק סגור בלי מקור שמור נבנה מחדש מהקובץ, כמו קודם', () => {
