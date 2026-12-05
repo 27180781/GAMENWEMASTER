@@ -15,10 +15,13 @@ import {
   addCategory,
   addGroup,
   addPendingNames,
+  bindPendingToNumber,
   categoryMemberTotal,
   changePlayerId,
   clearPendingNames,
   groupCounts,
+  groupOf,
+  pendingIndexByName,
   reassignRoster,
   removeCategory,
   removeGroup,
@@ -27,6 +30,7 @@ import {
   renameCategory,
   renameGroup,
   resetCategoryMemberships,
+  setPlayerGroup,
   upsertPlayer,
   type RosterData,
 } from '../app/roster.ts';
@@ -142,6 +146,10 @@ export function RosterPanel({
   const [newName, setNewName] = useState('');
   const [newCat, setNewCat] = useState('');
   const [newGroup, setNewGroup] = useState<Record<string, string>>({});
+  /** הקבוצה שנבחרה לשחקן שמוסיפים ידנית: categoryId → groupId. */
+  const [newPlayerGroups, setNewPlayerGroups] = useState<Record<string, string>>({});
+  /** הודעה על שיוך מספר לשם מהתור (מספר תפוס / לא תקין). */
+  const [bindMsg, setBindMsg] = useState<{ ok: boolean; text: string } | null>(null);
   /** שמות שמוקלדים ידנית לתור ההמתנה (שורה לכל שם). */
   const [namesDraft, setNamesDraft] = useState('');
   const [importMsg, setImportMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -226,12 +234,71 @@ export function RosterPanel({
     });
   };
 
+  /** קטגוריות שיש בהן קבוצות — לבחירת קבוצה ליד כל שחקן. */
+  const groupedCategories = roster.categories.filter((c) => c.groups.length > 0);
+
+  /** שיוך מספר שלט לשם מהתור. מחזיר true כשהשיוך נעשה. */
+  const bindPending = (index: number, rawId: string): boolean => {
+    const name = roster.pendingNames[index]?.name ?? '';
+    const res = bindPendingToNumber(roster, index, rawId);
+    if (res.error === 'invalid') {
+      setBindMsg({ ok: false, text: `«${rawId.trim()}» אינו מספר שלט (1–9999).` });
+      return false;
+    }
+    if (res.error === 'taken') {
+      setBindMsg({ ok: false, text: `שלט ${rawId.trim()} כבר שייך ל${res.takenBy ?? 'שחקן אחר'}. בחרו מספר אחר.` });
+      return false;
+    }
+    if (res.error !== undefined) return false;
+    onChange(res.roster);
+    setBindMsg({ ok: true, text: `✓ ${name} שויך לשלט ${rawId.trim()}` });
+    return true;
+  };
+
   const addPlayer = () => {
     if (newNum.trim() === '') return;
-    onChange(upsertPlayer(roster, newNum, newName));
+    // שם שממתין בתור (למשל מרשימת המשתתפים בבונה) נקשר מהתור, עם הקבוצה
+    // והמשתתף שלו, במקום שחקן חדש שהשם שלו נשאר גם בתור.
+    const queued = pendingIndexByName(roster, newName);
+    let next: RosterData;
+    if (queued >= 0) {
+      const res = bindPendingToNumber(roster, queued, newNum);
+      if (res.error === 'taken') {
+        setBindMsg({ ok: false, text: `שלט ${newNum.trim()} כבר שייך ל${res.takenBy ?? 'שחקן אחר'}. בחרו מספר אחר.` });
+        return;
+      }
+      next = res.error === undefined ? res.roster : upsertPlayer(roster, newNum, newName);
+    } else {
+      next = upsertPlayer(roster, newNum, newName);
+    }
+    const id = newNum.trim();
+    for (const [categoryId, groupId] of Object.entries(newPlayerGroups)) {
+      if (groupId !== '') next = setPlayerGroup(next, id, categoryId, groupId);
+    }
+    onChange(next);
+    setBindMsg(null);
     setNewNum('');
     setNewName('');
   };
+
+  /** בחירת קבוצה לשחקן מתוך הקבוצות הקיימות, לכל קטגוריה שיש בה קבוצות. */
+  const groupSelects = (value: (categoryId: string) => string, onPick: (categoryId: string, groupId: string) => void) =>
+    groupedCategories.map((c) => (
+      <select
+        key={c.id}
+        className="roster-group-select"
+        title={`קבוצה · ${c.name}`}
+        value={value(c.id)}
+        onChange={(e) => onPick(c.id, e.target.value)}
+      >
+        <option value="">{groupedCategories.length > 1 ? `${c.name}: בלי קבוצה` : 'בלי קבוצה'}</option>
+        {c.groups.map((g) => (
+          <option key={g.id} value={g.id}>
+            {g.name}
+          </option>
+        ))}
+      </select>
+    ));
 
   const addCat = () => {
     if (newCat.trim() === '') return;
@@ -359,9 +426,25 @@ export function RosterPanel({
                   {roster.pendingNames.length > 0 && (
                     <ol className="roster-pending-list">
                       {roster.pendingNames.map((p, i) => (
-                        <li key={`${p.name}-${i}`}>
+                        <li key={`${p.participantId ?? p.name}-${i}`}>
                           <span>{p.name}</span>
                           {p.group !== '' && <em className="roster-pending-group">{p.group}</em>}
+                          <input
+                            className="roster-num roster-pending-num"
+                            inputMode="numeric"
+                            dir="ltr"
+                            placeholder="מס׳ שלט"
+                            title="הקלדת מספר השלט של השם הזה (במקום ללחוץ על השלט)"
+                            onKeyDown={(e) => {
+                              if (e.key !== 'Enter') return;
+                              const el = e.currentTarget;
+                              if (el.value.trim() !== '' && bindPending(i, el.value)) el.value = '';
+                            }}
+                            onBlur={(e) => {
+                              const el = e.currentTarget;
+                              if (el.value.trim() !== '' && bindPending(i, el.value)) el.value = '';
+                            }}
+                          />
                           <button
                             className="roster-del"
                             title="הסרה מהתור"
@@ -372,6 +455,14 @@ export function RosterPanel({
                         </li>
                       ))}
                     </ol>
+                  )}
+                  {roster.pendingNames.length > 0 && (
+                    <p className="roster-import-hint">
+                      אפשר גם להקליד ליד שם את מספר השלט שלו, בלי ללחוץ על השלט.
+                    </p>
+                  )}
+                  {bindMsg !== null && (
+                    <p className={bindMsg.ok ? 'roster-import-ok' : 'roster-import-err'}>{bindMsg.text}</p>
                   )}
                 </div>
               )}
@@ -413,6 +504,10 @@ export function RosterPanel({
                     title="מספר קליקר/טלפון"
                     onBlur={(e) => onChange(changePlayerId(roster, player.id, e.target.value))}
                   />
+                  {groupSelects(
+                    (categoryId) => groupOf(roster, player.id, categoryId),
+                    (categoryId, groupId) => onChange(setPlayerGroup(roster, player.id, categoryId, groupId)),
+                  )}
                   {onAdjustPlayer && (
                     <ScoreAdjuster
                       value={scores?.[player.id] ?? 0}
@@ -461,6 +556,10 @@ export function RosterPanel({
                 onChange={(e) => setNewName(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && addPlayer()}
               />
+              {groupSelects(
+                (categoryId) => newPlayerGroups[categoryId] ?? '',
+                (categoryId, groupId) => setNewPlayerGroups((m) => ({ ...m, [categoryId]: groupId })),
+              )}
               <button className="roster-add-btn" onClick={addPlayer} title="הוספת שם">
                 ＋
               </button>

@@ -5080,6 +5080,26 @@ body {
 
 .roster-pending-group { opacity: 0.6; font-size: 13px; font-style: normal; }
 
+/* מספר שלט שמקלידים ליד שם בתור (במקום ללחוץ על השלט) */
+.roster-pending-list li > span:first-child { flex: 1; min-width: 0; }
+.roster-panel input.roster-pending-num {
+  width: 84px;
+  padding: 4px 8px;
+  font-size: 14px;
+}
+.roster-pending-num::placeholder { text-align: right; direction: rtl; }
+
+/* בחירת קבוצה ליד שחקן ובשורת ההוספה */
+.roster-panel select.roster-group-select {
+  flex: none;
+  max-width: 150px;
+  direction: rtl;
+  text-align: right;
+  font-family: inherit;
+  font-size: 16px;
+  padding: 8px 10px;
+}
+
 .roster-import-ok { margin: 0; color: #86efac; font-size: 14px; font-weight: 700; }
 .roster-import-err { margin: 0; color: #fca5a5; font-size: 14px; font-weight: 700; }
 

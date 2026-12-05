@@ -1,0 +1,24 @@
+name: tmp-win-test
+on:
+  push:
+    branches: [claude/project-thread-ibe78o]
+    paths: ['.github/workflows/tmp-win-test.yml']
+jobs:
+  test:
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          $env:ELECTRON_SKIP_BINARY_DOWNLOAD='1'
+          npm ci --ignore-scripts
+          npx tsc -b
+          $tsc=$LASTEXITCODE
+          npx vitest run
+          $t=$LASTEXITCODE
+          Write-Output "RESULT: tsc=$tsc tests=$t"
+          exit 0
