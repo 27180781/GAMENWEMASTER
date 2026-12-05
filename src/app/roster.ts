@@ -348,30 +348,121 @@ export function reconcilePending(roster: RosterData, categoryName: string): Rost
   let r = roster;
   const pending = [...roster.pendingNames];
   const take = Math.min(waiting.length, pending.length);
-  for (let i = 0; i < take; i += 1) {
-    const player = waiting[i]!;
-    const next = pending[i]!;
-    const grouped = next.group.trim() !== '';
-    // הקטגוריה של השם עצמו קודמת — כך שם מקובץ "מחלקה" נשאר תחת "מחלקה"
-    // גם כשהלחיצה שתופסת אותו מגיעה הרבה אחרי הייבוא.
-    const category = next.category ?? categoryName;
-    // השם הגיע מהבונה: השלט שתפס אותו נושא את המשתתף, כדי שטעינה הבאה של
-    // הקובץ לא תחזיר את השם לתור, וכדי שאפשר יהיה לדווח את המספר לבונה. שם
-    // שהוקלד כאן מנקה מזהה ששרד על השלט משם קודם.
-    const bound: Player = {
-      ...player,
-      name: next.name,
-      pressed: { group: next.group, ...(grouped ? { category } : {}) },
-    };
-    if (next.participantId !== undefined) bound.participantId = next.participantId;
-    else delete bound.participantId;
-    r = { ...r, players: r.players.map((p) => (p.id === player.id ? bound : p)) };
-    if (grouped) {
-      const ensured = ensureGroupByName(r, category, next.group);
-      r = assignGroup(ensured.roster, player.id, ensured.categoryId, ensured.groupId);
-    }
-  }
+  for (let i = 0; i < take; i += 1) r = bindNameToPlayer(r, waiting[i]!, pending[i]!, categoryName);
   return { ...r, pendingNames: pending.slice(take) };
+}
+
+/**
+ * קושר שם מהתור לשחקן (שלט) קיים: השם, המשתתף מהבונה, סימון «שיוך בתוכנה»
+ * והקבוצה שהגיעה עם השם. לא נוגע בתור עצמו.
+ */
+function bindNameToPlayer(r: RosterData, player: Player, next: PendingName, categoryName: string): RosterData {
+  const grouped = next.group.trim() !== '';
+  // הקטגוריה של השם עצמו קודמת — כך שם מקובץ "מחלקה" נשאר תחת "מחלקה"
+  // גם כשהלחיצה שתופסת אותו מגיעה הרבה אחרי הייבוא.
+  const category = next.category ?? categoryName;
+  // השם הגיע מהבונה: השלט שתפס אותו נושא את המשתתף, כדי שטעינה הבאה של
+  // הקובץ לא תחזיר את השם לתור, וכדי שאפשר יהיה לדווח את המספר לבונה. שם
+  // שהוקלד כאן מנקה מזהה ששרד על השלט משם קודם.
+  const bound: Player = {
+    ...player,
+    name: next.name,
+    pressed: { group: next.group, ...(grouped ? { category } : {}) },
+  };
+  if (next.participantId !== undefined) bound.participantId = next.participantId;
+  else delete bound.participantId;
+  let out: RosterData = { ...r, players: r.players.map((p) => (p.id === player.id ? bound : p)) };
+  if (grouped) {
+    const ensured = ensureGroupByName(out, category, next.group);
+    out = assignGroup(ensured.roster, player.id, ensured.categoryId, ensured.groupId);
+  }
+  return out;
+}
+
+/** למה שיוך ידני של שם מהתור למספר לא נעשה. */
+export type BindPendingError = 'missing' | 'invalid' | 'taken';
+
+export interface BindPendingResult {
+  roster: RosterData;
+  error?: BindPendingError;
+  /** כשהמספר תפוס: השם שכבר יושב עליו. */
+  takenBy?: string;
+}
+
+/**
+ * שיוך ידני של שם מהתור למספר שלט, בלי ללחוץ על השלט: בדיוק כאילו השלט הזה
+ * נלחץ כשהשם היה הבא בתור. השם עובר לרשימת השחקנים עם הקבוצה שלו, ושם שהגיע
+ * מהבונה נשמר שם עם המספר (clickerSave.ts), ו«שיוך מחדש» מחזיר אותו לתור.
+ * מספר שכבר יש עליו שם אינו נדרס (`taken`). שלט שנלחץ ועוד ממתין לשם מקבל את
+ * השם הזה.
+ */
+export function bindPendingToNumber(
+  roster: RosterData,
+  index: number,
+  rawId: string,
+  categoryName: string = DEFAULT_IMPORT_CATEGORY,
+): BindPendingResult {
+  const next = roster.pendingNames[index];
+  if (next === undefined) return { roster, error: 'missing' };
+  const id = rawId.trim();
+  if (!CLICKER_ID.test(id)) return { roster, error: 'invalid' };
+  const existing = roster.players.find((p) => p.id === id);
+  if (existing !== undefined && existing.name.trim() !== '') {
+    return { roster, error: 'taken', takenBy: existing.name.trim() };
+  }
+  const base: RosterData =
+    existing !== undefined
+      ? roster
+      : { ...roster, players: [...roster.players, { id, name: '', pressed: { group: '' } }] };
+  const player = base.players.find((p) => p.id === id)!;
+  const bound = bindNameToPlayer(base, player, next, categoryName);
+  return { roster: { ...bound, pendingNames: bound.pendingNames.filter((_, i) => i !== index) } };
+}
+
+/** מיקום השם בתור לפי השם המדויק (אחרי trim), או ‎-1. */
+export function pendingIndexByName(roster: RosterData, name: string): number {
+  const key = name.trim();
+  if (key === '') return -1;
+  return roster.pendingNames.findIndex((n) => n.name.trim() === key);
+}
+
+/**
+ * הקבוצות של השמות שבתור קיימות כבר לפני שהשמות קיבלו שלט — כך הקבוצות
+ * מהבונה (או מקובץ «שם · קבוצה») מוצגות מיד בלשונית הקבוצות, ואפשר לשייך
+ * אליהן ידנית. השיוך עצמו נעשה כשהשם מקבל שלט.
+ */
+export function ensurePendingGroups(roster: RosterData, categoryName: string): RosterData {
+  let r = roster;
+  for (const n of roster.pendingNames) {
+    if (n.group.trim() === '') continue;
+    r = ensureGroupByName(r, n.category ?? categoryName, n.group).roster;
+  }
+  return r;
+}
+
+/**
+ * שיוך ידני של שחקן לקבוצה בקטגוריה (groupId ריק = בלי קבוצה). לשחקן שקיבל
+ * את השם מהתור, גם הקבוצה ש«שיוך מחדש» יחזיר איתו לתור מתעדכנת, כדי שהבחירה
+ * הידנית לא תאבד.
+ */
+export function setPlayerGroup(
+  roster: RosterData,
+  playerId: string,
+  categoryId: string,
+  groupId: string,
+): RosterData {
+  let r = assignGroup(roster, playerId, categoryId, groupId);
+  const player = r.players.find((p) => p.id === playerId);
+  const cat = r.categories.find((c) => c.id === categoryId);
+  if (player?.pressed === undefined || cat === undefined) return r;
+  const was = player.pressed;
+  const sameCategory = was.group.trim() === '' || was.category === undefined || was.category.trim() === cat.name.trim();
+  if (!sameCategory) return r;
+  const group = cat.groups.find((g) => g.id === groupId);
+  const pressed: PressedFrom = group !== undefined ? { group: group.name, category: cat.name } : { group: '' };
+  if (samePressed(was, pressed)) return r;
+  r = { ...r, players: r.players.map((p) => (p.id === playerId ? { ...p, pressed } : p)) };
+  return r;
 }
 
 /** תוצאת קליטת לחיצה — למה שמוצג במסך הגדול. */
@@ -428,7 +519,10 @@ export function addPendingNames(
     }))
     .filter((n) => n.name !== '');
   if (clean.length === 0) return roster;
-  return reconcilePending({ ...roster, pendingNames: [...roster.pendingNames, ...clean] }, categoryName);
+  return ensurePendingGroups(
+    reconcilePending({ ...roster, pendingNames: [...roster.pendingNames, ...clean] }, categoryName),
+    categoryName,
+  );
 }
 
 /** מחיקת שם ממתין לפי מיקום (טעות הקלדה / שורה מיותרת בקובץ). */
@@ -701,7 +795,10 @@ export function mergePendingUsers(
     added.push(entryOf(u));
   }
 
-  return reconcilePending({ ...roster, players, pendingNames: [...kept, ...added] }, categoryName);
+  return ensurePendingGroups(
+    reconcilePending({ ...roster, players, pendingNames: [...kept, ...added] }, categoryName),
+    categoryName,
+  );
 }
 
 /**
