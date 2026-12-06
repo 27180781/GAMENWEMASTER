@@ -1259,3 +1259,69 @@ export function saveRoster(gameId: string, roster: RosterData): void {
     /* מכסת אחסון חריגה — מתעלמים */
   }
 }
+
+/** השוואת שמות להצטרפות לפי שם: בלי רווחים מיותרים ובלי הבדל אותיות גדולות. */
+export function nameKey(name: string): string {
+  return name.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+}
+
+/** מזהה של מצביע שנכנס בקישור / QR: השם שהקליד (יש בו אות), ולא מספר טלפון או שלט. */
+export function isTypedNameVoter(voterId: string): boolean {
+  return /\p{L}/u.test(voterId);
+}
+
+/**
+ * הצטרפות לפי שם (בקשת נסים 2026-12-06): מי שנכנס בקישור ההצבעה או ב-QR מזוהה
+ * לפי השם שהקליד, ולכן לא נקשר לרשימת המשתתפים מהבונה. כשהשם שהקליד זהה לשם
+ * ברשימה, הוא מקבל את הקבוצה של אותו שם:
+ *   • שם שממתין בתור (נשמר בבונה בלי מספר): השם נקשר למצביע הזה בדיוק כמו
+ *     לשלט, עם הקבוצה שלו, ויוצא מהתור. המזהה אינו מספר שלט, ולכן הוא לא נשלח
+ *     לבונה (assignmentsToSend) ו«שיוך מחדש» לא מחזיר אותו (אין `pressed`).
+ *   • שם של משתתף עם מספר: המצביע מקבל את הקבוצות שלו, רק בקטגוריות שעוד אין
+ *     לו בהן קבוצה. המשתתף עצמו לא משתנה.
+ * מצביע שכבר ברשימה, או שם שמתאים ליותר משם אחד, לא משתנה. הקורא מעביר כל
+ * מצביע פעם אחת, כדי ששינוי ידני של המפעיל לא יידרס בהצבעה הבאה.
+ */
+export function joinByTypedName(
+  roster: RosterData,
+  voterIds: Iterable<string>,
+  categoryName: string = DEFAULT_IMPORT_CATEGORY,
+): RosterData {
+  let r = roster;
+  for (const voterId of voterIds) {
+    if (!isTypedNameVoter(voterId)) continue;
+    if (r.players.some((p) => p.id === voterId)) continue;
+    const key = nameKey(voterId);
+    if (key === '') continue;
+
+    const queued = r.pendingNames.flatMap((n, i) => (nameKey(n.name) === key ? [i] : []));
+    if (queued.length === 1) {
+      const index = queued[0]!;
+      const next = r.pendingNames[index]!;
+      const base: RosterData = { ...r, players: [...r.players, { id: voterId, name: '' }] };
+      const bound = bindNameToPlayer(base, base.players[base.players.length - 1]!, next, categoryName);
+      // bindNameToPlayer מסמן «שיוך בתוכנה» לשלט; כאן אין שלט להחזיר לתור.
+      r = {
+        ...bound,
+        players: bound.players.map((p) => {
+          if (p.id !== voterId) return p;
+          const rest = { ...p };
+          delete rest.pressed;
+          return rest;
+        }),
+        pendingNames: bound.pendingNames.filter((_, i) => i !== index),
+      };
+      continue;
+    }
+    if (queued.length > 1) continue;
+
+    const same = r.players.filter((p) => p.id !== voterId && nameKey(p.name) === key);
+    if (same.length !== 1) continue;
+    const from = r.memberships[same[0]!.id];
+    if (from === undefined) continue;
+    for (const [categoryId, groupId] of Object.entries(from)) {
+      if (groupOf(r, voterId, categoryId) === '') r = assignGroup(r, voterId, categoryId, groupId);
+    }
+  }
+  return r;
+}

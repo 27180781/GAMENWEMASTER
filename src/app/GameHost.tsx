@@ -117,6 +117,8 @@ import { autoLeaderboardStep, completedQuestionCount } from './leaderboardSchedu
 import { questionSoundCovered, replayQuestionSound } from './questionSound.ts';
 import {
   assignGroupByNumber,
+  isTypedNameVoter,
+  joinByTypedName,
   captureRemote,
   categoryMemberTotal,
   displayName,
@@ -579,6 +581,30 @@ export function GameHost({
   );
   const applyGroupPressesRef = useRef(applyGroupPresses);
   applyGroupPressesRef.current = applyGroupPresses;
+  /**
+   * הצטרפות לפי שם למי שנכנס בקישור / QR: כל מצביע נבדק פעם אחת בהפעלה, כדי
+   * ששינוי ידני של המפעיל (הסרה מקבוצה) לא יידרס בהצבעה הבאה.
+   */
+  const nameJoinSeenRef = useRef(new Set<string>());
+  const joinByName = useCallback(
+    (voterIds: string[]) => {
+      const fresh = voterIds.filter((id) => isTypedNameVoter(id) && !nameJoinSeenRef.current.has(id));
+      if (fresh.length === 0) return;
+      for (const id of fresh) nameJoinSeenRef.current.add(id);
+      const next = joinByTypedName(rosterRef.current, fresh);
+      if (next === rosterRef.current) return;
+      // מיד, ולא רק ב-setRoster: הסינון לקבוצה באותה הצבעה קורא את rosterRef.
+      rosterRef.current = next;
+      setRoster((prev) => {
+        const merged = joinByTypedName(prev, fresh);
+        if (merged !== prev) saveRoster(game.id, merged);
+        return merged;
+      });
+    },
+    [game.id],
+  );
+  const joinByNameRef = useRef(joinByName);
+  joinByNameRef.current = joinByName;
   const rosterRef = useRef(roster);
   rosterRef.current = roster;
 
@@ -3253,6 +3279,9 @@ export function GameHost({
           total: Object.keys(voters).length,
         };
       }
+      // מי שנכנס בקישור / QR ושמו זהה לשם ברשימה מקבל את הקבוצה שלו (joinByTypedName).
+      // לפני מסך ההתחברות וההגבלה לקבוצה, כדי שגם ההקשה הראשונה שלו תיספר בקבוצה.
+      if (snapshot.voters) joinByNameRef.current(Object.keys(snapshot.voters));
       // מסך התחברות לקבוצות פעיל: ההקשות הן שיוך לקבוצה לפי מספר, לא הצבעה לשאלה
       const connectCat = connectCategoryRef.current;
       if (connectCat !== null) {
