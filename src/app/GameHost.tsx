@@ -790,6 +790,9 @@ export function GameHost({
   const [leadersOverlay, setLeadersOverlay] = useState(false);
   const leadersOverlayRef = useRef(false);
   leadersOverlayRef.current = leadersOverlay;
+  /** טבלת המובילים הפתוחה נפתחה לבד (showWinnersListAfter), ולא במקש 1 של המנחה. */
+  const leadersAutoOpenedRef = useRef(false);
+  if (!leadersOverlay) leadersAutoOpenedRef.current = false;
   /** פירוט הצבעות השחקנים (פקודת מנחה 5, בשלב חשיפת התשובה). */
   const [votesOverlay, setVotesOverlay] = useState(false);
   /** הגרלת משתתף (מקש R) — המאגר, המוגרל, ומזהה ריצה כדי לאפס את האנימציה. */
@@ -4046,6 +4049,46 @@ export function GameHost({
     return () => window.clearTimeout(timeout);
   }, [stage, correctOverlay, correctAutoSeconds, narratorBusy]);
 
+  // טבלת המובילים שנפתחה לבד כל N שאלות (showWinnersListAfter), במעבר אוטומטי של
+  // המשחק: נסגרת לבד אחרי זמן קריאה, כמו תוצאות ההימור, והמשחק ממשיך. עד 2026-12
+  // היא חיכתה לרווח גם במעבר אוטומטי (בקשת לקוח, «טריוויה חנוכה» של משפחת פוקס).
+  // טבלה שהמנחה פתח בעצמו (מקש 1) נשארת עד שהוא סוגר אותה.
+  useEffect(() => {
+    if (stage !== 'playing' || !leadersOverlay || !leadersAutoOpenedRef.current || !autoT.nextSlide.active) return;
+    if (settingsOpen || rosterOpen || menuOpen) return;
+    const timeout = window.setTimeout(() => {
+      debugLog('auto', 'מעבר אוטומטי: סגירת טבלת המובילים');
+      setLeadersOverlay(false);
+    }, betResultsCloseDelayMs(autoT.nextSlide.seconds, narratorWaitMs(narratorBusy, Date.now())));
+    return () => window.clearTimeout(timeout);
+  }, [stage, leadersOverlay, autoT, narratorBusy, settingsOpen, rosterOpen, menuOpen]);
+
+  // מסך המנצחים בסוף המשחק במעבר אוטומטי של המשחק: דירוג הקבוצות שלפניו נסגר לבד
+  // אחרי זמן קריאה, והמקומות נחשפים לבד אחד-אחד, בקצב של «מסך מנצחים» באמצע המשחק
+  // (screenAutoRevealMs), עד המקום הראשון. שם המסך נשאר: המעבר למסך הניקוד של כולם
+  // נשאר ברווח של המנחה. לחיצה של המנחה רק מקדימה את הצעד הבא.
+  const finalWinnersTotal =
+    stage === 'winners' ? winnersShownCount(engine.getWinners(engine.getGame().setting.multiWinners).length) : 0;
+  useEffect(() => {
+    if (stage !== 'winners' || !autoT.nextSlide.active) return;
+    if (settingsOpen || rosterOpen || menuOpen) return;
+    const wait = narratorWaitMs(narratorBusy, Date.now());
+    if (groupsOverlay) {
+      const timeout = window.setTimeout(() => {
+        debugLog('auto', 'מעבר אוטומטי: סגירת דירוג הקבוצות לפני המנצחים');
+        setGroupsOverlay(false);
+      }, betResultsCloseDelayMs(autoT.nextSlide.seconds, wait));
+      return () => window.clearTimeout(timeout);
+    }
+    const delay = screenAutoRevealMs(winnersRevealed, finalWinnersTotal);
+    if (delay === null) return;
+    const timeout = window.setTimeout(() => {
+      debugLog('auto', 'מעבר אוטומטי: חשיפת מקום במסך המנצחים', { place: finalWinnersTotal - winnersRevealed });
+      setWinnersRevealed((n) => Math.min(finalWinnersTotal, n + 1));
+    }, narrationSafeDelayMs(delay, wait));
+    return () => window.clearTimeout(timeout);
+  }, [stage, autoT, groupsOverlay, winnersRevealed, finalWinnersTotal, narratorBusy, settingsOpen, rosterOpen, menuOpen]);
+
   // «תוצאת הדאבל» במעבר אוטומטי: נסגרת לבד כמו תוצאות ההימור, ועוד כמה שניות
   // לקריאת שורת ההשוואה, ואז המעבר ממשיך כרגיל.
   useEffect(() => {
@@ -4467,6 +4510,7 @@ export function GameHost({
     );
     autoLeadersShownAtRef.current = step.handled;
     if (step.show) {
+      leadersAutoOpenedRef.current = true;
       setLeadersOverlay(true);
       debugLog('game', `טבלת מובילים אוטומטית אחרי ${completed} שאלות`);
     }
