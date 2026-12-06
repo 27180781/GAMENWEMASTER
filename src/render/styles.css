@@ -5205,52 +5205,76 @@ body {
 .roster-name-input { flex: 1; }
 
 /* ---- תיקון ניקוד ידני (פאנל השמות והקבוצות, בתצוגה ובמסך הניהול) ---- */
-.roster-name-row,
-.roster-groups li { flex-wrap: wrap; }
+.roster-name-row { flex-wrap: wrap; }
+/*
+ * שורת התיקון תמיד בשורה משלה, מתחת לשם, עם כותרת בתחילתה («ניקוד» / «בונוס
+ * לקבוצה»). כשהיא ישבה באותה שורה עם השם, בחלונית צרה השם נדחס לאות אחת.
+ */
 .rs-adjust {
+  flex: 1 0 100%;
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-inline-start: auto;
-  padding-inline-start: 10px;
-  border-inline-start: 1px solid rgba(255, 255, 255, 0.14);
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+.roster-group-row .rs-adjust { flex: none; }
+.rs-caption {
+  flex: 0 0 auto;
+  font-size: 15px;
+  font-weight: 700;
+  opacity: 0.8;
+  white-space: nowrap;
 }
 .rs-step {
-  width: 28px;
-  height: 28px;
+  min-width: 38px;
+  height: 34px;
+  padding: 0 6px;
   flex: 0 0 auto;
   border: 1px solid rgba(255, 255, 255, 0.25);
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.08);
   color: inherit;
   font: inherit;
-  font-size: 17px;
+  font-size: 15px;
+  font-weight: 700;
   line-height: 1;
   cursor: pointer;
 }
 .rs-step:hover { background: rgba(255, 255, 255, 0.18); }
 .rs-value {
-  min-width: 46px;
+  min-width: 40px;
   text-align: center;
-  line-height: 1.1;
+  font-size: 20px;
   font-variant-numeric: tabular-nums;
 }
-.rs-value b { display: block; font-size: 16px; }
-.rs-value small { display: block; font-size: 10px; opacity: 0.65; }
-.rs-amount {
-  width: 62px;
+/* סכום חופשי: שלושת הפקדים עוברים שורה יחד כשאין מקום, ולא אחד-אחד. */
+.rs-custom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+.roster-panel input.rs-amount {
+  width: 68px;
   flex: 0 0 auto;
+  padding: 6px 8px;
+  font-size: 15px;
   text-align: center;
 }
+.roster-panel input.rs-amount::placeholder { direction: rtl; }
 .rs-apply {
   flex: 0 0 auto;
-  padding: 5px 9px;
+  height: 34px;
+  padding: 0 10px;
   border: 1px solid rgba(255, 255, 255, 0.25);
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.08);
   color: inherit;
   font: inherit;
-  font-size: 12px;
+  font-size: 14px;
+  font-weight: 700;
   cursor: pointer;
 }
 .rs-apply:hover:not(:disabled) { background: rgba(255, 255, 255, 0.18); }
@@ -5300,13 +5324,24 @@ body {
   flex-direction: column;
   gap: 12px;
 }
-.roster-category-head { display: flex; gap: 10px; align-items: center; }
-.roster-category-head .roster-cat-name { flex: 1; font-weight: 700; }
-.roster-cat-count { font-size: 15px; opacity: 0.75; white-space: nowrap; }
+/* שם הקטגוריה לבד בשורה (עם המחיקה), והספירות מתחתיו — כדי שהשם לא ייחתך. */
+.roster-category-head { display: flex; flex-direction: column; gap: 6px; }
+.roster-cat-row { display: flex; gap: 10px; align-items: center; }
+.roster-cat-row .roster-cat-name { flex: 1; font-weight: 700; }
+.roster-cat-count { margin: 0; font-size: 15px; opacity: 0.7; }
 
-.roster-groups { list-style: none; display: flex; flex-direction: column; gap: 8px; padding: 0; margin: 0; }
-.roster-groups li { display: flex; gap: 10px; align-items: center; }
-.roster-groups li input { flex: 1; }
+.roster-groups { list-style: none; display: flex; flex-direction: column; gap: 10px; padding: 0; margin: 0; }
+.roster-group-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+.roster-group-main { display: flex; gap: 10px; align-items: center; }
+.roster-group-main input { flex: 1; }
 .roster-group-num {
   flex: none;
   width: 34px;
@@ -5319,7 +5354,12 @@ body {
   font-weight: 800;
   font-size: 17px;
 }
-.roster-group-count { flex: none; min-width: 30px; text-align: center; opacity: 0.85; font-weight: 700; }
+.roster-group-count {
+  flex: none;
+  font-size: 15px;
+  white-space: nowrap;
+  opacity: 0.8;
+}
 
 .roster-cat-actions { display: flex; gap: 10px; margin-top: 4px; }
 .roster-connect-btn {

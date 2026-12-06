@@ -81,7 +81,7 @@ function ScoreAdjuster({
   onAdjust,
 }: {
   value: number;
-  /** מה נכתב מתחת למספר (למשל "נק׳" או "בונוס"). */
+  /** הכותרת בתחילת השורה (למשל «ניקוד» או «בונוס לקבוצה»). */
   label: string;
   onAdjust: (delta: number) => void;
 }) {
@@ -96,35 +96,53 @@ function ScoreAdjuster({
 
   return (
     <div className="rs-adjust" title="תיקון ניקוד ידני">
-      <button className="rs-step" onClick={() => onAdjust(-1)} title="הורדת נקודה">
-        −
+      <span className="rs-caption">{label}</span>
+      <button className="rs-step" dir="ltr" onClick={() => onAdjust(-1)} title="הורדת נקודה אחת">
+        −1
       </button>
-      <span className="rs-value">
-        <b>{Math.round(value)}</b>
-        <small>{label}</small>
+      <b className="rs-value" title={label}>
+        {Math.round(value)}
+      </b>
+      <button className="rs-step" dir="ltr" onClick={() => onAdjust(1)} title="הוספת נקודה אחת">
+        +1
+      </button>
+      <span className="rs-custom">
+        <input
+          className="rs-amount"
+          type="number"
+          dir="ltr"
+          placeholder="סכום"
+          title="כמה נקודות להוסיף או להוריד"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') applyDraft(1);
+          }}
+        />
+        <button
+          className="rs-apply"
+          onClick={() => applyDraft(1)}
+          disabled={draft.trim() === ''}
+          title="הוספת הסכום שהוקלד"
+        >
+          הוסף
+        </button>
+        <button
+          className="rs-apply"
+          onClick={() => applyDraft(-1)}
+          disabled={draft.trim() === ''}
+          title="הורדת הסכום שהוקלד"
+        >
+          הורד
+        </button>
       </span>
-      <button className="rs-step" onClick={() => onAdjust(1)} title="הוספת נקודה">
-        +
-      </button>
-      <input
-        className="rs-amount"
-        type="number"
-        dir="ltr"
-        placeholder="סכום"
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') applyDraft(1);
-        }}
-      />
-      <button className="rs-apply" onClick={() => applyDraft(1)} disabled={draft.trim() === ''}>
-        הוסף
-      </button>
-      <button className="rs-apply" onClick={() => applyDraft(-1)} disabled={draft.trim() === ''}>
-        הורד
-      </button>
     </div>
   );
+}
+
+/** «קבוצה אחת» / «3 קבוצות» (0 נכתב כמספר). */
+function countText(n: number, one: string, many: string): string {
+  return n === 1 ? one : `${n} ${many}`;
 }
 
 export function RosterPanel({
@@ -206,7 +224,8 @@ export function RosterPanel({
   const queuedFromBuilder = roster.pendingNames.filter((p) => p.participantId !== undefined).length;
   /** יש שיוכים שנעשו כאן — «שיוך מחדש» יחזיר אותם לתור. */
   const canReassign =
-    onReassign !== undefined && roster.players.some((p) => p.pressed !== undefined || p.name.trim() === '');
+    onReassign !== undefined &&
+    roster.players.some((p) => p.pressed !== undefined || p.name.trim() === '');
 
   const confirmReassign = async () => {
     const preview = reassignRoster(roster);
@@ -218,7 +237,9 @@ export function RosterPanel({
         : `${preview.returned === 1 ? 'שם אחד יחזור' : `${preview.returned} שמות יחזרו`} לתור לפי הסדר, והשלטים שכבר נלחצו יתנתקו מהם. הלחיצה הבאה תקבל את השם הראשון בתור.`,
     ];
     if (preview.returned > 0 && unnamed > 0) {
-      lines.push(`גם ${unnamed === 1 ? 'שלט אחד שנלחץ' : `${unnamed} שלטים שנלחצו`} בלי שם ${unnamed === 1 ? 'יירד' : 'יירדו'} מהרשימה.`);
+      lines.push(
+        `גם ${unnamed === 1 ? 'שלט אחד שנלחץ' : `${unnamed} שלטים שנלחצו`} בלי שם ${unnamed === 1 ? 'יירד' : 'יירדו'} מהרשימה.`,
+      );
     }
     if (preview.released.length > 0) {
       lines.push('מספרים שנשמרו במערכת מהלחיצות יימחקו גם שם. מספרים שהוקלדו במערכת לא ישתנו.');
@@ -246,7 +267,10 @@ export function RosterPanel({
       return false;
     }
     if (res.error === 'taken') {
-      setBindMsg({ ok: false, text: `שלט ${rawId.trim()} כבר שייך ל${res.takenBy ?? 'שחקן אחר'}. בחרו מספר אחר.` });
+      setBindMsg({
+        ok: false,
+        text: `שלט ${rawId.trim()} כבר שייך ל${res.takenBy ?? 'שחקן אחר'}. בחרו מספר אחר.`,
+      });
       return false;
     }
     if (res.error !== undefined) return false;
@@ -264,7 +288,10 @@ export function RosterPanel({
     if (queued >= 0) {
       const res = bindPendingToNumber(roster, queued, newNum);
       if (res.error === 'taken') {
-        setBindMsg({ ok: false, text: `שלט ${newNum.trim()} כבר שייך ל${res.takenBy ?? 'שחקן אחר'}. בחרו מספר אחר.` });
+        setBindMsg({
+          ok: false,
+          text: `שלט ${newNum.trim()} כבר שייך ל${res.takenBy ?? 'שחקן אחר'}. בחרו מספר אחר.`,
+        });
         return;
       }
       next = res.error === undefined ? res.roster : upsertPlayer(roster, newNum, newName);
@@ -282,7 +309,10 @@ export function RosterPanel({
   };
 
   /** בחירת קבוצה לשחקן מתוך הקבוצות הקיימות, לכל קטגוריה שיש בה קבוצות. */
-  const groupSelects = (value: (categoryId: string) => string, onPick: (categoryId: string, groupId: string) => void) =>
+  const groupSelects = (
+    value: (categoryId: string) => string,
+    onPick: (categoryId: string, groupId: string) => void,
+  ) =>
     groupedCategories.map((c) => (
       <select
         key={c.id}
@@ -291,7 +321,9 @@ export function RosterPanel({
         value={value(c.id)}
         onChange={(e) => onPick(c.id, e.target.value)}
       >
-        <option value="">{groupedCategories.length > 1 ? `${c.name}: בלי קבוצה` : 'בלי קבוצה'}</option>
+        <option value="">
+          {groupedCategories.length > 1 ? `${c.name}: בלי קבוצה` : 'בלי קבוצה'}
+        </option>
         {c.groups.map((g) => (
           <option key={g.id} value={g.id}>
             {g.name}
@@ -367,8 +399,8 @@ export function RosterPanel({
                 )}
               </div>
               <p className="roster-import-hint">
-                אקסל: מספר שלט · שם · קבוצה (אופציונלי). השורה הראשונה היא כותרת ואינה מיובאת —
-                שם עמודת הקבוצה הופך לשם הקטגוריה.
+                אקסל: מספר שלט · שם · קבוצה (אופציונלי). השורה הראשונה היא כותרת ואינה מיובאת — שם
+                עמודת הקבוצה הופך לשם הקטגוריה.
               </p>
 
               {captureOn && (
@@ -378,7 +410,10 @@ export function RosterPanel({
                 </div>
               )}
               {clickerSaveLines(saveStatus).map((line, i) => (
-                <p key={`${i}-${line.tone}`} className={`roster-save-status roster-save-status--${line.tone}`}>
+                <p
+                  key={`${i}-${line.tone}`}
+                  className={`roster-save-status roster-save-status--${line.tone}`}
+                >
                   {line.text}
                 </p>
               ))}
@@ -406,8 +441,8 @@ export function RosterPanel({
                     )}
                   </div>
                   <p className="roster-import-hint">
-                    אקסל של שם · קבוצה בלבד (בלי מספרי שלטים). השורה הראשונה כותרת. השמות
-                    משתבצים לשלטים שכבר נלחצו לפי הסדר, והעודף ממתין ללחיצות הבאות.
+                    אקסל של שם · קבוצה בלבד (בלי מספרי שלטים). השורה הראשונה כותרת. השמות משתבצים
+                    לשלטים שכבר נלחצו לפי הסדר, והעודף ממתין ללחיצות הבאות.
                   </p>
                   {queuedFromBuilder > 0 && (
                     <p className="roster-import-hint roster-pending-source">
@@ -462,7 +497,9 @@ export function RosterPanel({
                     </p>
                   )}
                   {bindMsg !== null && (
-                    <p className={bindMsg.ok ? 'roster-import-ok' : 'roster-import-err'}>{bindMsg.text}</p>
+                    <p className={bindMsg.ok ? 'roster-import-ok' : 'roster-import-err'}>
+                      {bindMsg.text}
+                    </p>
                   )}
                 </div>
               )}
@@ -506,12 +543,13 @@ export function RosterPanel({
                   />
                   {groupSelects(
                     (categoryId) => groupOf(roster, player.id, categoryId),
-                    (categoryId, groupId) => onChange(setPlayerGroup(roster, player.id, categoryId, groupId)),
+                    (categoryId, groupId) =>
+                      onChange(setPlayerGroup(roster, player.id, categoryId, groupId)),
                   )}
                   {onAdjustPlayer && (
                     <ScoreAdjuster
                       value={scores?.[player.id] ?? 0}
-                      label="נק׳"
+                      label="ניקוד"
                       onAdjust={(d) => onAdjustPlayer(player.id, d)}
                     />
                   )}
@@ -532,7 +570,7 @@ export function RosterPanel({
                       <span className="roster-num">{id}</span>
                       <ScoreAdjuster
                         value={scores?.[id] ?? 0}
-                        label="נק׳"
+                        label="ניקוד"
                         onAdjust={(d) => onAdjustPlayer(id, d)}
                       />
                     </li>
@@ -558,7 +596,8 @@ export function RosterPanel({
               />
               {groupSelects(
                 (categoryId) => newPlayerGroups[categoryId] ?? '',
-                (categoryId, groupId) => setNewPlayerGroups((m) => ({ ...m, [categoryId]: groupId })),
+                (categoryId, groupId) =>
+                  setNewPlayerGroups((m) => ({ ...m, [categoryId]: groupId })),
               )}
               <button className="roster-add-btn" onClick={addPlayer} title="הוספת שם">
                 ＋
@@ -591,42 +630,60 @@ export function RosterPanel({
               return (
                 <section key={c.id} className="roster-category">
                   <header className="roster-category-head">
-                    <input
-                      className="roster-cat-name"
-                      defaultValue={c.name}
-                      placeholder="שם הקטגוריה"
-                      onBlur={(e) => onChange(renameCategory(roster, c.id, e.target.value))}
-                    />
-                    <span className="roster-cat-count">{categoryMemberTotal(roster, c.id)} מחוברים</span>
-                    <button
-                      className="roster-del"
-                      title="מחיקת קטגוריה"
-                      onClick={() => onChange(removeCategory(roster, c.id))}
-                    >
-                      🗑
-                    </button>
+                    <div className="roster-cat-row">
+                      <input
+                        className="roster-cat-name"
+                        defaultValue={c.name}
+                        title={c.name}
+                        placeholder="שם הקטגוריה"
+                        onBlur={(e) => onChange(renameCategory(roster, c.id, e.target.value))}
+                      />
+                      <button
+                        className="roster-del"
+                        title="מחיקת קטגוריה"
+                        onClick={() => onChange(removeCategory(roster, c.id))}
+                      >
+                        🗑
+                      </button>
+                    </div>
+                    <p className="roster-cat-count">
+                      {countText(c.groups.length, 'קבוצה אחת', 'קבוצות')} ·{' '}
+                      {countText(categoryMemberTotal(roster, c.id), 'משתתף אחד', 'משתתפים')} בקבוצות
+                    </p>
                   </header>
                   <ul className="roster-groups">
                     {c.groups.map((g, i) => (
-                      <li key={g.id}>
-                        <span className="roster-group-num">{i + 1}</span>
-                        <input
-                          defaultValue={g.name}
-                          placeholder="שם הקבוצה"
-                          onBlur={(e) => onChange(renameGroup(roster, c.id, g.id, e.target.value))}
-                        />
-                        <span className="roster-group-count">{counts[g.id] ?? 0}</span>
-                        <button
-                          className="roster-del"
-                          title="מחיקת קבוצה"
-                          onClick={() => onChange(removeGroup(roster, c.id, g.id))}
-                        >
-                          🗑
-                        </button>
+                      <li key={g.id} className="roster-group-row">
+                        <div className="roster-group-main">
+                          <span
+                            className="roster-group-num"
+                            title="המספר שמקישים כדי להצטרף לקבוצה"
+                          >
+                            {i + 1}
+                          </span>
+                          <input
+                            defaultValue={g.name}
+                            title={g.name}
+                            placeholder="שם הקבוצה"
+                            onBlur={(e) =>
+                              onChange(renameGroup(roster, c.id, g.id, e.target.value))
+                            }
+                          />
+                          <span className="roster-group-count" title="כמה משתתפים בקבוצה">
+                            {countText(counts[g.id] ?? 0, 'משתתף אחד', 'משתתפים')}
+                          </span>
+                          <button
+                            className="roster-del"
+                            title="מחיקת קבוצה"
+                            onClick={() => onChange(removeGroup(roster, c.id, g.id))}
+                          >
+                            🗑
+                          </button>
+                        </div>
                         {onAdjustGroup && (
                           <ScoreAdjuster
                             value={groupBonusOf(groupBonus, g.id)}
-                            label="בונוס"
+                            label="בונוס לקבוצה"
                             onAdjust={(d) => onAdjustGroup(g.id, d)}
                           />
                         )}
