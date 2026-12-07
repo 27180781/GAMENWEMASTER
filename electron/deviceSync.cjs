@@ -12,6 +12,10 @@
  * באותה בדיקה עוברים גם קובצי המשחק שאין להם חתימה (gameSignature.cjs): כמה
  * כאלה במחשב (`unsignedGames`, שהמנהל רואה), ואילו מהם לחתום (`sign`). החתימות
  * חוזרות ב-`signatures`, ואת המתג «לחייב חתימה» התשובה שומרת במחשב.
+ *
+ * «איפוס קוד הגישה»: כשהמנהל ביקש איפוס, התשובה נושאת `device.gateReset` (מזהה
+ * הבקשה). מזהה שהמחשב עוד לא ביצע מאפס את קוד הגישה פעם אחת (deps.resetGate),
+ * והמזהה נשמר ונשלח בבדיקות הבאות (`gateReset`), כאישור למנהל.
  */
 const identity = require('./deviceIdentity.cjs');
 
@@ -49,12 +53,15 @@ const DEFAULT_POLL_SECONDS = 600;
  *       games: DeviceGame[],
  *       pollSeconds: number,
  *       blockChanged: boolean,
+ *       multiReceiversChanged: boolean | null,
+ *       gateResetApplied: boolean,
  *       signatures: SignResult[],
  *     }
  *   | { state: 'offline' | 'busy' | 'unavailable' | 'error', device: PublicDevice, error?: string }
  * )} SyncResult
  * blockChanged: ההשבתה השתנתה בתשובה הזו, ולכן מה שהמחשב דיווח בבקשה כבר אינו
  * נכון — כדאי לבדוק שוב בקרוב, כדי שהמנהל יראה שהמחשב קיבל את השינוי.
+ * gateResetApplied: קוד הגישה אופס בתשובה הזו (ואז גם כדאי לבדוק שוב בקרוב).
  */
 
 /** בלי הסוד — זה מה שיוצא מהתהליך הראשי ל-renderer. @param {import('./deviceIdentity.cjs').Device} d */
@@ -165,13 +172,16 @@ function pollSeconds(v) {
  *   hostname?: string,
  *   platform?: string,
  *   rand?: import('./deviceIdentity.cjs').Random,
+ *   resetGate?: () => boolean,
  * }} deps
  * unsignedGames / sign: מ-gameSignature.surveyFiles. חסרים — לא נשלחים (גרסה
  * בלי מפתחות מוטבעים, שבה כל קובץ נראה "בלי חתימה").
+ * resetGate: מוחק את קוד הגישה (gameGate.resetGate); true = הצליח. חסר — בקשת
+ * איפוס אינה מבוצעת ואינה נרשמת כמבוצעת.
  * @returns {Promise<SyncResult>}
  */
 async function syncDevice(deps) {
-  const { userData, post, have, unsignedGames, sign, appVersion, hostname, platform, rand } = deps;
+  const { userData, post, have, unsignedGames, sign, appVersion, hostname, platform, rand, resetGate } = deps;
   let conflicts = 0;
   for (;;) {
     const device = identity.loadDevice(userData, rand);
@@ -193,13 +203,34 @@ async function syncDevice(deps) {
         ...(typeof sentPending === 'string' ? { name: sentPending } : {}),
         ...(typeof unsignedGames === 'number' ? { unsignedGames } : {}),
         ...(Array.isArray(sign) && sign.length > 0 ? { sign } : {}),
+        // בקשת איפוס הקוד האחרונה שבוצעה כאן — האישור שהמנהל רואה.
+        ...(device.gateReset !== null ? { gateReset: device.gateReset } : {}),
       });
     } catch (err) {
       return { state: 'offline', device: publicDevice(device), error: /** @type {Error} */ (err).message };
     }
     const body = /** @type {Record<string, unknown> | null} */ (res.body !== null && typeof res.body === 'object' ? res.body : null);
     if (res.status === 200 && body?.ok === true) {
-      const updated = identity.applyServerAnswer(userData, device.id, sentPending, body.device, body.requireSignedGames);
+      let updated = identity.applyServerAnswer(userData, device.id, sentPending, body.device, body.requireSignedGames);
+      const askedReset = identity.cleanGateReset(
+        body.device !== null && typeof body.device === 'object'
+          ? /** @type {Record<string, unknown>} */ (body.device).gateReset
+          : null,
+      );
+      let gateResetApplied = false;
+      if (askedReset !== null && askedReset !== updated.gateReset && typeof resetGate === 'function') {
+        let ok = false;
+        try {
+          ok = resetGate() === true;
+        } catch {
+          ok = false;
+        }
+        // נשמר רק אחרי שהאיפוס הצליח; אחרת הבדיקה הבאה תנסה שוב.
+        if (ok) {
+          updated = identity.setGateReset(userData, device.id, askedReset);
+          gateResetApplied = true;
+        }
+      }
       return {
         state: 'ok',
         device: publicDevice(updated),
@@ -210,6 +241,7 @@ async function syncDevice(deps) {
         // «התחבר לרסיברים מרובים» שהמערכת שינתה מאז הבדיקה הקודמת (null = לא השתנה).
         multiReceiversChanged:
           updated.multiReceivers !== null && updated.multiReceivers !== device.multiReceivers ? updated.multiReceivers : null,
+        gateResetApplied,
         signatures: cleanSignatures(body.signatures),
       };
     }

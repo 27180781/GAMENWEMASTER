@@ -2114,6 +2114,8 @@ let deviceState = {
   checkedAt: null,
   /** @type {string | null} */
   error: null,
+  /** מתי קוד הגישה אופס מהמערכת בהרצה הזו («איפוס קוד הגישה»), או null. @type {number | null} */
+  gateResetAt: null,
   /** @type {{ code: string, gameId: string | null, name: string } | null} */
   downloading: null,
   seq: 0,
@@ -2259,6 +2261,7 @@ function runDeviceSync() {
         appVersion: app.getVersion(),
         hostname: require('node:os').hostname(),
         platform: process.platform,
+        resetGate: () => gate.resetGate(userData()),
       });
       if (res.state === 'ok' && survey !== null && res.signatures.length > 0) {
         const applied = gameSignature.applySignatures({
@@ -2272,6 +2275,7 @@ function runDeviceSync() {
       if (res.state === 'ok') {
         if (res.blockChanged) console.log(res.device.blocked ? '[device] התוכנה הושבתה מהמערכת' : '[device] ההשבתה בוטלה');
         if (res.multiReceiversChanged !== null) applyServerMultiReceivers(res.multiReceiversChanged);
+        if (res.gateResetApplied) console.log('[gate] קוד הגישה אופס מהמערכת');
         pushDeviceState({
           state: 'ok',
           syncing: false,
@@ -2281,8 +2285,11 @@ function runDeviceSync() {
           games: res.games,
           checkedAt: Date.now(),
           error: null,
+          // ה-renderer קורא שוב את מצב הקוד, ומסך הפתיחה שואל אם לקבוע קוד חדש.
+          ...(res.gateResetApplied ? { gateResetAt: Date.now() } : {}),
         });
-        next = res.blockChanged ? DEVICE_BLOCK_REPORT_MS : res.pollSeconds * 1000;
+        // שינוי שהמנהל עשה — בדיקה נוספת בקרוב, כדי שיראה שהמחשב קיבל אותו.
+        next = res.blockChanged || res.gateResetApplied ? DEVICE_BLOCK_REPORT_MS : res.pollSeconds * 1000;
       } else {
         if (res.state === 'error') console.warn('[device] הבדיקה מול השרת נכשלה:', res.error);
         // ההשבתה כפי שנשמרה במחשב: בדיקה שנכשלה לא נועלת ולא פותחת.

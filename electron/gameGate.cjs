@@ -99,4 +99,20 @@ function changeGate(userData, currentCode, nextCode) {
   return setGate(userData, nextCode);
 }
 
-module.exports = { gateFile, gateStatus, setGate, verifyGate, changeGate };
+/**
+ * איפוס הקוד מהמערכת («איפוס קוד הגישה» במנוע ההרצה, דרך בדיקת המחשב —
+ * deviceSync.cjs): מחיקת קובץ ההגדרה, כאילו התוכנה הותקנה עכשיו. בפתיחה הבאה
+ * של מסך הפתיחה המשתמש נשאל שוב אם לקבוע קוד. זה המסלול למי ששכח את הקוד:
+ * הסרה והתקנה מחדש אינן מוחקות את userData, ולכן אינן מאפסות.
+ * מחזיר true כשאין יותר קובץ (גם כשלא היה), false רק כשהמחיקה נכשלה.
+ */
+function resetGate(userData) {
+  try {
+    fs.rmSync(gateFile(userData), { force: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+module.exports = { gateFile, gateStatus, setGate, verifyGate, changeGate, resetGate };

@@ -19,6 +19,8 @@
  *  10. בלי רשת: הנעילה, האישורים והשם נשארים (device.json), והספרייה זוכרת משחק וגרסה.
  *  11. פתיחה מחדש בלי רשת — נעולה מהרגע הראשון.
  *  12. ביטול ההשבתה: הרשת חוזרת, «בדיקה חוזרת» — התוכנה נפתחת, והמערכת יודעת.
+ *  13. «איפוס קוד הגישה»: הקוד נמחק פעם אחת, מסך הפתיחה שואל על קוד חדש, המחשב
+ *      מאשר בבדיקה הבאה, וקוד חדש שנקבע אחרי זה נשאר.
  *
  * קוד יציאה 1 אם בדיקה כלשהי נכשלה. לעולם לא מריץ playwright install.
  */
@@ -60,6 +62,8 @@ const server = {
   name: null,
   permissions: { createGame: true, editGame: false },
   blocked: false,
+  /** «איפוס קוד הגישה» שממתין למחשב (device.gateReset), או null. */
+  gateReset: null,
   syncBodies: [],
   manifestHits: 0,
   mediaHits: 0,
@@ -86,7 +90,13 @@ const http1 = http.createServer((req, res) => {
       // כמו offline-device: מחשב מושבת אינו מקבל משחקים, ונבדק כל דקה.
       send(200, {
         ok: true,
-        device: { id: body.deviceId, name: server.name, permissions: server.permissions, blocked: server.blocked },
+        device: {
+          id: body.deviceId,
+          name: server.name,
+          permissions: server.permissions,
+          blocked: server.blocked,
+          ...(server.gateReset !== null ? { gateReset: server.gateReset } : {}),
+        },
         games: server.blocked
           ? []
           : [{ gameId: GAME_ID, name: base.name, code: CODE, version: server.version, expiresAt: '2099-01-01T00:00:00Z' }],
@@ -256,6 +266,30 @@ try {
   check('הביטול נשמר במחשב', savedDevice().blocked === false);
   await page.waitForTimeout(600);
   await shot('9-unblocked');
+
+  // 13. «איפוס קוד הגישה» מהמערכת.
+  const gateFile = path.join(dataDir, 'game-gate.json');
+  await page.evaluate(() => window.triviaDesktop.gateSet('4321'));
+  check('לפני האיפוס — יש קוד', (await page.evaluate(() => window.triviaDesktop.gateStatus())).enabled === true);
+  const R = '2026-12-07T13:30:00.123456+00:00';
+  server.gateReset = R;
+  const beforeReset = server.syncBodies.length;
+  await page.evaluate(() => window.triviaDesktop.deviceSync());
+  check('האיפוס מוחק את הקוד', await until(() => !fs.existsSync(gateFile)));
+  check('והמחשב שומר שביצע אותו', savedDevice().gateReset === R);
+  check(
+    'מסך הפתיחה שואל על קוד חדש',
+    await until(() => page.getByRole('button', { name: 'שמירת הקוד' }).isVisible().catch(() => false)),
+  );
+  await shot('10-gate-reset');
+  check(
+    'והמערכת מקבלת אישור בבדיקה הבאה',
+    await until(() => server.syncBodies.slice(beforeReset + 1).some((b) => b.gateReset === R), 15000),
+  );
+  await page.getByRole('button', { name: 'המשך בלי קוד' }).click();
+  await page.evaluate(() => window.triviaDesktop.gateSet('9876'));
+  await page.evaluate(() => window.triviaDesktop.deviceSync());
+  check('אותה בקשה לא מאפסת שוב קוד חדש', (await page.evaluate(() => window.triviaDesktop.gateStatus())).enabled === true);
 } catch (err) {
   check('הריצה', false, err instanceof Error ? err.message.split('\n')[0] : String(err));
   await shot('error')?.catch(() => {});

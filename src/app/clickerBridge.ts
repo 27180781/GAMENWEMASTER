@@ -985,6 +985,11 @@ export interface DeviceState {
   error: string | null;
   /** משחק שנשלח למחשב ויורד עכשיו. */
   downloading: { code: string; gameId: string | null; name: string } | null;
+  /**
+   * מתי קוד הגישה אופס מהמערכת בהרצה הזו («איפוס קוד הגישה» במנוע ההרצה), או
+   * null. חסר בגרסת preload ישנה.
+   */
+  gateResetAt?: number | null;
   seq: number;
 }
 

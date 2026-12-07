@@ -18,6 +18,7 @@ const gate = require('../electron/gameGate.cjs') as {
   setGate: (dir: string, code: string | null) => boolean;
   verifyGate: (dir: string, code: string) => boolean;
   changeGate: (dir: string, current: string, next: string | null) => boolean;
+  resetGate: (dir: string) => boolean;
 };
 
 let dir = '';
@@ -136,5 +137,19 @@ describe('שרידות לעדכון תוכנה', () => {
     // "עדכון" = אותו userData, תהליך חדש. הקריאה הבאה קוראת מהדיסק.
     expect(gate.gateStatus(dir)).toEqual({ configured: true, enabled: true });
     expect(gate.verifyGate(dir, '1234')).toBe(true);
+  });
+});
+
+describe('איפוס מהמערכת («איפוס קוד הגישה»)', () => {
+  it('★ מוחק את הקוד, והמשתמש נשאל שוב כמו בהתקנה חדשה', () => {
+    gate.setGate(dir, '4321');
+    expect(gate.resetGate(dir)).toBe(true);
+    expect(existsSync(gate.gateFile(dir))).toBe(false);
+    expect(gate.gateStatus(dir)).toEqual({ configured: false, enabled: false });
+    expect(gate.verifyGate(dir, '')).toBe(true);
+  });
+
+  it('גם בלי קובץ — מצליח', () => {
+    expect(gate.resetGate(dir)).toBe(true);
   });
 });

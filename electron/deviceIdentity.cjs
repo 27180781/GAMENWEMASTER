@@ -32,6 +32,11 @@
  * רק כשהוא השתנה מהערך שנשמר כאן, כך שהשינוי האחרון (במערכת או במחשב) קובע. תשובה
  * בלי השדה משאירה את מה שנשמר.
  *
+ * «איפוס קוד הגישה» (`gateReset`): המזהה של בקשת האיפוס האחרונה שהמחשב ביצע
+ * (offline_devices.gate_reset_at כפי שהשרת שלח אותו), או null. בקשה עם מזהה אחר
+ * מאפסת את קוד הגישה פעם אחת (gameGate.resetGate, deviceSync.cjs), והמזהה נשמר
+ * רק אחרי שהאיפוס הצליח. המחשב שולח אותו בכל בדיקה, וכך המנהל רואה שהאיפוס הגיע.
+ *
  * הקובץ מקבל את תיקיית הנתונים כפרמטר ואינו נוגע ב-Electron — ראו
  * tests/deviceIdentity.test.ts.
  */
@@ -58,6 +63,7 @@ const NAME_MAX = 60;
  *   blocked: boolean,
  *   requireSigned: boolean,
  *   multiReceivers: boolean | null,
+ *   gateReset: string | null,
  * }} Device
  * @typedef {{ randomInt: (min: number, max: number) => number, randomBytes: (n: number) => Buffer }} Random
  */
@@ -108,6 +114,7 @@ function readDevice(userData) {
       blocked: d.blocked === true,
       requireSigned: d.requireSigned === true,
       multiReceivers: typeof d.multiReceivers === 'boolean' ? d.multiReceivers : null,
+      gateReset: cleanGateReset(d.gateReset),
     };
   } catch {
     return null;
@@ -148,6 +155,7 @@ function loadDevice(userData, rand = crypto) {
     blocked: false,
     requireSigned: false,
     multiReceivers: null,
+    gateReset: null,
   };
   saveDevice(userData, device);
   return device;
@@ -177,6 +185,7 @@ function regenerateDevice(userData, device, rand = crypto) {
     blocked: false,
     requireSigned: device.requireSigned === true,
     multiReceivers: null,
+    gateReset: null,
   };
   while (next.id === device.id) next = { ...next, ...newIdentity(rand) };
   saveDevice(userData, next);
@@ -240,6 +249,31 @@ function applyServerAnswer(userData, sentId, sentPending, serverDevice, requireS
   return next;
 }
 
+/**
+ * מזהה של בקשת איפוס כפי שהגיע מהשרת (חותמת זמן ISO). כל דבר אחר — null.
+ * @param {unknown} v
+ * @returns {string | null}
+ */
+function cleanGateReset(v) {
+  return typeof v === 'string' && v.length > 0 && v.length <= 64 ? v : null;
+}
+
+/**
+ * איפוס קוד הגישה בוצע: שומרים את מזהה הבקשה, כדי שלא יבוצע שוב ויישלח לשרת
+ * כאישור. מחשב שהמספר שלו הוגרל מחדש בינתיים — לא נוגעים.
+ * @param {string} userData
+ * @param {string} sentId
+ * @param {string} gateReset
+ * @returns {Device}
+ */
+function setGateReset(userData, sentId, gateReset) {
+  const device = loadDevice(userData);
+  if (device.id !== sentId) return device;
+  const next = { ...device, gateReset };
+  saveDevice(userData, next);
+  return next;
+}
+
 /** 48217730 → "4821-7730", כמו במערכת. @param {string} id */
 function formatDeviceId(id) {
   return ID_RE.test(id) ? `${id.slice(0, 4)}-${id.slice(4)}` : id;
@@ -258,5 +292,7 @@ module.exports = {
   regenerateDevice,
   setPendingName,
   applyServerAnswer,
+  cleanGateReset,
+  setGateReset,
   formatDeviceId,
 };

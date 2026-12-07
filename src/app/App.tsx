@@ -784,6 +784,16 @@ export function App() {
     else setGate({ configured: true, enabled: false });
   }, []);
 
+  // «איפוס קוד הגישה» מהמערכת (בדיקת המחשב מחקה את הקוד): קוראים שוב את המצב,
+  // ומסך הפתיחה שואל אם לקבוע קוד חדש. חלונות שחיכו לקוד הישן נסגרים.
+  const gateResetAt = deviceState?.gateResetAt ?? null;
+  useEffect(() => {
+    if (gateResetAt === null || !canGate()) return;
+    setLocked(null);
+    setChangeGate(false);
+    void gateStatus().then(setGate);
+  }, [gateResetAt]);
+
   // מצב החתימה — נבדק פעם אחת בעלייה, *לפני* הטעינה האוטומטית. אם הקובץ שרץ
   // הוא כלי החתימה, נפתחים ישר על מסכו ולא טוענים שום משחק שמור.
   useEffect(() => {
