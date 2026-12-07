@@ -30,6 +30,7 @@ type SyncResult = {
   pollSeconds?: number;
   blockChanged?: boolean;
   multiReceiversChanged?: boolean | null;
+  gateResetApplied?: boolean;
   signatures?: SignResult[];
   error?: string;
 };
@@ -45,6 +46,7 @@ const sync = require('../electron/deviceSync.cjs') as {
     hostname?: string;
     platform?: string;
     rand?: Random;
+    resetGate?: () => boolean;
   }) => Promise<SyncResult>;
   haveFromLibrary: (library: unknown[]) => { gameId: string; version: string | null }[];
   cleanGames: (raw: unknown) => DeviceGame[];
@@ -279,6 +281,61 @@ describe('«התחבר לרסיברים מרובים» מהניהול', () => {
     expect(res.multiReceiversChanged).toBeNull();
     const junk = await sync.syncDevice({ userData: dir, post: async (b) => answer(b, 'yes'), have: [] });
     expect(junk.multiReceiversChanged).toBeNull();
+  });
+});
+
+describe('«איפוס קוד הגישה» מהניהול', () => {
+  const R1 = '2026-12-07T13:30:00.123+00:00';
+  const R2 = '2026-12-08T09:00:00+00:00';
+  const answer = (b: Record<string, unknown>, gateReset?: unknown) =>
+    okAnswer({ device: { id: b.deviceId, ...(gateReset === undefined ? {} : { gateReset }) } });
+
+  it('★ בקשה חדשה מאפסת פעם אחת, והמחשב מאשר אותה בבדיקות הבאות', async () => {
+    const resetGate = vi.fn(() => true);
+    const sent: Record<string, unknown>[] = [];
+    const post = (r: unknown) => async (b: Record<string, unknown>) => (sent.push(b), answer(b, r));
+    const first = await sync.syncDevice({ userData: dir, post: post(R1), have: [], resetGate });
+    expect(first.gateResetApplied).toBe(true);
+    expect(resetGate).toHaveBeenCalledTimes(1);
+    expect('gateReset' in sent[0]!).toBe(false);
+    const again = await sync.syncDevice({ userData: dir, post: post(R1), have: [], resetGate });
+    expect(again.gateResetApplied).toBe(false);
+    expect(resetGate).toHaveBeenCalledTimes(1); // קוד חדש שנקבע אחרי האיפוס נשאר
+    expect(sent[1]!.gateReset).toBe(R1);
+    const next = await sync.syncDevice({ userData: dir, post: post(R2), have: [], resetGate });
+    expect(next.gateResetApplied).toBe(true);
+    expect(resetGate).toHaveBeenCalledTimes(2);
+  });
+
+  it('איפוס שנכשל אינו נרשם, והבדיקה הבאה מנסה שוב', async () => {
+    let ok = false;
+    const resetGate = vi.fn(() => ok);
+    const res = await sync.syncDevice({ userData: dir, post: async (b) => answer(b, R1), have: [], resetGate });
+    expect(res.gateResetApplied).toBe(false);
+    ok = true;
+    const retry = await sync.syncDevice({ userData: dir, post: async (b) => answer(b, R1), have: [], resetGate });
+    expect(retry.gateResetApplied).toBe(true);
+    const thrown = await sync.syncDevice({
+      userData: dir,
+      post: async (b) => answer(b, R2),
+      have: [],
+      resetGate: () => {
+        throw new Error('x');
+      },
+    });
+    expect(thrown.state).toBe('ok');
+    expect(thrown.gateResetApplied).toBe(false);
+  });
+
+  it('בלי בקשה, ערך לא תקין או בלי resetGate — לא נוגעים בקוד', async () => {
+    const resetGate = vi.fn(() => true);
+    for (const r of [undefined, null, '', 7, 'x'.repeat(65)]) {
+      const res = await sync.syncDevice({ userData: dir, post: async (b) => answer(b, r), have: [], resetGate });
+      expect(res.gateResetApplied).toBe(false);
+    }
+    expect(resetGate).not.toHaveBeenCalled();
+    const noFn = await sync.syncDevice({ userData: dir, post: async (b) => answer(b, R1), have: [] });
+    expect(noFn.gateResetApplied).toBe(false);
   });
 });
 
