@@ -78,7 +78,7 @@ import { VotesBreakdown } from '../render/VotesBreakdown.tsx';
 import { GroupStandingsOverlay } from '../render/GroupStandingsOverlay.tsx';
 import { HostCommandBar } from '../render/HostCommandBar.tsx';
 import { ClickerDiagnostic } from '../render/ClickerDiagnostic.tsx';
-import { useClickerLink } from '../render/useClickerLink.ts';
+import { receiversLabel, useClickerLink, useReceiverCount } from '../render/useClickerLink.ts';
 import { WindowControls } from '../render/WindowControls.tsx';
 import { Stage } from '../render/Stage.tsx';
 import { themeRootProps } from '../render/theme.ts';
@@ -653,6 +653,7 @@ export function GameHost({
   }, [roster, onRosterChange]);
   /** איזו חוליה בשרשרת הקליקרים שבורה (null = הכול תקין). */
   const clickerLinkHint = useClickerLink();
+  const receiverCount = useReceiverCount();
 
   /**
    * "קליטת שלטים בלחיצה": כל לחיצה מוסיפה את השלט לרשימה ותופסת את השם הבא
@@ -5396,10 +5397,10 @@ export function GameHost({
           <span className="vote-sources">
             <span
               className="vote-source"
-              title={`שלטים (RF317) · ${connStatusText(effClickerStatus, 'הריסיבר')}`}
+              title={`שלטים (RF317) · ${connStatusText(effClickerStatus, 'הריסיבר')}${receiversLabel(receiverCount)}`}
             >
               <i className={`status-dot status-dot--${effClickerStatus}`} />
-              🎛️ שלטים
+              🎛️ שלטים{receiversLabel(receiverCount)}
             </span>
             <span
               className="vote-source"
@@ -5416,12 +5417,17 @@ export function GameHost({
               syntheticCrowd
                 ? `מצב דמו: ${crowdConfig.voterCount} שחקני דמה`
                 : useClicker
-                  ? `קליקרים (RF317) · ${connStatusText(voteStatus, 'הריסיבר')}`
+                  ? `קליקרים (RF317) · ${connStatusText(voteStatus, 'הריסיבר')}${receiversLabel(receiverCount)}`
                   : useSocket
                     ? `שרת הצבעות · חדר ${roomId} · ${connStatusText(voteStatus)}`
                     : 'אין מקור הצבעות (אין קוד חדר במשחק)'
             }
           />
+        )}
+        {!isComposite && useClicker && receiverCount !== null && receiverCount > 1 && (
+          <span className="vote-source" title={`${receiverCount} רסיברים מחוברים ופעילים יחד`}>
+            🎛️ {receiverCount} רסיברים
+          </span>
         )}
         {hostVideo.available && (
           <HostVideoChip

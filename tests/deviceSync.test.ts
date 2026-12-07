@@ -29,6 +29,7 @@ type SyncResult = {
   games?: DeviceGame[];
   pollSeconds?: number;
   blockChanged?: boolean;
+  multiReceiversChanged?: boolean | null;
   signatures?: SignResult[];
   error?: string;
 };
@@ -257,6 +258,27 @@ describe('השבתת התוכנה מול השרת', () => {
       have: [],
     });
     expect(res.device.blocked).toBe(false);
+  });
+});
+
+describe('«התחבר לרסיברים מרובים» מהניהול', () => {
+  const answer = (b: Record<string, unknown>, multiReceivers?: unknown) =>
+    okAnswer({ device: { id: b.deviceId, name: 'אולם 1', ...(multiReceivers === undefined ? {} : { multiReceivers }) } });
+
+  it('ערך מהשרת מוחל פעם אחת, רק כשהוא השתנה מאז הפעם הקודמת', async () => {
+    const first = await sync.syncDevice({ userData: dir, post: async (b) => answer(b, false), have: [] });
+    expect(first.multiReceiversChanged).toBe(false);
+    const again = await sync.syncDevice({ userData: dir, post: async (b) => answer(b, false), have: [] });
+    expect(again.multiReceiversChanged).toBeNull(); // הבחירה במחשב אחרי זה נשארת
+    const on = await sync.syncDevice({ userData: dir, post: async (b) => answer(b, true), have: [] });
+    expect(on.multiReceiversChanged).toBe(true);
+  });
+
+  it('בלי ערך מהשרת (לא נקבע בניהול, או שרת ישן) המחשב שומר את הבחירה שלו', async () => {
+    const res = await sync.syncDevice({ userData: dir, post: async (b) => answer(b), have: [] });
+    expect(res.multiReceiversChanged).toBeNull();
+    const junk = await sync.syncDevice({ userData: dir, post: async (b) => answer(b, 'yes'), have: [] });
+    expect(junk.multiReceiversChanged).toBeNull();
   });
 });
 

@@ -14,6 +14,13 @@
  * בלי ריסיברים שמורים (slots ריק) — חיבור אוטומטי: כל ריסיבר שמחובר למחשב נפתח
  * כ-219/317 בטווח 1–650 (AUTO_SLOT), גם אם חובר באמצע המשחק, עד 8.
  *
+ * «התחבר לרסיברים מרובים» (`multi`, בקשת נסים 2026-12-07; ברירת מחדל דולק): דולק =
+ * כל הריסיברים שמחוברים נפתחים יחד, גם מסוגים שונים (317 ו-237 נקראים אותו דבר, עם
+ * SN שונים, ולכן כל שלט מגיע מריסיבר אחד בלבד). כבוי = ריסיבר אחד בלבד: כל עוד אחד
+ * פתוח, השאר לא נפתחים, וכשהוא נותק נפתח הבא. נקבע במסך «בדיקת ריסיברים» או מהמערכת
+ * (offline_devices.multi_receivers, דרך בדיקת המחשב). כמה ריסיברים פתוחים מגיע
+ * למשחק בשדה `receivers` של אות הסטטוס.
+ *
  * רשת ביטחון: אם הרכיב לא עולה (FALLBACK_START_FAILS פעמים ברצף), או שיש ריסיבר
  * מחובר וכל פתיחה שלו נכשלת (FALLBACK_OPEN_FAILS ברצף, ושום ריסיבר לא פתוח),
  * או שהרכיב קרס FALLBACK_CRASHES פעמים בתוך FALLBACK_CRASH_WINDOW_MS, הגשר נעצר
@@ -46,7 +53,7 @@ const STATUS_CODES = { connected: 9, disconnected: 10, connecting: 11, not_conne
 
 /**
  * @typedef {{ type: number, min: number, max: number, path: string | null, sn: string | null, skip305?: boolean }} SavedSlot
- * @typedef {{ enabled: boolean, slots: SavedSlot[] }} RfGameConfig
+ * @typedef {{ enabled: boolean, multi: boolean, slots: SavedSlot[] }} RfGameConfig
  */
 
 /**
@@ -88,12 +95,12 @@ function normalizeConfig(raw) {
       });
     }
   }
-  // דולק בלי חריצים = חיבור אוטומטי. ברירת המחדל דולק: רק false מפורש מכבה.
-  return { enabled: obj.enabled !== false, slots };
+  // דולק בלי חריצים = חיבור אוטומטי. ברירת המחדל דולק: רק false מפורש מכבה (גם ב-multi).
+  return { enabled: obj.enabled !== false, multi: obj.multi !== false, slots };
 }
 
-/** בלי בחירה שמורה: הרכיב החדש, חיבור אוטומטי. */
-const DEFAULT_CONFIG = Object.freeze({ enabled: true, slots: Object.freeze([]) });
+/** בלי בחירה שמורה: הרכיב החדש, חיבור אוטומטי לכל הריסיברים. */
+const DEFAULT_CONFIG = Object.freeze({ enabled: true, multi: true, slots: Object.freeze([]) });
 
 /**
  * לכל חריץ סגור — איזה ריסיבר פנוי לפתוח בו.
@@ -157,6 +164,10 @@ function createRfGameBridge(opts) {
   let slots = [];
   /** חיבור אוטומטי: החריצים נוצרים לפי הריסיברים שמחוברים. */
   let auto = false;
+  /** «התחבר לרסיברים מרובים»: כבוי = ריסיבר אחד פתוח לכל היותר. */
+  let multi = true;
+  /** עוד ריסיבר מותר להיפתח. */
+  const mayOpenAnother = () => multi || !slots.some((s) => s.open);
   /** רשת ביטחון: כישלונות ברצף. */
   let startFails = 0;
   let openFails = 0;
@@ -177,15 +188,23 @@ function createRfGameBridge(opts) {
   let timer = null;
   /** @type {string | null} */
   let lastStatus = null;
+  let lastCount = -1;
   /** SN שנקרא לכל נתיב USB פנוי (null = נקרא ולא הצליח). */
   /** @type {Map<string, string | null>} */
   const snByPath = new Map();
 
   /** @param {string} status */
   function setStatus(status) {
-    if (status === lastStatus) return;
+    const receivers = slots.filter((s) => s.open).length;
+    if (status === lastStatus && receivers === lastCount) return;
     lastStatus = status;
-    opts.onStatus({ type: 'status', code: STATUS_CODES[/** @type {keyof typeof STATUS_CODES} */ (status)], status });
+    lastCount = receivers;
+    opts.onStatus({
+      type: 'status',
+      code: STATUS_CODES[/** @type {keyof typeof STATUS_CODES} */ (status)],
+      status,
+      receivers,
+    });
   }
 
   function updateStatus(receiversSeen) {
@@ -209,6 +228,7 @@ function createRfGameBridge(opts) {
         // כל ריסיבר פנוי: לחריץ שהיה בכניסה הזו, אחר כך לחריץ סגור אחר, ואחר כך לחריץ חדש.
         for (const p of free) {
           if (!active) return;
+          if (!mayOpenAnother()) break;
           let slot = slots.find((s) => !s.open && s.path === p) ?? slots.find((s) => !s.open);
           if (slot === undefined && slots.length < MAX_SLOTS) {
             slot = { id: `g${slots.length + 1}`, cfg: { ...AUTO_SLOT }, path: null, sn: null, open: false };
@@ -235,6 +255,7 @@ function createRfGameBridge(opts) {
           free.map((p) => ({ path: p, sn: snByPath.get(p) ?? null })),
         );
         for (const m of plan) {
+          if (!mayOpenAnother()) break;
           const slot = slots.find((s) => s.id === m.id);
           if (slot && active) await openSlot(slot, m.path, m.via);
         }
@@ -307,8 +328,10 @@ function createRfGameBridge(opts) {
     active = true;
     openFails = 0;
     lastStatus = null;
+    lastCount = -1;
     snByPath.clear();
     auto = config.slots.length === 0;
+    multi = config.multi !== false;
     slots = config.slots.map((cfg, i) => ({ id: `g${i + 1}`, cfg, path: cfg.path, sn: cfg.sn, open: false }));
     setStatus('connecting');
     const ok = await opts.host.start();

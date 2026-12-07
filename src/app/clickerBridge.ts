@@ -16,6 +16,8 @@ export interface ClickerStatusEvent {
   code: number;
   /** 'connected' | 'disconnected' | 'connecting' | 'not_connected' | 'unknown'. */
   status: string;
+  /** הרכיב החדש בלבד: כמה רסיברים פתוחים עכשיו («התחבר לרסיברים מרובים»). */
+  receivers?: number;
 }
 export type ClickerEvent = ClickerKeyEvent | ClickerStatusEvent;
 
