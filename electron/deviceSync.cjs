@@ -207,6 +207,9 @@ async function syncDevice(deps) {
         games: updated.blocked ? [] : cleanGames(body.games),
         pollSeconds: pollSeconds(body.pollSeconds),
         blockChanged: updated.blocked !== device.blocked,
+        // «התחבר לרסיברים מרובים» שהמערכת שינתה מאז הבדיקה הקודמת (null = לא השתנה).
+        multiReceiversChanged:
+          updated.multiReceivers !== null && updated.multiReceivers !== device.multiReceivers ? updated.multiReceivers : null,
         signatures: cleanSignatures(body.signatures),
       };
     }

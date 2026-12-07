@@ -26,6 +26,12 @@
  * תקפה גם בלי רשת. תשובה שאינה אומרת דבר עליו (שרת ישן, או שהשרת לא הצליח
  * לקרוא אותו) משאירה את מה שנשמר. מחשב שלא התחבר אף פעם — כבוי.
  *
+ * «התחבר לרסיברים מרובים» (`multiReceivers`): הערך האחרון שהמערכת שלחה למחשב הזה
+ * (offline_devices.multi_receivers), או null כשלא שלחה אף פעם. הוא לא ההגדרה עצמה:
+ * ההגדרה ב-rf-game.json (מתג במסך «בדיקת ריסיברים»), ו-main כותב אליה ערך מהמערכת
+ * רק כשהוא השתנה מהערך שנשמר כאן, כך שהשינוי האחרון (במערכת או במחשב) קובע. תשובה
+ * בלי השדה משאירה את מה שנשמר.
+ *
  * הקובץ מקבל את תיקיית הנתונים כפרמטר ואינו נוגע ב-Electron — ראו
  * tests/deviceIdentity.test.ts.
  */
@@ -51,6 +57,7 @@ const NAME_MAX = 60;
  *   permissionsAt: number,
  *   blocked: boolean,
  *   requireSigned: boolean,
+ *   multiReceivers: boolean | null,
  * }} Device
  * @typedef {{ randomInt: (min: number, max: number) => number, randomBytes: (n: number) => Buffer }} Random
  */
@@ -100,6 +107,7 @@ function readDevice(userData) {
       // רק true מפורש נועל — קובץ מגרסה ישנה (בלי השדה) פתוח.
       blocked: d.blocked === true,
       requireSigned: d.requireSigned === true,
+      multiReceivers: typeof d.multiReceivers === 'boolean' ? d.multiReceivers : null,
     };
   } catch {
     return null;
@@ -139,6 +147,7 @@ function loadDevice(userData, rand = crypto) {
     permissionsAt: 0,
     blocked: false,
     requireSigned: false,
+    multiReceivers: null,
   };
   saveDevice(userData, device);
   return device;
@@ -167,6 +176,7 @@ function regenerateDevice(userData, device, rand = crypto) {
     permissionsAt: 0,
     blocked: false,
     requireSigned: device.requireSigned === true,
+    multiReceivers: null,
   };
   while (next.id === device.id) next = { ...next, ...newIdentity(rand) };
   saveDevice(userData, next);
@@ -213,7 +223,7 @@ function readBlocked(serverDevice, sentId) {
 function applyServerAnswer(userData, sentId, sentPending, serverDevice, requireSigned) {
   const device = loadDevice(userData);
   if (device.id !== sentId) return device;
-  const answer = /** @type {{ name?: unknown, permissions?: unknown } | null} */ (serverDevice);
+  const answer = /** @type {{ name?: unknown, permissions?: unknown, multiReceivers?: unknown } | null} */ (serverDevice);
   const name = cleanName(answer?.name);
   const next = {
     ...device,
@@ -224,6 +234,7 @@ function applyServerAnswer(userData, sentId, sentPending, serverDevice, requireS
     permissionsAt: Date.now(),
     blocked: readBlocked(serverDevice, sentId),
     requireSigned: typeof requireSigned === 'boolean' ? requireSigned : device.requireSigned,
+    multiReceivers: typeof answer?.multiReceivers === 'boolean' ? answer.multiReceivers : device.multiReceivers,
   };
   saveDevice(userData, next);
   return next;

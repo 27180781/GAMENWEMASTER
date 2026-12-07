@@ -42,3 +42,30 @@ export function useClickerLink(): string | null {
 
   return clickerLinkMessage(software, dongle, server, newReceiver);
 }
+
+/**
+ * כמה רסיברים פתוחים עכשיו דרך הרכיב החדש (null = לא ידוע, למשל RF317SocketForm).
+ * מוצג במשחק ליד חיווי השלטים כשיש יותר מאחד.
+ */
+export function useReceiverCount(): number | null {
+  const [count, setCount] = useState<number | null>(null);
+  useEffect(() => {
+    if (!isDesktopClicker()) return undefined;
+    const off = onClickerEvent((ev) => {
+      if (ev.type === 'status' && typeof ev.receivers === 'number') setCount(ev.receivers);
+    });
+    const offClient = onReceiverClient((info) => {
+      if (info.connected && info.who !== 'rf-receiver') setCount(null);
+    });
+    return () => {
+      off();
+      offClient();
+    };
+  }, []);
+  return count;
+}
+
+/** «· 2 רסיברים» לחיווי השלטים, רק כשיותר מרסיבר אחד פתוח. */
+export function receiversLabel(count: number | null): string {
+  return count !== null && count > 1 ? ` · ${count} רסיברים` : '';
+}

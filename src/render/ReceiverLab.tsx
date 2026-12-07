@@ -431,16 +431,34 @@ export function ReceiverLab({ onClose }: { onClose: () => void }) {
    * open = הגדרה מתקדמת: הריסיברים שפתוחים עכשיו, עם הסוג, הטווח, הכניסה וה-SN.
    * off = כבוי, המשחק חוזר ל-RF317SocketForm (ההגדרה המתקדמת נשמרת בצד).
    */
+  /** «התחבר לרסיברים מרובים»: דולק = כל הרסיברים שמחוברים נפתחים יחד; כבוי = רסיבר אחד. */
+  const saveMulti = async (multi: boolean) => {
+    if (!gameMode) return;
+    const r = await receiverLab.setGameMode({ ...gameMode, multi });
+    if (!r.ok || !r.config) {
+      setGameModeNote(`השמירה נכשלה: ${r.error ?? ''}`);
+      return;
+    }
+    setGameMode(r.config);
+    setGameModeNote(
+      multi
+        ? 'נשמר. במשחק התוכנה תתחבר לבד לכל הרסיברים שמחוברים למחשב ותפעיל את כולם יחד.'
+        : 'נשמר. במשחק התוכנה תתחבר לרסיבר אחד בלבד.',
+    );
+  };
+
   const saveGameMode = async (mode: 'auto' | 'open' | 'off') => {
     const open = slotsRef.current.filter((s) => s.status === 'open');
     if (mode === 'open' && open.length === 0) {
       setGameModeNote('קודם פתח את הריסיברים עם הטווחים הרצויים, ואז שמור.');
       return;
     }
+    const multi = gameMode?.multi !== false;
     const cfg: RfGameConfig =
       mode === 'open'
         ? {
             enabled: true,
+            multi,
             slots: open.map((s) => ({
               type: s.type,
               min: s.min,
@@ -451,8 +469,8 @@ export function ReceiverLab({ onClose }: { onClose: () => void }) {
             })),
           }
         : mode === 'auto'
-          ? { enabled: true, slots: [] }
-          : { enabled: false, slots: gameMode?.slots ?? [] };
+          ? { enabled: true, multi, slots: [] }
+          : { enabled: false, multi, slots: gameMode?.slots ?? [] };
     const r = await receiverLab.setGameMode(cfg);
     if (!r.ok || !r.config) {
       setGameModeNote(`השמירה נכשלה: ${r.error ?? ''}`);
@@ -1048,6 +1066,23 @@ export function ReceiverLab({ onClose }: { onClose: () => void }) {
                 זו ברירת המחדל בכל מחשב. כיבוי מחזיר את RF317SocketForm. אם הרכיב החדש לא מצליח (לא עולה, הריסיבר
                 לא נפתח, או שהוא קורס שוב ושוב), התוכנה עוברת לבד ל-RF317SocketForm עד שהיא נסגרת.
               </p>
+              {gameMode.enabled && (
+                <>
+                  <label className="rlab-row">
+                    <input
+                      type="checkbox"
+                      checked={gameMode.multi !== false}
+                      onChange={(e) => void saveMulti(e.target.checked)}
+                    />
+                    <b>התחבר לרסיברים מרובים</b>
+                  </label>
+                  <p className="rlab-muted">
+                    דולק: כשהמשחק נפתח בשלטים, התוכנה מתחברת לבד לכל הרסיברים שמחוברים למחשב (עד 8) ומפעילה את כולם
+                    יחד, גם מסוגים שונים (317 ו-237). כבוי: רסיבר אחד בלבד. מנהל יכול לקבוע את זה גם מ«מנוע ההרצה»
+                    בניהול, והשינוי האחרון קובע.
+                  </p>
+                </>
+              )}
               {gameMode.enabled && (
                 <p className="rlab-muted">
                   {gameMode.slots.length === 0

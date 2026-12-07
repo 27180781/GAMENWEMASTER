@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 const require = createRequire(import.meta.url);
 type Cfg = {
   enabled: boolean;
+  multi?: boolean;
   slots: { type: number; min: number; max: number; path: string | null; sn: string | null; skip305?: boolean }[];
 };
 const g = require('../electron/rfGameBridge.cjs') as {
@@ -41,14 +42,18 @@ describe('letterToButton', () => {
 
 describe('normalizeConfig', () => {
   it('דולק בלי חריצים = חיבור אוטומטי; כל דבר אחר כבוי', () => {
-    expect(g.normalizeConfig({ enabled: true, slots: [] })).toEqual({ enabled: true, slots: [] });
+    expect(g.normalizeConfig({ enabled: true, slots: [] })).toEqual({ enabled: true, multi: true, slots: [] });
     // ברירת המחדל (2026-11-29): הרכיב החדש. רק false מפורש מכבה.
     expect(g.normalizeConfig({ enabled: false, slots: [] }).enabled).toBe(false);
     expect(g.normalizeConfig({ slots: [] }).enabled).toBe(true);
-    expect(g.normalizeConfig(null)).toEqual({ enabled: true, slots: [] });
-    expect(g.DEFAULT_CONFIG).toEqual({ enabled: true, slots: [] });
+    expect(g.normalizeConfig(null)).toEqual({ enabled: true, multi: true, slots: [] });
+    expect(g.DEFAULT_CONFIG).toEqual({ enabled: true, multi: true, slots: [] });
     const c = g.normalizeConfig({ enabled: true, slots: [{ type: 3, min: 1, max: 40, path: 'p', sn: '12345678' }] });
-    expect(c).toEqual({ enabled: true, slots: [{ type: 3, min: 1, max: 40, path: 'p', sn: '12345678' }] });
+    expect(c).toEqual({ enabled: true, multi: true, slots: [{ type: 3, min: 1, max: 40, path: 'p', sn: '12345678' }] });
+  });
+  it('«התחבר לרסיברים מרובים»: דולק כברירת מחדל, רק false מפורש מכבה', () => {
+    expect(g.normalizeConfig({ enabled: true, multi: false, slots: [] }).multi).toBe(false);
+    for (const v of [true, undefined, 'no', 0, null]) expect(g.normalizeConfig({ multi: v }).multi).toBe(true);
   });
   it('317 בלבד נשמר רק כשהוא דולק ובסוג 3', () => {
     const c = g.normalizeConfig({
@@ -123,17 +128,21 @@ function makeBridge(devices: Record<string, unknown>[]) {
   const f = fakeHost(devices);
   const keys: unknown[] = [];
   const statuses: string[] = [];
+  const counts: number[] = [];
   const clients: boolean[] = [];
   const bridge = g.createRfGameBridge({
     host: f.host,
     onKey: (ev: unknown) => keys.push(ev),
-    onStatus: (ev: { status: string }) => statuses.push(ev.status),
+    onStatus: (ev: { status: string; receivers: number }) => {
+      statuses.push(ev.status);
+      counts.push(ev.receivers);
+    },
     onClient: (c: boolean) => clients.push(c),
     setInterval: () => 1,
     clearInterval: () => undefined,
     setTimeout: () => 1,
   });
-  return { bridge, keys, statuses, clients, sent: f.sent };
+  return { bridge, keys, statuses, counts, clients, sent: f.sent };
 }
 
 const CFG: Cfg = { enabled: true, slots: [{ type: 3, min: 1, max: 600, path: 'p1', sn: null }] };
@@ -197,6 +206,58 @@ describe('createRfGameBridge', () => {
     expect(opens[1]).toMatchObject({ rid: 'g2', path: 'p2', type: 3, min: 1, max: 650 });
     expect(b.sent.some((c) => c.cmd === 'readSn')).toBe(false);
     expect(b.statuses.at(-1)).toBe('connected');
+  });
+
+  it('רסיברים מרובים: שני ריסיברים (SN שונים) נפתחים יחד, כל אחד מוסר את השלטים שלו, והסטטוס אומר כמה', async () => {
+    const b = makeBridge([
+      { path: 'p317', receiver: true },
+      { path: 'p237', receiver: true },
+    ]);
+    await b.bridge.start({ enabled: true, multi: true, slots: [] });
+    expect(b.sent.filter((c) => c.cmd === 'open').map((c) => c.path)).toEqual(['p317', 'p237']);
+    expect(b.sent.filter((c) => c.cmd === 'start').map((c) => c.rid)).toEqual(['g1', 'g2']);
+    expect(b.counts.at(-1)).toBe(2);
+    b.bridge.handleEvent({ ev: 'msg', rid: 'g1', mtype: 2, keypad: 12, data: 'A' });
+    b.bridge.handleEvent({ ev: 'msg', rid: 'g2', mtype: 2, keypad: 340, data: 'C' });
+    expect(b.keys).toEqual([
+      { type: 'key', button: 1, remoteId: 12 },
+      { type: 'key', button: 3, remoteId: 340 },
+    ]);
+    b.bridge.handleEvent({ ev: 'gone', rid: 'g2' });
+    expect(b.counts.at(-1)).toBe(1);
+    expect(b.statuses.at(-1)).toBe('connected');
+  });
+
+  it('רסיברים מרובים כבוי: רק ריסיבר אחד נפתח, וכשהוא נותק נפתח הבא', async () => {
+    const devices: Record<string, unknown>[] = [
+      { path: 'p1', receiver: true },
+      { path: 'p2', receiver: true },
+    ];
+    const b = makeBridge(devices);
+    await b.bridge.start({ enabled: true, multi: false, slots: [] });
+    expect(b.sent.filter((c) => c.cmd === 'open').map((c) => c.path)).toEqual(['p1']);
+    expect(b.counts.at(-1)).toBe(1);
+    devices.shift();
+    b.bridge.handleEvent({ ev: 'gone', rid: 'g1' });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(b.sent.filter((c) => c.cmd === 'open').map((c) => c.path)).toEqual(['p1', 'p2']);
+    expect(b.statuses.at(-1)).toBe('connected');
+  });
+
+  it('רסיברים מרובים כבוי בהגדרה מתקדמת: רק החריץ הראשון שנמצא נפתח', async () => {
+    const b = makeBridge([
+      { path: 'p1', receiver: true },
+      { path: 'p2', receiver: true },
+    ]);
+    await b.bridge.start({
+      enabled: true,
+      multi: false,
+      slots: [
+        { type: 3, min: 1, max: 300, path: 'p1', sn: null },
+        { type: 3, min: 301, max: 600, path: 'p2', sn: null },
+      ],
+    });
+    expect(b.sent.filter((c) => c.cmd === 'open').map((c) => c.path)).toEqual(['p1']);
   });
 
   it('חיבור אוטומטי: בלי ריסיבר — מנותק, וכשמחברים אחד הוא נפתח לבד', async () => {

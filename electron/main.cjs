@@ -1459,7 +1459,29 @@ function saveRfGameConfig(raw) {
     stopRfGame();
     rfLabResumeReceiver = true;
   }
+  // רסיברים מרובים השתנה בזמן שהרכיב החדש מחובר למשחק (מהמערכת, בלי מסך הבדיקה):
+  // מתחברים מחדש עם ההגדרה. כשמסך הבדיקה פתוח הוא מחזיק את הריסיברים, והרכיב יעלה
+  // עם ההגדרה החדשה כשייסגר.
+  else if (cfg.enabled && rfGame?.isActive() === true && rfGameConfig !== null && rfGameConfig.multi !== cfg.multi) {
+    stopRfGame();
+    startRfGame(cfg);
+  }
   return { ok: true, config: cfg };
+}
+
+/**
+ * «התחבר לרסיברים מרובים» שהמערכת שינתה למחשב הזה (offline_devices.multi_receivers,
+ * דרך בדיקת המחשב): נכתב ל-rf-game.json כמו מתג במסך «בדיקת ריסיברים», והרכיב החדש,
+ * אם הוא מחובר עכשיו למשחק, מתחבר מחדש עם ההגדרה. שינוי במחשב אחר כך נשאר עד
+ * שהמערכת משנה שוב (deviceIdentity.cjs).
+ * @param {boolean} multi
+ */
+function applyServerMultiReceivers(multi) {
+  if (isSealerBuild() || process.platform !== 'win32') return;
+  const current = readRfGameConfig();
+  if (current.multi === multi) return;
+  const res = saveRfGameConfig({ ...current, multi });
+  console.log(`[rf-game] רסיברים מרובים ${multi ? 'דולק' : 'כבוי'} (מהמערכת)${res.ok ? '' : ` · השמירה נכשלה: ${res.error ?? ''}`}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -2249,6 +2271,7 @@ function runDeviceSync() {
       }
       if (res.state === 'ok') {
         if (res.blockChanged) console.log(res.device.blocked ? '[device] התוכנה הושבתה מהמערכת' : '[device] ההשבתה בוטלה');
+        if (res.multiReceiversChanged !== null) applyServerMultiReceivers(res.multiReceiversChanged);
         pushDeviceState({
           state: 'ok',
           syncing: false,

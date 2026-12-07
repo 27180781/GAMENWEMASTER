@@ -107,6 +107,8 @@ export interface RfGameSlot {
 /** הבחירה של המחשב הזה: המשחק קולט דרך הרכיב החדש במקום RF317SocketForm. */
 export interface RfGameConfig {
   enabled: boolean;
+  /** «התחבר לרסיברים מרובים»: false = רסיבר אחד בלבד. חסר = דולק. */
+  multi?: boolean;
   slots: RfGameSlot[];
 }
 
