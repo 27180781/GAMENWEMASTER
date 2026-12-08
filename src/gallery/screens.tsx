@@ -645,7 +645,7 @@ export const SCREENS: ScreenDef[] = [
     label: 'לובי (25 מחוברים)',
     build: (ctx) => {
       const game = makeGame(ctx, [Q4]);
-      return { game, node: <LobbyScreen engine={engineAt(game, 1, 'showing')} players={railPlayers(25)} /> };
+      return { game, node: <LobbyScreen engine={engineAt(game, 1, 'showing')} players={railPlayers(25)} startHint /> };
     },
   },
   {
@@ -661,6 +661,7 @@ export const SCREENS: ScreenDef[] = [
             players={railPlayers(25)}
             qrUrl="https://example.com/join?room=2047"
             joinInfo={{ dial: JOIN_DIAL_DISPLAY, code: '2047' }}
+            startHint
           />
         ),
       };

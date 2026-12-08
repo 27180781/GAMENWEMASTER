@@ -54,6 +54,7 @@ export function LobbyScreen({
   players,
   qrUrl,
   joinInfo,
+  startHint = false,
 }: {
   engine: EngineView;
   players: RailPlayer[];
@@ -61,6 +62,12 @@ export function LobbyScreen({
   qrUrl?: string;
   /** מספר החיוג וקוד המשחק — מוצגים בגדול בשליש העליון של הלובי. */
   joinInfo?: { dial: string; code: string };
+  /**
+   * שורת «לחצו על מקש רווח…» בתחתית — רק במסך הפתיחה של המנחה. לקוחות נתקעו
+   * בלובי ולא ידעו שהרווח מתחיל ומקדם (בקשת נסים 2026-12-08). לא בקישור הצפייה
+   * ולא בלובי של מקש X באמצע המשחק (שם יש שורה משלו).
+   */
+  startHint?: boolean;
 }) {
   const setting = engine.getGame().setting;
   const density = lobbyDensity(players.length);
@@ -110,6 +117,11 @@ export function LobbyScreen({
           {players.length === 0 && <div className="lobby-empty">ממתינים לשחקנים…</div>}
         </div>
       </div>
+      {startHint && (
+        <div className="lobby-start-hint" dir="rtl" role="note">
+          לחצו על מקש <kbd className="lobby-start-key">רווח</kbd> להתחלת המשחק ולהתקדמות במשחק
+        </div>
+      )}
     </div>
   );
 }
