@@ -5059,6 +5059,7 @@ export function GameHost({
           <LobbyScreen
             engine={engine}
             players={connectedPlayers}
+            startHint
             {...(showQrCode ? { qrUrl } : {})}
             {...(showJoinBanner ? { joinInfo: { dial: joinDial, code: roomId } } : {})}
           />
