@@ -5,7 +5,14 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-RUN npm run build
+# רק vite build, בלי tsc -b: בדיקת הטיפוסים (npm run build המלא, עם הבדיקות) כבר
+# רצה ב-GitHub על כל דחיפה ל-main (tests.yml). כאן היא הייתה השלב הכבד ביותר
+# (כ-750MB זיכרון וכ-15 שניות מעבד), והבנייה נתקעה בה על השרת, שמריץ עוד כ-30
+# אפליקציות על 4GB. vite build לבדו: כ-450MB וכמה שניות, ואותו dist בדיוק.
+# התקרה ל-heap של Node עוצרת בשגיאה במקום לחנוק את השרת אם משהו יתנפח.
+ENV NODE_OPTIONS=--max-old-space-size=768
+RUN npx vite build
+ENV NODE_OPTIONS=
 
 # קובצי ההתקנה של תוכנת האופליין נמשכים **לתוך התמונה**, כדי שהלקוח יוריד
 # ויתעדכן מהשרת הזה בלבד ולא יפנה ל-GitHub. המשיכה קורית כאן — בצד השרת,
