@@ -284,7 +284,7 @@ export function SettingsScreen({
         crowdEnabled
           ? 'מצב דמה: משתתפים מדומים מצביעים במקום הקהל'
           : clickerMode
-            ? 'ההצבעות מגיעות מהשלטים (RF317, פורט 8090)'
+            ? 'ההצבעות מגיעות מהשלטים דרך הריסיבר'
             : 'השחקנים מצביעים מהטלפון או מהשלט'
       }
     >
@@ -628,7 +628,7 @@ export function SettingsScreen({
                   </span>
                   <span className="clicker-choice-title">שחק עם שלטים</span>
                   <span className="clicker-choice-sub">
-                    נפעיל ברקע את תוכנת הקליטה (RF317) ונתחבר לשלטים אוטומטית
+                    התוכנה מתחברת לבד לריסיבר (גם לכמה ריסיברים יחד) ולשלטים
                   </span>
                 </button>
               )}
