@@ -522,7 +522,7 @@ describe('ClickerSaver — מחיקות של «שיוך מחדש»', () => {
       answerAll('released'),
       { 'p-avi': { clickerId: '7', status: 'saved' } },
     );
-    expect(saver.view().releases).toEqual({ releasing: 1, kept: 0, noLicense: 0 });
+    expect(saver.view().releases).toEqual({ releasing: 1, kept: 0, noLicense: 0, moving: 0, localOnly: 0 });
     saver.nudge(0);
     // השיוכים יוצאים מיד אחרי המחיקות, לא אחרי ההמתנה הרגילה של 1.5 שנ׳
     // (טיימר של 0 שנקבע בתוך טיימר מדומה נורה אחרי מילישנייה).
@@ -571,7 +571,7 @@ describe('ClickerSaver — מחיקות של «שיוך מחדש»', () => {
     saver.nudge(0);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(sendReleases).toHaveBeenCalledTimes(1);
-    expect(saver.view().releases).toEqual({ releasing: 0, kept: 1, noLicense: 1 });
+    expect(saver.view().releases).toEqual({ releasing: 0, kept: 1, noLicense: 1, moving: 0, localOnly: 0 });
     expect(state.settled['p-avi']).toEqual({ clickerId: '7', status: 'saved' });
   });
 
@@ -607,7 +607,7 @@ describe('clickerSaveLines', () => {
     noLicense: false,
     sending: false,
     failing: false,
-    releases: { releasing: 0, kept: 0, noLicense: 0 },
+    releases: { releasing: 0, kept: 0, noLicense: 0, moving: 0, localOnly: 0 },
   };
 
   it('אין מה להציג', () => {
@@ -638,13 +638,13 @@ describe('clickerSaveLines', () => {
   });
 
   it('«שיוך מחדש»: מחיקה ממתינה קודמת לשמירה, ומה שהבונה השאיר מוסבר', () => {
-    const lines = clickerSaveLines({ ...base, waiting: 2, releases: { releasing: 3, kept: 1, noLicense: 0 } });
+    const lines = clickerSaveLines({ ...base, waiting: 2, releases: { releasing: 3, kept: 1, noLicense: 0, moving: 0, localOnly: 0 } });
     expect(lines.map((l) => l.tone)).toEqual(['wait', 'warn', 'wait']);
     expect(lines[0]!.text).toBe('⏳ מוחק במערכת 3 מספרי שלטים מהשיוך הקודם…');
     expect(lines[1]!.text).toContain('מספר שלט אחד מהשיוך הקודם לא נמחק במערכת');
-    const offline = clickerSaveLines({ ...base, failing: true, releases: { releasing: 1, kept: 0, noLicense: 0 } });
+    const offline = clickerSaveLines({ ...base, failing: true, releases: { releasing: 1, kept: 0, noLicense: 0, moving: 0, localOnly: 0 } });
     expect(offline[0]!.text).toContain('אין חיבור');
-    const noLicense = clickerSaveLines({ ...base, releases: { releasing: 0, kept: 0, noLicense: 2 } });
+    const noLicense = clickerSaveLines({ ...base, releases: { releasing: 0, kept: 0, noLicense: 2, moving: 0, localOnly: 0 } });
     expect(noLicense).toEqual([{ tone: 'warn', text: expect.stringContaining('אין למשחק רישיון קליקרים בתוקף') }]);
   });
 });

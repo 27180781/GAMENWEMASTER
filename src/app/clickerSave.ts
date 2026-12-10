@@ -18,9 +18,12 @@
 
 import type { BackupConfig } from './backup.ts';
 import {
+  movesToSend,
   releaseKey,
   releasesToSend,
   summarizeReleases,
+  type MovedClicker,
+  type MoveOutcome,
   type ReleaseMap,
   type ReleaseOutcome,
   type ReleaseSummary,
@@ -265,6 +268,8 @@ export interface ClickerSaverOptions {
   readReleases?: () => ReleaseMap;
   writeReleases?: (map: ReleaseMap) => void;
   sendReleases?: (releases: ReleasedClicker[]) => Promise<ReleaseOutcome>;
+  /** שינויים ידניים של מספרים (באותה מפה), ושליחתם להעברה בבונה. */
+  sendMoves?: (moves: MovedClicker[]) => Promise<MoveOutcome>;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
   now?: () => number;
@@ -347,6 +352,10 @@ export class ClickerSaver {
     return this.opts.sendReleases === undefined ? [] : releasesToSend(this.opts.readReleases?.() ?? {});
   }
 
+  private pendingMoves(): MovedClicker[] {
+    return this.opts.sendMoves === undefined ? [] : movesToSend(this.opts.readReleases?.() ?? {});
+  }
+
   private pendingAssignments(): ClickerAssignment[] {
     return assignmentsToSend(this.opts.readRoster(), this.opts.readPending(), this.opts.readSettled());
   }
@@ -361,9 +370,11 @@ export class ClickerSaver {
       this.again = true;
       return;
     }
-    const releases = this.pendingReleases();
-    const todo = releases.length > 0 ? [] : this.pendingAssignments();
-    if (releases.length === 0 && todo.length === 0) {
+    // סדר: העברות (שינוי ידני), מחיקות («שיוך מחדש»), ורק אחריהן שיוכים חדשים.
+    const moves = this.pendingMoves();
+    const releases = moves.length > 0 ? [] : this.pendingReleases();
+    const todo = moves.length > 0 || releases.length > 0 ? [] : this.pendingAssignments();
+    if (moves.length === 0 && releases.length === 0 && todo.length === 0) {
       if (this.failures > 0) {
         this.failures = 0;
         this.emit();
@@ -375,7 +386,9 @@ export class ClickerSaver {
     this.emit();
     let failed = false;
     try {
-      if (releases.length > 0) {
+      if (moves.length > 0) {
+        failed = await this.sendMoves(moves);
+      } else if (releases.length > 0) {
         failed = await this.sendReleases(releases);
       } else {
         for (let i = 0; i < todo.length && !failed; i += SAVE_BATCH) {
@@ -403,11 +416,36 @@ export class ClickerSaver {
     } else {
       this.failures = 0;
       // אחרי המחיקות — השיוכים החדשים מיד.
-      if (this.pendingReleases().length > 0 || this.pendingAssignments().length > 0) {
-        this.schedule(this.again || releases.length > 0 ? 0 : 1500);
+      if (this.pendingMoves().length > 0 || this.pendingReleases().length > 0 || this.pendingAssignments().length > 0) {
+        this.schedule(this.again || releases.length > 0 || moves.length > 0 ? 0 : 1500);
       }
     }
     this.emit();
+  }
+
+  /** העברות בבונה, במנות. מחזיר true כשצריך לנסות שוב. */
+  private async sendMoves(moves: MovedClicker[]): Promise<boolean> {
+    const send = this.opts.sendMoves!;
+    for (let i = 0; i < moves.length; i += SAVE_BATCH) {
+      const chunk = moves.slice(i, i + SAVE_BATCH);
+      const out = await send(chunk);
+      if (this.stopped) return false;
+      if (out.kind === 'retry') return true;
+      const answered = new Set<string>();
+      const map: ReleaseMap = { ...(this.opts.readReleases?.() ?? {}) };
+      for (const answer of out.answers) {
+        const key = releaseKey(answer.participantId, answer.from);
+        answered.add(key);
+        const entry = map[key];
+        // שינוי נוסף באמצע השליחה החליף את היעד — הוא יישלח שוב.
+        const sentTo = chunk.find((m) => releaseKey(m.participantId, m.from) === key)?.to;
+        if (entry?.status !== 'pending' || entry.to !== sentTo) continue;
+        map[key] = { ...entry, status: answer.status };
+      }
+      this.opts.writeReleases?.(map);
+      if (chunk.some((m) => !answered.has(releaseKey(m.participantId, m.from)))) return true;
+    }
+    return false;
   }
 
   /** מחיקות בבונה, במנות. מחזיר true כשצריך לנסות שוב. */
@@ -460,7 +498,23 @@ function verb(n: number, one: string, many: string): string {
 export function clickerSaveLines(view: ClickerSaveView | null): { tone: 'ok' | 'wait' | 'warn'; text: string }[] {
   if (view === null) return [];
   const lines: { tone: 'ok' | 'wait' | 'warn'; text: string }[] = [];
-  const { releasing, kept, noLicense } = view.releases;
+  const { releasing, kept, noLicense, moving, localOnly } = view.releases;
+  if (moving > 0) {
+    const n = moving;
+    lines.push({
+      tone: 'wait',
+      text: view.failing
+        ? `⏳ ${count(n)} ${verb(n, 'ששונה', 'ששונו')} כאן ${verb(n, 'ממתין', 'ממתינים')} לעדכון במערכת. אין חיבור כרגע: כאן השינוי עובד, ויישלח למערכת כשיהיה חיבור.`
+        : `⏳ מעדכן במערכת ${count(n)} ${verb(n, 'ששונה', 'ששונו')} כאן…`,
+    });
+  }
+  if (localOnly > 0) {
+    const n = localOnly;
+    lines.push({
+      tone: 'warn',
+      text: `⚠️ ${count(n)} ${verb(n, 'ששונה', 'ששונו')} כאן לא ${verb(n, 'עודכן', 'עודכנו')} במערכת (המספר החדש שייך שם למשתתף אחר, או שאין למשחק רישיון קליקרים בתוקף). במחשב הזה השינוי עובד.`,
+    });
+  }
   if (releasing > 0) {
     const n = releasing;
     lines.push({

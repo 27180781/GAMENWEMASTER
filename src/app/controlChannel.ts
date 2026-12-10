@@ -56,6 +56,11 @@ export interface HostStateSnapshot {
    */
   groupStandings?: boolean;
   reveal: { questionShown: boolean; answersShown: number; revealCorrect: boolean };
+  /**
+   * עולה בכל שינוי מרשם שהתצוגה עשתה בעצמה (החלפת מספר, שיוך מחדש). מסך הניהול
+   * טוען את המרשם מחדש כשהוא משתנה. חסר = תצוגה ישנה.
+   */
+  rosterRev?: number;
 }
 
 /** המשחק המלא (לעריכה במסך המנחה) — נשלח מהתצוגה בנפרד מ-state התכוף. */
@@ -92,6 +97,12 @@ export type HostCommand =
    */
   | { t: 'score'; target: 'player' | 'group'; id: string; delta: number }
   | { t: 'report'; id: string } // בקשה לקובץ התוצאות — התצוגה עונה ב-HostReportMessage
+  /**
+   * החלפת מספר של משתתף ממסך הניהול (לשונית השמות). התצוגה מחזיקה את המנוע
+   * ואת המרשם ולכן מבצעת הכול, ומסך הניהול טוען את המרשם מחדש לפי `rosterRev`.
+   */
+  | { t: 'renumber'; from: string; to: string; swap: boolean }
+  | { t: 'reassign'; all: boolean } // «שיוך מחדש» / «כל השמות לתור» ממסך הניהול
   | { t: 'groupRail'; shown: boolean }; // הצגה/הסתרה של פס הקבוצות (כמו מקש G)
 
 export type ControlMessage = HostStateSnapshot | HostGameMessage | HostReportMessage | HostCommand;

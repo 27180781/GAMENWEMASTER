@@ -8,7 +8,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GameFile } from '../engine/index.ts';
 import { DEFAULT_BACKUP_CONFIG, type BackupConfig } from './backup.ts';
-import { addReleases, applyReleases, loadReleases, postReleases, saveReleases } from './clickerRelease.ts';
+import {
+  addMoves,
+  addReleases,
+  applyReleases,
+  loadReleases,
+  movedParticipants,
+  postMoves,
+  postReleases,
+  saveReleases,
+  type MovedClicker,
+} from './clickerRelease.ts';
 import {
   ClickerSaver,
   loadSettled,
@@ -29,14 +39,21 @@ function sameView(a: ClickerSaveView | null, b: ClickerSaveView | null): boolean
     a.failing === b.failing &&
     a.releases.releasing === b.releases.releasing &&
     a.releases.kept === b.releases.kept &&
-    a.releases.noLicense === b.releases.noLicense
+    a.releases.noLicense === b.releases.noLicense &&
+    a.releases.moving === b.releases.moving &&
+    a.releases.localOnly === b.releases.localOnly
   );
 }
 
 export function useClickerSave(
   game: GameFile | null,
   baseUrlOverride: string | null,
-): { view: ClickerSaveView | null; nudge: () => void; release: (entries: ReleasedClicker[]) => void } {
+): {
+  view: ClickerSaveView | null;
+  nudge: () => void;
+  release: (entries: ReleasedClicker[]) => void;
+  move: (entries: MovedClicker[]) => void;
+} {
   const gameId = game?.id ?? '';
   // הקובץ האחרון נקרא בכל שליחה, כך שרענון שלו לא בונה את המנגנון מחדש.
   const gameRef = useRef(game);
@@ -57,7 +74,10 @@ export function useClickerSave(
       readPending: () => {
         const current = gameRef.current;
         if (current === null || current.id !== gameId) return [];
-        return applyReleases(current, loadReleases(gameId)).pendingUsers;
+        const map = loadReleases(gameId);
+        // מספר ששונה כאן ידנית עובר לבונה בהעברה, לא בשמירה המשלימה.
+        const moved = movedParticipants(map);
+        return applyReleases(current, map).pendingUsers.filter((u) => !moved.has(u.id));
       },
       readRoster: () => loadRoster(gameId),
       readSettled: () => loadSettled(gameId),
@@ -66,6 +86,7 @@ export function useClickerSave(
       readReleases: () => loadReleases(gameId),
       writeReleases: (map) => saveReleases(gameId, map),
       sendReleases: (releases) => postReleases(cfg, gameId, releases),
+      sendMoves: (moves) => postMoves(cfg, gameId, moves),
     });
     saverRef.current = saver;
     const refresh = () => {
@@ -107,5 +128,18 @@ export function useClickerSave(
     [gameId],
   );
 
-  return { view, nudge, release };
+  /**
+   * שינוי ידני של מספר למשתתף מהבונה (בשורה ב«שמות וקבוצות», «כל השמות לתור»):
+   * נרשם, גובר על הקובץ מיד, ונשלח לבונה ברקע כשיש חיבור.
+   */
+  const move = useCallback(
+    (entries: MovedClicker[]) => {
+      if (gameId === '' || entries.length === 0) return;
+      saveReleases(gameId, addMoves(loadReleases(gameId), entries));
+      saverRef.current?.retryNow();
+    },
+    [gameId],
+  );
+
+  return { view, nudge, release, move };
 }

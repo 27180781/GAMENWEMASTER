@@ -1512,6 +1512,7 @@ export function App() {
           clickerSave={clickerSave.view}
           onRosterChange={clickerSave.nudge}
           onReleaseClickers={clickerSave.release}
+          onMoveClickers={clickerSave.move}
           demoOnly={signatureLock !== null}
           fetchLatestGame={params.gameUrl !== null && !offline ? fetchLatestGame : undefined}
         />
