@@ -258,7 +258,7 @@ describe('applyReleases / pruneReleases', () => {
       [releaseKey('p-yosi', '2')]: { participantId: 'p-yosi', clickerId: '2', status: 'no_license' },
     };
     expect(releasesToSend(map)).toEqual([{ participantId: 'p-avi', clickerId: '4' }]);
-    expect(summarizeReleases(map)).toEqual({ releasing: 1, kept: 1, noLicense: 1 });
+    expect(summarizeReleases(map)).toEqual({ releasing: 1, kept: 1, noLicense: 1, moving: 0, localOnly: 0 });
   });
 });
 

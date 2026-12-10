@@ -128,6 +128,7 @@ import {
   loadRosterSource,
   playerGroupNames,
   reassignRoster,
+  renumberPlayer,
   resetCategoryMemberships,
   saveRoster,
   saveRosterSource,
@@ -136,7 +137,8 @@ import {
   type RosterData,
 } from './roster.ts';
 import { selectPlayersToRemove } from './functionPlayers.ts';
-import { applyReleases, loadReleases } from './clickerRelease.ts';
+import { applyReleases, loadReleases, type MovedClicker } from './clickerRelease.ts';
+import { aliasSnapshot, composeMap, mapDrawResults, mapIdLists, mapList, mapSet, renumberMap, type IdMap } from './renumber.ts';
 import { createRefreshScheduler, shouldRefreshForVoter, type RefreshScheduler } from './rosterRefresh.ts';
 import { groupCategories, groupStandings, hasGroupData } from './groupScore.ts';
 import { buildGroupRail, groupRailAvailable, presentPlayers } from './groupRail.ts';
@@ -374,6 +376,11 @@ interface GameHostProps {
   clickerSave?: ClickerSaveView | null;
   /** «שיוך מחדש»: שיוכים ישנים של משתתפים מהבונה, למחיקה שם (useClickerSave). */
   onReleaseClickers?: (entries: ReleasedClicker[]) => void;
+  /**
+   * מספר שהוחלף ביד (לשונית השמות / «כל השמות לתור»): נשמר במחשב ונשלח לבונה
+   * כשיש חיבור (useClickerSave.move).
+   */
+  onMoveClickers?: (entries: MovedClicker[]) => void;
   /** המרשם השתנה — כדי ששיוך חדש של שלט לשם מהבונה יישלח לבונה. */
   onRosterChange?: () => void;
   /**
@@ -399,6 +406,7 @@ export function GameHost({
   onApplyGame,
   clickerSave = null,
   onReleaseClickers,
+  onMoveClickers,
   onRosterChange,
   demoOnly = false,
   fetchLatestGame,
@@ -695,15 +703,30 @@ export function GameHost({
    * לתור, השיוכים הישנים של משתתפים מהבונה נמחקים גם שם, והקליטה נדלקת כדי
    * שהלחיצה הבאה תתפוס את השם הראשון.
    */
-  const reassign = useCallback(() => {
-    const res = reassignRoster(rosterRef.current);
-    if (res.cleared === 0) return;
-    forgetRosterSourceIds(game.id, res.released.map((r) => r.clickerId));
-    updateRoster(res.roster);
-    if (res.released.length > 0) onReleaseClickers?.(res.released);
-    setCaptureFlash(null);
-    setCaptureOn(true);
-  }, [game.id, updateRoster, onReleaseClickers]);
+  /** מונה שינויי מרשם שהתצוגה עשתה בעצמה — מסך המנחה טוען לפיו את המרשם מחדש. */
+  const rosterRevRef = useRef(0);
+  const reassignRef = useRef<(all?: boolean) => void>(() => {});
+  const reassign = useCallback(
+    (all = false) => {
+      const res = reassignRoster(rosterRef.current, all);
+      if (res.cleared === 0) return;
+      forgetRosterSourceIds(game.id, [...res.released.map((r) => r.clickerId), ...res.moved.map((m) => m.from)]);
+      updateRoster(res.roster);
+      rosterRevRef.current += 1;
+      if (res.released.length > 0) onReleaseClickers?.(res.released);
+      if (res.moved.length > 0) onMoveClickers?.(res.moved);
+      debugLog('game', all ? '«כל השמות לתור»' : '«שיוך מחדש»', {
+        returned: res.returned,
+        cleared: res.cleared,
+        released: res.released.length,
+        moved: res.moved.length,
+      });
+      setCaptureFlash(null);
+      setCaptureOn(true);
+    },
+    [game.id, updateRoster, onReleaseClickers, onMoveClickers],
+  );
+  reassignRef.current = reassign;
   // אם הקטגוריה של מסך ההתחברות נמחקה — סוגרים אותו (אחרת המקשים נחסמים בלי מסך נראה)
   useEffect(() => {
     if (connectCategory !== null && !roster.categories.some((c) => c.id === connectCategory)) {
@@ -908,6 +931,12 @@ export function GameHost({
    * ידועה רק בסגירה, ועם שינוי הצבעה מי שצדק נקבע לפי ההצבעה שנרשמה.
    */
   const voteOrderRef = useRef<{ ids: string[]; seen: Set<string> }>({ ids: [], seen: new Set() });
+  /**
+   * מספרים שהוחלפו בשקופית הנוכחית (ישן → חדש, renumberVoter): מקור ההצבעות
+   * צובר את ההצבעות של השקופית לפי המספר הפיזי, ולכן הן עוברות כאן למספר החדש
+   * עד שהשקופית מתחלפת.
+   */
+  const voterAliasRef = useRef<IdMap>({});
   groupsOverlayRef.current = groupsOverlay;
   /** איזה סוג קבוצות (קטגוריה) מוצג במסך הקבוצות — מקש 5 מחליף (מודולו). */
   const [groupsCatIndex, setGroupsCatIndex] = useState(0);
@@ -2246,6 +2275,7 @@ export function GameHost({
     setCorrectOverlay(false);
     setDoubleOverlay(false);
     voteOrderRef.current = { ids: [], seen: new Set() };
+    voterAliasRef.current = {};
   }, [state.currentSlideId, state.slideEntry, engine, audio]);
 
   // תוצאות ההימור מוצגות פעם אחת לכל סגירה: יציאה משלב התוצאות (חזרה להצבעה,
@@ -3119,6 +3149,7 @@ export function GameHost({
       ...(restricted !== null ? { restrictedGroup: restricted } : {}),
       ...(railAvailableRef.current ? { groupRail: !groupRailHiddenRef.current } : {}),
       ...(hasGroupData(rosterRef.current) ? { groupStandings: groupsOverlayRef.current } : {}),
+      rosterRev: rosterRevRef.current,
     };
   }, [engine]);
 
@@ -3153,6 +3184,12 @@ export function GameHost({
           // פתיחת/סגירת מסך ההתחברות לקבוצות בתצוגה — ממסך המנחה.
           if (msg.categoryId === null) setConnectCategory(null);
           else if (stageRef.current === 'playing') setConnectCategory(msg.categoryId);
+          break;
+        case 'renumber':
+          renumberVoterRef.current(msg.from, msg.to, msg.swap);
+          break;
+        case 'reassign':
+          reassignRef.current(msg.all);
           break;
         case 'score':
           // תיקון ניקוד ידני ממסך הניהול. התצוגה מחזיקה את המנוע, ולכן היא
@@ -3242,7 +3279,7 @@ export function GameHost({
   hostVoterIdRef.current = hostVoterId;
   useEffect(() => {
     adapter.onVoteSnapshot((incoming) => {
-      let snapshot = incoming;
+      let snapshot = aliasSnapshot(incoming, voterAliasRef.current);
       if (hostVoterIdRef.current !== '') {
         const extraction = extractHostVote(incoming, hostVoterIdRef.current);
         snapshot = extraction.snapshot;
@@ -4373,6 +4410,65 @@ export function GameHost({
       ? rescueShown.ids
       : null;
 
+  // -------------------------------------------------------------------------
+  // החלפת מספר של משתתף (לשונית השמות, גם ממסך המנחה): שלט שנגמרה לו הסוללה
+  // באמצע משחק, או טלפון אחר. כל מה שהמשתתף צבר עובר למספר החדש — ניקוד,
+  // הצבעות, מקום בטבלת המובילים ובמנצחים, זוכה בהגרלה, קבוצות וקובץ התוצאות —
+  // וכך בכל החלפה נוספת. בהחלפה בין שני שמות (`swap`) כל אחד מקבל את המספר של
+  // השני, עם כל מה שצבר. השינוי נשמר במחשב ונשלח לבונה כשיש חיבור.
+  // -------------------------------------------------------------------------
+  const renumberVoter = useCallback(
+    (rawFrom: string, rawTo: string, swap = false) => {
+      const from = rawFrom.trim();
+      const to = rawTo.trim();
+      const res = renumberPlayer(rosterRef.current, from, to, swap);
+      if (res.error !== undefined) {
+        debugLog('game', `החלפת מספר ${from} → ${to} לא נעשתה (${res.error})`);
+        return res;
+      }
+      const map: IdMap = renumberMap(from, to, res.kind === 'swap');
+      updateRoster(res.roster);
+      rosterRevRef.current += 1;
+      // המנוע: בהחלפה דרך מזהה זמני, כדי ששני הצדדים לא יתמזגו.
+      if (res.kind === 'swap') {
+        const tmp = `~renumber-${Date.now()}`;
+        engine.renameVoter(from, tmp);
+        engine.renameVoter(to, from);
+        engine.renameVoter(tmp, to);
+      } else {
+        engine.renameVoter(from, to);
+      }
+      // מה שהמארח מחזיק לפי מספר
+      admittedRef.current = mapSet(admittedRef.current, map);
+      removedRef.current = mapSet(removedRef.current, map);
+      askedVotersRef.current = mapSet(askedVotersRef.current, map);
+      const order = voteOrderRef.current;
+      const ids = mapList(order.ids, map);
+      voteOrderRef.current = { ids, seen: mapSet(order.seen, map) };
+      rescueDoneRef.current = mapIdLists(rescueDoneRef.current, map);
+      const draws = mapDrawResults(drawResultsRef.current, map);
+      drawResultsRef.current = draws;
+      setDrawResults(draws);
+      setAnswerers((prev) => mapList(prev, map));
+      setCorrectAnswerers((prev) => mapList(prev, map));
+      setConnectedIds((prev) => mapList(prev, map));
+      setLobbyIds((prev) => mapList(prev, map));
+      // ההצבעות של השקופית הנוכחית שמקור ההצבעות עוד יחזיר עם המספר הישן
+      voterAliasRef.current = composeMap(voterAliasRef.current, map);
+      if (pendingVoteRef.current !== null) pendingVoteRef.current = aliasSnapshot(pendingVoteRef.current, map);
+      if (heldVoteRef.current !== null) heldVoteRef.current = aliasSnapshot(heldVoteRef.current, map);
+      if (res.moved.length > 0) onMoveClickers?.(res.moved);
+      debugLog('game', `החלפת מספר: ${from} → ${to}${res.kind === 'swap' ? ' (החלפה בין שני שמות)' : ''}`, {
+        kind: res.kind,
+        moved: res.moved.length,
+      });
+      return res;
+    },
+    [engine, updateRoster, onMoveClickers],
+  );
+  const renumberVoterRef = useRef(renumberVoter);
+  renumberVoterRef.current = renumberVoter;
+
   /**
    * פתיחת המרוץ: בכניסה הראשונה למשחק (לא בשחזור מאמצע) נפתח מסך ההתחברות
    * לקבוצות, כדי שמי שמצטרף מהטלפון או מהשלט יבחר קבוצה במספר. כשהקבוצות כבר
@@ -5264,6 +5360,8 @@ export function GameHost({
             waitingNames={roster.pendingNames.length}
             aside={rosterOpen}
             onStop={() => setCaptureOn(false)}
+            namedPlayers={roster.players.filter((p) => p.name.trim() !== '').length}
+            onReassignAll={() => reassign(true)}
           />
         )}
 
@@ -5273,7 +5371,11 @@ export function GameHost({
             onChange={updateRoster}
             captureOn={captureOn}
             onToggleCapture={setCaptureOn}
-            onReassign={reassign}
+            onReassign={() => reassign(false)}
+            onReassignAll={() => reassign(true)}
+            onRenumber={(from, to, swap) => {
+              renumberVoter(from, to, swap);
+            }}
             saveStatus={clickerSave}
             scores={state.scores}
             groupBonus={groupBonus}

@@ -17,7 +17,6 @@ import {
   addPendingNames,
   bindPendingToNumber,
   categoryMemberTotal,
-  changePlayerId,
   clearPendingNames,
   groupCounts,
   groupOf,
@@ -29,6 +28,7 @@ import {
   removePlayer,
   renameCategory,
   renameGroup,
+  renumberPlayer,
   resetCategoryMemberships,
   setPlayerGroup,
   upsertPlayer,
@@ -54,6 +54,17 @@ interface RosterPanelProps {
    * שמעביר אותו גם מוחק בבונה את השיוכים הישנים ומדליק את הקליטה.
    */
   onReassign?: () => void;
+  /**
+   * «כל השמות לתור»: כל השמות ברשימה חוזרים לתור (גם מספרים שהוקלדו), כדי לשייך
+   * אותם מההתחלה בלחיצות. מי שמעביר אותו מוחק בבונה גם את המספרים שהוקלדו.
+   */
+  onReassignAll?: () => void;
+  /**
+   * החלפת מספר של משתתף (שלט חלופי באמצע משחק): מי שמעביר אותו מעביר גם את
+   * הניקוד וההצבעות (GameHost.renumberVoter) ושומר בבונה. `swap` = המספר החדש
+   * תפוס בשם אחר, והמפעיל אישר להחליף ביניהם. בלעדיו משתנה רק המרשם.
+   */
+  onRenumber?: (from: string, to: string, swap: boolean) => void;
   /** שמירת מספרי השלטים בבונה (לשמות שהגיעו מהבונה) — שורת מצב מתחת לקליטה. */
   saveStatus?: ClickerSaveView | null;
   /**
@@ -153,6 +164,8 @@ export function RosterPanel({
   captureOn = false,
   onToggleCapture,
   onReassign,
+  onReassignAll,
+  onRenumber,
   saveStatus = null,
   scores,
   groupBonus,
@@ -168,6 +181,8 @@ export function RosterPanel({
   const [newPlayerGroups, setNewPlayerGroups] = useState<Record<string, string>>({});
   /** הודעה על שיוך מספר לשם מהתור (מספר תפוס / לא תקין). */
   const [bindMsg, setBindMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  /** הודעה על החלפת מספר או שיוך שם בשורה ברשימת השחקנים. */
+  const [rowMsg, setRowMsg] = useState<{ ok: boolean; text: string } | null>(null);
   /** שמות שמוקלדים ידנית לתור ההמתנה (שורה לכל שם). */
   const [namesDraft, setNamesDraft] = useState('');
   const [importMsg, setImportMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -254,6 +269,101 @@ export function RosterPanel({
           : `🔄 ${preview.returned === 1 ? 'שם אחד חזר' : `${preview.returned} שמות חזרו`} לתור. לחצו על השלטים לפי הסדר.`,
     });
   };
+
+  /** כמה שמות ברשימה — «כל השמות לתור» מחזיר את כולם. */
+  const namedPlayers = roster.players.filter((p) => p.name.trim() !== '').length;
+
+  const confirmReassignAll = async () => {
+    if (onReassignAll === undefined || namedPlayers === 0) return;
+    const lines = [
+      `${namedPlayers === 1 ? 'השם שברשימה יחזור' : `כל ${namedPlayers} השמות שברשימה יחזרו`} לתור לפי הסדר, והשלטים יתנתקו מהם. הלחיצה הבאה על שלט תקבל את השם הראשון בתור.`,
+      'גם מספרים שהוקלדו (כאן או במערכת) יימחקו, ובמערכת הם יימחקו כשיש חיבור לאינטרנט.',
+    ];
+    if (onAdjustPlayer !== undefined) lines.push('ניקוד שכבר נצבר נשאר על מספרי השלטים.');
+    if (!(await askConfirm(`${lines.join('\n')}\n\nלהמשיך?`, { title: 'כל השמות לתור' }))) return;
+    onReassignAll();
+    setImportMsg({ ok: true, text: '↩️ כל השמות חזרו לתור. לחצו על השלטים לפי הסדר.' });
+  };
+
+  /** השם להודעות: השם שברשימה, או «שלט N» למי שאין לו. */
+  const labelOf = (id: string): string => {
+    const name = roster.players.find((p) => p.id === id)?.name.trim() ?? '';
+    return name !== '' ? name : `שלט ${id}`;
+  };
+
+  /**
+   * החלפת המספר בשורה: מספר פנוי — השם (והניקוד) עוברים אליו. מספר של שם אחר —
+   * רק אחרי אישור, ואז השניים מתחלפים. השדה חוזר למספר הקודם אם לא נעשה כלום.
+   */
+  const renumber = async (from: string, input: HTMLInputElement) => {
+    const to = input.value.trim();
+    if (to === '' || to === from) {
+      input.value = from;
+      return;
+    }
+    const label = labelOf(from);
+    const preview = renumberPlayer(roster, from, to);
+    let swap = false;
+    if (preview.error === 'taken') {
+      if (!roster.players.some((p) => p.id === from)) {
+        input.value = from;
+        setRowMsg({ ok: false, text: `מספר ${to} כבר של ${preview.takenBy ?? 'שחקן אחר'}. בחרו מספר אחר.` });
+        return;
+      }
+      const ok = await askConfirm(
+        `מספר ${to} כבר של ${preview.takenBy ?? 'שחקן אחר'}.\n\nלהחליף ביניהם? ${label} יקבל את ${to}, ו${preview.takenBy ?? 'השני'} את ${from}. כל אחד שומר את השם, הקבוצה${onAdjustPlayer !== undefined ? ', הניקוד וההצבעות' : ''} שלו.`,
+        { title: 'החלפת מספרים' },
+      );
+      if (!ok) {
+        input.value = from;
+        return;
+      }
+      swap = true;
+    } else if (preview.error !== undefined) {
+      input.value = from;
+      return;
+    }
+    if (onRenumber !== undefined) onRenumber(from, to, swap);
+    else onChange(renumberPlayer(roster, from, to, swap).roster);
+    setRowMsg({
+      ok: true,
+      text: swap
+        ? `✓ ${label} ו${preview.takenBy ?? 'השני'} החליפו מספרים`
+        : `✓ ${label} עבר למספר ${to}${onAdjustPlayer !== undefined ? ', עם כל הניקוד וההצבעות' : ''}`,
+    });
+  };
+
+  /** שם מהתור לשלט שאין לו שם (שורה בלי שם, או מי שצבר ניקוד בלי להיקלט). */
+  const pickQueuedName = (id: string, index: number) => {
+    if (index < 0) return;
+    const name = roster.pendingNames[index]?.name ?? '';
+    const res = bindPendingToNumber(roster, index, id);
+    if (res.error === 'invalid') {
+      setRowMsg({ ok: false, text: `«${id}» אינו מספר שלט (1–9999), ולכן אי אפשר לשייך לו שם מהתור.` });
+      return;
+    }
+    if (res.error !== undefined) return;
+    onChange(res.roster);
+    setRowMsg({ ok: true, text: `✓ ${name} שויך לשלט ${id}` });
+  };
+
+  /** בחירת שם מהתור לשורה בלי שם. מוצג רק כשיש שמות בתור. */
+  const queuedNameSelect = (id: string) =>
+    roster.pendingNames.length > 0 && (
+      <select
+        className="roster-group-select roster-queue-select"
+        title="שם מהתור לשלט הזה"
+        value=""
+        onChange={(e) => pickQueuedName(id, Number(e.target.value))}
+      >
+        <option value="">בחירת שם מהתור…</option>
+        {roster.pendingNames.map((n, i) => (
+          <option key={`${n.participantId ?? n.name}-${i}`} value={i}>
+            {n.name}
+          </option>
+        ))}
+      </select>
+    );
 
   /** קטגוריות שיש בהן קבוצות — לבחירת קבוצה ליד כל שחקן. */
   const groupedCategories = roster.categories.filter((c) => c.groups.length > 0);
@@ -397,6 +507,18 @@ export function RosterPanel({
                     🔄 שיוך מחדש
                   </button>
                 )}
+                {onReassignAll !== undefined && namedPlayers > 0 && (
+                  <button
+                    className="roster-reassign-btn roster-reassign-all-btn"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      void confirmReassignAll();
+                    }}
+                    title="מחזיר לתור את כל השמות שברשימה, גם עם מספרים שהוקלדו, כדי לשייך אותם לשלטים בלחיצה"
+                  >
+                    ↩️ כל השמות לתור
+                  </button>
+                )}
               </div>
               <p className="roster-import-hint">
                 אקסל: מספר שלט · שם · קבוצה (אופציונלי). השורה הראשונה היא כותרת ואינה מיובאת — שם
@@ -511,6 +633,9 @@ export function RosterPanel({
               )}
             </div>
 
+            {rowMsg !== null && (
+              <p className={rowMsg.ok ? 'roster-import-ok' : 'roster-import-err'}>{rowMsg.text}</p>
+            )}
             <ul className="roster-names">
               {roster.players.map((player) => (
                 <li
@@ -535,11 +660,15 @@ export function RosterPanel({
                     placeholder={player.name.trim() === '' ? 'ממתין לשיוך' : 'שם השחקן'}
                     onBlur={(e) => onChange(upsertPlayer(roster, player.id, e.target.value))}
                   />
+                  {player.name.trim() === '' && queuedNameSelect(player.id)}
                   <input
                     className="roster-num"
                     defaultValue={player.id}
-                    title="מספר קליקר/טלפון"
-                    onBlur={(e) => onChange(changePlayerId(roster, player.id, e.target.value))}
+                    key={`n:${player.id}`}
+                    dir="ltr"
+                    title="מספר השלט או הטלפון. אפשר להחליף למספר אחר (למשל שלט חלופי), והניקוד עובר איתו"
+                    onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                    onBlur={(e) => void renumber(player.id, e.currentTarget)}
                   />
                   {groupSelects(
                     (categoryId) => groupOf(roster, player.id, categoryId),
@@ -567,7 +696,16 @@ export function RosterPanel({
                   .map((id) => (
                     <li key={`x:${id}`} className="roster-name-row roster-name-row--unnamed">
                       <span className="roster-unnamed">ללא שם</span>
-                      <span className="roster-num">{id}</span>
+                      {queuedNameSelect(id)}
+                      <input
+                        className="roster-num"
+                        defaultValue={id}
+                        key={`n:${id}`}
+                        dir="ltr"
+                        title="מספר השלט או הטלפון. אפשר להחליף למספר אחר, והניקוד עובר איתו"
+                        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                        onBlur={(e) => void renumber(id, e.currentTarget)}
+                      />
                       <ScoreAdjuster
                         value={scores?.[id] ?? 0}
                         label="ניקוד"

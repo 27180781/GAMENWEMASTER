@@ -548,6 +548,130 @@ export class GameEngine {
     }
   }
 
+  /**
+   * החלפת המספר של משתתף באמצע משחק (שלט שהסוללה שלו נגמרה, טלפון אחר): כל
+   * מה שנצבר תחת המספר הישן — הניקוד, זמני התגובה, ההצבעות בכל שקופית, זכייה
+   * ב-firstClicker, הימורים, וגם ההצבעה בחלון הפתוח — עובר למספר החדש, וכך
+   * המובילים, המנצחים, הגיבוי ודוח האקסל מחשבים אותו כאילו שיחק תמיד במספר
+   * החדש. אפשר להחליף שוב ושוב.
+   *
+   * כשגם למספר החדש כבר יש משהו (השלט החדש נלחץ לפני ההחלפה) הם מתאחדים: בשקופית
+   * שבה הצביעו שניהם נשארת ההצבעה של המספר החדש, והניקוד והזמן שהמספר הישן קיבל
+   * עליה יורדים; בשאר השקופיות הכול מצטרף. מספר שהוסר (removeVoters) עובר עם מה
+   * ששמור לו. מחזיר false כשאין מה להעביר (אותו מספר, מספר ריק).
+   */
+  renameVoter(rawOld: string, rawNew: string): boolean {
+    const oldId = rawOld.trim();
+    const newId = rawNew.trim();
+    if (oldId === '' || newId === '' || oldId === newId) return false;
+    const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
+
+    // שקופיות שבהן לשניהם יש הצבעה (או ניקוד) — שם נשאר רק החדש.
+    const conflicts = new Set<number>();
+    const noteConflicts = (bySlide: Readonly<Record<number, Readonly<Record<string, unknown>>>>) => {
+      for (const [key, byVoter] of Object.entries(bySlide)) {
+        if (has(byVoter, oldId) && has(byVoter, newId)) conflicts.add(Number(key));
+      }
+    };
+    noteConflicts(this.state.votesBySlide);
+    noteConflicts(this.awardedBySlide);
+    noteConflicts(this.betDeltaBySlide);
+
+    // מה שהמספר הישן קיבל בשקופיות האלה יורד מהסכום שעובר.
+    let scoreLess = 0;
+    let msLess = 0;
+    let countLess = 0;
+    for (const slideId of conflicts) {
+      scoreLess += this.awardedBySlide[slideId]?.[oldId] ?? 0;
+      scoreLess += this.betDeltaBySlide[slideId]?.[oldId] ?? 0;
+      const t = this.timeBySlide[slideId]?.[oldId];
+      if (t !== undefined) {
+        msLess += t;
+        countLess += 1;
+      }
+    }
+
+    const moveIn = <T>(byVoter: Readonly<Record<string, T>>): Record<string, T> => {
+      if (!has(byVoter, oldId)) return byVoter as Record<string, T>;
+      const next: Record<string, T> = { ...byVoter };
+      if (!has(next, newId)) next[newId] = next[oldId] as T;
+      delete next[oldId];
+      return next;
+    };
+    const moveBySlide = <T>(bySlide: Readonly<Record<number, Readonly<Record<string, T>>>>): Record<number, Record<string, T>> => {
+      const out: Record<number, Record<string, T>> = {};
+      for (const [key, byVoter] of Object.entries(bySlide)) out[Number(key)] = moveIn(byVoter);
+      return out;
+    };
+
+    let changed = false;
+    const scores = { ...this.state.scores };
+    if (has(scores, oldId)) {
+      scores[newId] = (scores[newId] ?? 0) + (scores[oldId] ?? 0) - scoreLess;
+      delete scores[oldId];
+      changed = true;
+    }
+    const answerTimes = { ...this.state.answerTimes };
+    const oldTime = answerTimes[oldId];
+    if (oldTime !== undefined) {
+      const now = answerTimes[newId];
+      const totalMs = (now?.totalMs ?? 0) + oldTime.totalMs - msLess;
+      const count = (now?.count ?? 0) + oldTime.count - countLess;
+      if (count > 0) answerTimes[newId] = { totalMs: Math.max(0, totalMs), count };
+      else delete answerTimes[newId];
+      delete answerTimes[oldId];
+      changed = true;
+    }
+    const firstClickWinners: GameState['firstClickWinners'] = {};
+    for (const [key, winner] of Object.entries(this.state.firstClickWinners)) {
+      if (winner === oldId) changed = true;
+      firstClickWinners[Number(key)] = winner === oldId ? newId : winner;
+    }
+    const touched = (bySlide: Readonly<Record<number, Readonly<Record<string, unknown>>>>) =>
+      Object.values(bySlide).some((byVoter) => has(byVoter, oldId));
+    if (
+      touched(this.state.votesBySlide) ||
+      touched(this.state.betStakes) ||
+      touched(this.state.betOutcomes) ||
+      touched(this.awardedBySlide) ||
+      touched(this.timeBySlide) ||
+      touched(this.betDeltaBySlide)
+    ) {
+      changed = true;
+    }
+    const votesBySlide = moveBySlide(this.state.votesBySlide);
+    const betStakes = moveBySlide(this.state.betStakes);
+    const betOutcomes = moveBySlide(this.state.betOutcomes);
+    this.awardedBySlide = moveBySlide(this.awardedBySlide);
+    this.timeBySlide = moveBySlide(this.timeBySlide);
+    this.betDeltaBySlide = moveBySlide(this.betDeltaBySlide);
+
+    // החלון הפתוח: ההצבעה שכבר נקלטה מהשלט הישן נספרת למספר החדש.
+    const v = this.voting;
+    if (has(v.firstSeenAt, oldId) || has(v.lockedVotes, oldId) || (v.latestVoters !== null && has(v.latestVoters, oldId)) || v.latestFirstVoter === oldId) {
+      changed = true;
+    }
+    this.voting = {
+      ...v,
+      firstSeenAt: moveIn(v.firstSeenAt),
+      firstSeenElapsed: moveIn(v.firstSeenElapsed),
+      lockedVotes: moveIn(v.lockedVotes),
+      latestVoters: v.latestVoters === null ? null : moveIn(v.latestVoters),
+      latestFirstVoter: v.latestFirstVoter === oldId ? newId : v.latestFirstVoter,
+    };
+
+    const parked = this.parked[oldId];
+    if (parked !== undefined) {
+      delete this.parked[oldId];
+      if (this.parked[newId] === undefined) this.parked[newId] = parked;
+      changed = true;
+    }
+
+    if (!changed) return false;
+    this.setState({ scores, answerTimes, votesBySlide, firstClickWinners, betStakes, betOutcomes });
+    return true;
+  }
+
   // -------------------------------------------------------------------------
   // רענון תוכן "חם" (push של רענון למשחק אונליין)
   // -------------------------------------------------------------------------

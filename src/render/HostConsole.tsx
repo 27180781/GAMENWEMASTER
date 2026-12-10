@@ -136,6 +136,7 @@ export function HostConsole() {
   const [stale, setStale] = useState(false);
   const lastSeenRef = useRef(Date.now());
   const [roster, setRosterState] = useState<RosterData>(EMPTY_ROSTER);
+  const rosterRevRef = useRef(0);
   const chRef = useRef<ControlChannel | null>(null);
   const gameIdRef = useRef<string>('');
 
@@ -163,8 +164,11 @@ export function HostConsole() {
       lastSeenRef.current = Date.now();
       setStale(false);
       setSnap(msg);
-      if (msg.gameId !== gameIdRef.current) {
+      // המרשם נטען מחדש כשהמשחק התחלף, או כשהתצוגה שינתה אותו בעצמה (החלפת
+      // מספר, שיוך מחדש — rosterRev).
+      if (msg.gameId !== gameIdRef.current || (msg.rosterRev ?? 0) !== rosterRevRef.current) {
         gameIdRef.current = msg.gameId;
+        rosterRevRef.current = msg.rosterRev ?? 0;
         setRosterState(loadRoster(msg.gameId));
       }
     });
@@ -336,6 +340,9 @@ export function HostConsole() {
             groupBonus={snap?.groupBonus ?? {}}
             onAdjustPlayer={adjustPlayer}
             onAdjustGroup={adjustGroup}
+            onRenumber={(from, to, swap) => post({ t: 'renumber', from, to, swap })}
+            onReassign={() => post({ t: 'reassign', all: false })}
+            onReassignAll={() => post({ t: 'reassign', all: true })}
             onClose={() => {
               setView('control');
               if (connectOpen) {

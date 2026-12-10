@@ -134,6 +134,101 @@ export function changePlayerId(roster: RosterData, oldId: string, rawNewId: stri
   return { ...roster, players, memberships };
 }
 
+/** למה החלפת מספר לא נעשתה. */
+export type RenumberError = 'empty' | 'same' | 'missing' | 'taken';
+
+export interface RenumberResult {
+  roster: RosterData;
+  error?: RenumberError;
+  /** כשהמספר תפוס: השם שכבר יושב עליו. */
+  takenBy?: string;
+  /** מה קרה בפועל: העברה רגילה, איחוד עם שלט חדש בלי שם, או החלפה בין שני שמות. */
+  kind?: 'move' | 'merge' | 'swap';
+  /**
+   * השחקנים שהמספר שלהם השתנה: המשתתף בבונה ('' לשם שלא הגיע מהבונה), המספר
+   * הקודם והחדש. בהחלפה יש שניים. מי שקורא לכאן שולח אותם לבונה ושומר אותם
+   * במחשב (clickerRelease.ts), כדי שקובץ חדש של המשחק לא יחזיר את המספר הישן.
+   */
+  moved: { participantId: string; from: string; to: string }[];
+}
+
+function hasName(p: Player | undefined): boolean {
+  return p !== undefined && p.name.trim() !== '';
+}
+
+/** מספר ששונה ביד אינו «שיוך בלחיצה» יותר: «שיוך מחדש» לא יחזיר אותו לתור. */
+function typedAt(p: Player, id: string): Player {
+  const next: Player = { ...p, id };
+  delete next.pressed;
+  return next;
+}
+
+/**
+ * החלפת מספר של שחקן (שלט שנגמרה לו הסוללה, טלפון אחר): השם, הקבוצות והמשתתף
+ * בבונה עוברים למספר החדש. מספר שתפוס בשם אחר נדחה, אלא אם `swap` (שני השמות
+ * מתחלפים במספרים). שלט בלי שם במספר החדש (מי שכבר לחץ עליו) יורד, והשם תופס
+ * את מקומו. מספר שאינו ברשימה (משתתף בלי שם שצבר ניקוד) הופך לשורה בלי שם במספר
+ * החדש. הניקוד וההצבעות עוברים במנוע (GameEngine.renameVoter), לא כאן.
+ */
+export function renumberPlayer(
+  roster: RosterData,
+  rawOld: string,
+  rawNew: string,
+  swap = false,
+): RenumberResult {
+  const oldId = rawOld.trim();
+  const newId = rawNew.trim();
+  if (newId === '') return { roster, error: 'empty', moved: [] };
+  if (newId === oldId) return { roster, error: 'same', moved: [] };
+  const from = roster.players.find((p) => p.id === oldId);
+  const at = roster.players.find((p) => p.id === newId);
+  if (hasName(at)) {
+    if (!swap || from === undefined) return { roster, error: 'taken', takenBy: at!.name.trim(), moved: [] };
+    const players = roster.players.map((p) =>
+      p.id === oldId ? typedAt(p, newId) : p.id === newId ? typedAt(p, oldId) : p,
+    );
+    const memberships = { ...roster.memberships };
+    const a = memberships[oldId];
+    const b = memberships[newId];
+    delete memberships[oldId];
+    delete memberships[newId];
+    if (a !== undefined) memberships[newId] = a;
+    if (b !== undefined) memberships[oldId] = b;
+    return {
+      roster: { ...roster, players, memberships },
+      kind: 'swap',
+      moved: [
+        { participantId: from.participantId ?? '', from: oldId, to: newId },
+        { participantId: at!.participantId ?? '', from: newId, to: oldId },
+      ],
+    };
+  }
+  let r = roster;
+  const merge = at !== undefined;
+  const memberships = { ...r.memberships };
+  if (merge) {
+    // שלט בלי שם במספר החדש: יורד, והקבוצות שלו נשארות רק כשלשם אין.
+    const keep = memberships[newId];
+    delete memberships[newId];
+    if (keep !== undefined && memberships[oldId] === undefined) memberships[oldId] = keep;
+  }
+  if (oldId in memberships) {
+    memberships[newId] = memberships[oldId]!;
+    delete memberships[oldId];
+  }
+  const rest = r.players.filter((p) => p.id !== newId);
+  const players =
+    from === undefined
+      ? [...rest, { id: newId, name: '' }]
+      : rest.map((p) => (p.id === oldId ? typedAt(p, newId) : p));
+  r = { ...r, players, memberships };
+  return {
+    roster: r,
+    kind: merge ? 'merge' : 'move',
+    moved: [{ participantId: from?.participantId ?? '', from: oldId, to: newId }],
+  };
+}
+
 export function removePlayer(roster: RosterData, id: string): RosterData {
   const memberships = { ...roster.memberships };
   delete memberships[id];
@@ -553,6 +648,12 @@ export interface ReassignResult {
   cleared: number;
   /** שיוכים של משתתפים מהבונה, כדי למחוק שם מספר שנשמר מלחיצה. */
   released: ReleasedClicker[];
+  /**
+   * רק ב«כל השמות לתור»: שמות שהמספר שלהם הוקלד (בבונה או בקובץ) ולא נלחץ כאן.
+   * המספר שלהם נמחק גם בבונה (`to: ''`, החלפה בלי מספר חדש), כדי שהקובץ הבא לא
+   * יחזיר אותו. participantId ריק = שם בלי משתתף בבונה, נשמר רק במחשב.
+   */
+  moved: { participantId: string; from: string; to: string }[];
 }
 
 /**
@@ -566,16 +667,22 @@ export interface ReassignResult {
  * (clickerSave.ts) ומסתיר אותם מהקובץ עד שהבונה יאשר (clickerRelease.ts), אחרת
  * הטעינה הבאה של המשחק הייתה מחזירה את המספרים הישנים.
  */
-export function reassignRoster(roster: RosterData): ReassignResult {
-  const reset = roster.players.filter((p) => p.pressed !== undefined || p.name.trim() === '');
-  if (reset.length === 0) return { roster, returned: 0, cleared: 0, released: [] };
+export function reassignRoster(roster: RosterData, all = false): ReassignResult {
+  const reset = roster.players.filter((p) => all || p.pressed !== undefined || p.name.trim() === '');
+  if (reset.length === 0) return { roster, returned: 0, cleared: 0, released: [], moved: [] };
 
   const back: PendingName[] = [];
   const backIds = new Set<string>();
   const released: ReleasedClicker[] = [];
+  const moved: ReassignResult['moved'] = [];
   for (const p of reset) {
     const participantId = p.participantId;
-    if (participantId !== undefined && CLICKER_ID.test(p.id)) released.push({ participantId, clickerId: p.id });
+    if (p.pressed === undefined && p.name.trim() !== '') {
+      // «כל השמות לתור»: מספר שהוקלד — נמחק גם בבונה ובקובץ הבא.
+      moved.push({ participantId: participantId ?? '', from: p.id, to: '' });
+    } else if (participantId !== undefined && CLICKER_ID.test(p.id)) {
+      released.push({ participantId, clickerId: p.id });
+    }
     const name = p.name.trim();
     if (name === '' || (participantId !== undefined && backIds.has(participantId))) continue;
     const group = p.pressed?.group.trim() ?? '';
@@ -596,6 +703,7 @@ export function reassignRoster(roster: RosterData): ReassignResult {
     returned: back.length,
     cleared: reset.length,
     released,
+    moved,
   };
 }
 

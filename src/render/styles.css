@@ -5165,6 +5165,28 @@ body {
 .capture-again { font-size: 20px; opacity: 0.6; }
 
 .capture-stats { font-size: 22px; opacity: 0.75; }
+.capture-hint {
+  margin: 12px 0;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: rgba(255, 196, 0, 0.16);
+  border: 1px solid rgba(255, 196, 0, 0.5);
+  font-size: 18px;
+  text-align: right;
+  direction: rtl;
+}
+.capture-hint p { margin: 0 0 10px; }
+.capture-hint-btn {
+  font: inherit;
+  font-weight: 700;
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: none;
+  cursor: pointer;
+  background: #ffc400;
+  color: #1b1b1b;
+}
+.roster-queue-select { max-width: 11em; }
 
 .capture-stop {
   padding: 12px 28px;
