@@ -23,7 +23,8 @@
     "e2e:roster": "node tools/roster-refresh-e2e.mjs",
     "e2e:signature": "node tools/signature-e2e.mjs",
     "e2e:villa": "node tools/villa-double-e2e.mjs",
-    "e2e:narration": "node tools/narration-e2e.mjs"
+    "e2e:narration": "node tools/narration-e2e.mjs",
+    "e2e:buttons": "node tools/bottom-buttons-e2e.mjs"
   },
   "dependencies": {
     "electron-updater": "^6.8.9",

@@ -4735,7 +4735,8 @@ body {
   position: absolute;
   bottom: 0;
   inset-inline: 0;
-  z-index: 45;
+  /* מעל המסכים שנפתחים מעל השקופית (מובילים, הגרלה, «איך עונים», 50–60): בכל מסך אפשר להתקדם */
+  z-index: 61;
   background: rgba(0, 0, 0, 0.72);
   color: #fff;
   text-align: center;
@@ -4778,7 +4779,7 @@ body {
   position: absolute;
   bottom: 10px;
   inset-inline: 0;
-  z-index: 45;
+  z-index: 61; /* כמו פס ההנחיות: מעל כל מסך שנפתח מעל המשחק */
   display: flex;
   flex-wrap: wrap;
   align-items: center;

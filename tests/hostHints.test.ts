@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { hostKeyHints, type HostHintInput } from '../src/app/hostHints.ts';
+import {
+  hostKeyHints,
+  hostScreenHints,
+  type HostHintInput,
+  type HostScreenHintInput,
+} from '../src/app/hostHints.ts';
 
 const base: HostHintInput = {
   phase: 'showing',
@@ -48,13 +53,21 @@ describe('hostKeyHints — פעולת הרווח לפי שלב', () => {
     expect(space({ phase: 'showing', votable: false, slideType: 'subject' })).toBe('השקופית הבאה');
   });
   it('שקופית אחרונה → סיום המשחק', () => {
-    expect(space({ phase: 'results', revealCorrect: true, hasNextSlide: false })).toBe('סיום המשחק');
+    expect(space({ phase: 'results', revealCorrect: true, hasNextSlide: false })).toBe(
+      'סיום המשחק',
+    );
   });
   it('★ תוצאות הימור ממתינות → הרווח פותח אותן; כשהמסך פתוח → סוגר וממשיך', () => {
-    expect(space({ phase: 'results', revealCorrect: true, betPending: true })).toBe('תוצאות ההימור');
-    expect(space({ phase: 'results', revealCorrect: true, betOverlay: true })).toBe('המשך (סגירת תוצאות ההימור)');
+    expect(space({ phase: 'results', revealCorrect: true, betPending: true })).toBe(
+      'תוצאות ההימור',
+    );
+    expect(space({ phase: 'results', revealCorrect: true, betOverlay: true })).toBe(
+      'המשך (סגירת תוצאות ההימור)',
+    );
     // בלי הימור ממתין — כרגיל
-    expect(space({ phase: 'results', revealCorrect: true, betPending: false })).toBe('השקופית הבאה');
+    expect(space({ phase: 'results', revealCorrect: true, betPending: false })).toBe(
+      'השקופית הבאה',
+    );
   });
   it('★ «כל מי שענה נכון» ממתין → הרווח פותח אותו; פתוח → סוגר (ולתוצאות ההימור אם יש)', () => {
     const r = { phase: 'results', revealCorrect: true } as const;
@@ -135,13 +148,30 @@ describe('hostKeyHints — מקשי מספרים לפי הקשר', () => {
       'N',
     ]);
     // בזמן הצבעה 4/5 נשארים קיצורי הטיימר (לא דירוג קבוצות)
-    expect(keys({ phase: 'voting', hasGroups: true })).toEqual(['רווח', '4/5', '6', '1', '2', '3', 'N']);
+    expect(keys({ phase: 'voting', hasGroups: true })).toEqual([
+      'רווח',
+      '4/5',
+      '6',
+      '1',
+      '2',
+      '3',
+      'N',
+    ]);
   });
 });
 
 describe('hostKeyHints — G, פס הקבוצות', () => {
   it('במשחק עם קבוצות, במסך השאלה — G לפני N, והכיתוב לפי המצב', () => {
-    expect(keys({ phase: 'voting', groupRail: true })).toEqual(['רווח', '4/5', '6', '1', '2', '3', 'G', 'N']);
+    expect(keys({ phase: 'voting', groupRail: true })).toEqual([
+      'רווח',
+      '4/5',
+      '6',
+      '1',
+      '2',
+      '3',
+      'G',
+      'N',
+    ]);
     const label = (shown: boolean) =>
       hostKeyHints({ ...base, groupRail: shown }).find((h) => h.key === 'G')?.label;
     expect(label(true)).toBe('הסתרת פס הקבוצות');
@@ -152,5 +182,61 @@ describe('hostKeyHints — G, פס הקבוצות', () => {
     expect(keys({ phase: 'voting' })).not.toContain('G');
     expect(keys({ slideType: 'subject', votable: false, groupRail: true })).not.toContain('G');
     expect(keys({ slideType: 'bet', groupRail: true })).not.toContain('G');
+  });
+});
+
+describe('hostScreenHints — כפתור התקדמות בכל מסך (בלי מקלדת)', () => {
+  const first = (s: HostScreenHintInput) => hostScreenHints(s)[0]!;
+  it('מסך ההתחברות לפני ההתחלה → התחלת המשחק, ו-H «איך עונים»', () => {
+    const hints = hostScreenHints({ screen: 'opening', guidePending: false });
+    expect(hints[0]).toEqual({ key: 'רווח', label: 'התחלת המשחק' });
+    expect(hints.map((h) => h.key)).toContain('H');
+  });
+  it('«איך עונים» דלוק בקובץ → הרווח הראשון פותח אותו', () => {
+    expect(first({ screen: 'opening', guidePending: true }).label).toBe('איך עונים');
+  });
+  it('«איך עונים» פתוח / הגרלה / מסך X → הרווח סוגר', () => {
+    expect(first({ screen: 'join-guide' }).label).toBe('סגירת «איך עונים»');
+    expect(first({ screen: 'raffle' }).label).toBe('סגירת ההגרלה');
+    expect(first({ screen: 'lobby-overlay' }).label).toBe('חזרה למשחק');
+    expect(first({ screen: 'board-connect' }).key).toBe('רווח');
+  });
+  it('מסך המנצחים חושף מקום אחרי מקום, ואחר כך הניקוד של כולם', () => {
+    const w = { screen: 'winners' as const, groupsOpen: false, hasGroups: false };
+    expect(first({ ...w, nextPlace: 3 }).label).toBe('חשיפת מקום 3');
+    expect(first({ ...w, nextPlace: 1 }).label).toBe('חשיפת המקום הראשון');
+    expect(first({ ...w, nextPlace: null }).label).toBe('הניקוד של כולם');
+    expect(hostScreenHints({ ...w, nextPlace: 2 }).map((h) => h.key)).toContain('2');
+    expect(first({ ...w, nextPlace: 2, groupsOpen: true, hasGroups: true }).label).toBe(
+      'סגירת דירוג הקבוצות',
+    );
+  });
+  it('מסך הניקוד → העמוד הבא, ו-2 חוזר למנצחים', () => {
+    const hints = hostScreenHints({ screen: 'scoreboard', groupsOpen: false, hasGroups: true });
+    expect(hints[0]!.label).toBe('העמוד הבא');
+    expect(hints.map((h) => h.key)).toEqual(['רווח', '2', '4', '3']);
+  });
+  it('במשחק: כמו hostKeyHints, ומסך מעל השקופית משנה את כיתוב הרווח', () => {
+    expect(hostScreenHints({ screen: 'playing', overlay: null, hints: base })).toEqual(
+      hostKeyHints(base),
+    );
+    expect(first({ screen: 'playing', overlay: 'leaders', hints: base }).label).toBe(
+      'סגירת טבלת המובילים',
+    );
+    expect(first({ screen: 'playing', overlay: 'other', hints: base }).label).toBe('המשך');
+  });
+  it('בכל מסך הכפתור הראשון הוא ההתקדמות (רווח)', () => {
+    const all: HostScreenHintInput[] = [
+      { screen: 'board-connect' },
+      { screen: 'raffle' },
+      { screen: 'join-guide' },
+      { screen: 'lobby-overlay' },
+      { screen: 'opening', guidePending: false },
+      { screen: 'opening', guidePending: true },
+      { screen: 'winners', nextPlace: null, groupsOpen: false, hasGroups: false },
+      { screen: 'scoreboard', groupsOpen: false, hasGroups: false },
+      { screen: 'playing', overlay: null, hints: base },
+    ];
+    for (const s of all) expect(first(s).key).toBe('רווח');
   });
 });

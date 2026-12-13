@@ -122,3 +122,87 @@ export function hostKeyHints(a: HostHintInput): HostHint[] {
   hints.push({ key: 'N', label: a.hasNextSlide ? 'דילוג לשקופית הבאה' : 'סיום המשחק' });
   return hints;
 }
+
+/**
+ * מה מוצג על המסך מחוץ לשקופית עצמה — כדי שפס ההנחיות ושורת הכפתורים יופיעו
+ * בכל מסך, ותמיד יהיה אפשר להתקדם גם בלי מקלדת (בקשת נסים 2026-12-13). הסדר
+ * כאן הוא סדר הבדיקה של מקשי המקלדת ב-GameHost: מה שחוסם את המקלדת קודם.
+ */
+export type HostScreenHintInput =
+  /** מסך ההתחברות לקבוצות של משחק לוח (סולמות וחבלים / כיבוש): רווח ממשיך. */
+  | { screen: 'board-connect' }
+  /** הגרלה (R) פתוחה: רווח סוגר אותה. */
+  | { screen: 'raffle' }
+  /** «איך עונים» פתוח: רווח סוגר אותו (ובלובי שבו הוא נפתח לבד, הרווח הבא מתחיל). */
+  | { screen: 'join-guide' }
+  /** מסך ההתחברות של X באמצע המשחק: רווח חוזר למשחק מאותה נקודה. */
+  | { screen: 'lobby-overlay' }
+  /** מסך ההתחברות לפני ההתחלה. `guidePending`: הרווח הראשון פותח את «איך עונים». */
+  | { screen: 'opening'; guidePending: boolean }
+  /**
+   * מסך המנצחים בסוף. `nextPlace`: המקום שהרווח הבא חושף (3, 2, 1), או null
+   * כשכולם נחשפו והרווח עובר למסך הניקוד של כולם.
+   */
+  | { screen: 'winners'; nextPlace: number | null; groupsOpen: boolean; hasGroups: boolean }
+  /** מסך הניקוד של כל המשתתפים, אחרי המנצחים. */
+  | { screen: 'scoreboard'; groupsOpen: boolean; hasGroups: boolean }
+  /**
+   * בזמן המשחק. `overlay`: מסך שפתוח מעל השקופית ושהרווח סוגר (טבלת המובילים,
+   * דירוג הקבוצות, ההדחה, הלוח), כדי שהכפתור יגיד מה הוא עושה באמת.
+   */
+  | { screen: 'playing'; overlay: 'leaders' | 'groups' | 'other' | null; hints: HostHintInput };
+
+/** רמזי המקשים לכל מסך: הראשון תמיד הרווח (ההתקדמות), כמו ב-hostKeyHints. */
+export function hostScreenHints(s: HostScreenHintInput): HostHint[] {
+  switch (s.screen) {
+    case 'board-connect':
+      return [{ key: 'רווח', label: 'המשך (כולם בחרו קבוצה)' }];
+    case 'raffle':
+      return [{ key: 'רווח', label: 'סגירת ההגרלה' }];
+    case 'join-guide':
+      return [{ key: 'רווח', label: 'סגירת «איך עונים»' }];
+    case 'lobby-overlay':
+      return [
+        { key: 'רווח', label: 'חזרה למשחק' },
+        { key: 'H', label: 'איך עונים' },
+      ];
+    case 'opening':
+      return s.guidePending
+        ? [{ key: 'רווח', label: 'איך עונים' }]
+        : [
+            { key: 'רווח', label: 'התחלת המשחק' },
+            { key: 'H', label: 'איך עונים' },
+            { key: '3', label: 'מחיאות כפיים' },
+          ];
+    case 'winners': {
+      const space = s.groupsOpen
+        ? 'סגירת דירוג הקבוצות'
+        : s.nextPlace === null
+          ? 'הניקוד של כולם'
+          : s.nextPlace === 1
+            ? 'חשיפת המקום הראשון'
+            : `חשיפת מקום ${s.nextPlace}`;
+      const hints: HostHint[] = [{ key: 'רווח', label: space }];
+      hints.push({ key: '2', label: 'צעד אחורה' });
+      if (s.hasGroups && !s.groupsOpen) hints.push({ key: '4', label: 'דירוג קבוצות' });
+      hints.push({ key: '3', label: 'מחיאות כפיים' });
+      return hints;
+    }
+    case 'scoreboard': {
+      const hints: HostHint[] = [
+        { key: 'רווח', label: s.groupsOpen ? 'סגירת דירוג הקבוצות' : 'העמוד הבא' },
+        { key: '2', label: 'חזרה למנצחים' },
+      ];
+      if (s.hasGroups && !s.groupsOpen) hints.push({ key: '4', label: 'דירוג קבוצות' });
+      hints.push({ key: '3', label: 'מחיאות כפיים' });
+      return hints;
+    }
+    case 'playing': {
+      const hints = hostKeyHints(s.hints);
+      if (s.overlay === 'leaders') hints[0] = { key: 'רווח', label: 'סגירת טבלת המובילים' };
+      else if (s.overlay === 'groups') hints[0] = { key: 'רווח', label: 'סגירת דירוג הקבוצות' };
+      else if (s.overlay === 'other') hints[0] = { key: 'רווח', label: 'המשך' };
+      return hints;
+    }
+  }
+}

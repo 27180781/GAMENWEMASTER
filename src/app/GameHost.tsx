@@ -212,7 +212,7 @@ import { buildFunctionPayload, sendFunctionApi } from './functionApi.ts';
 import { useConnectionHealth } from './useConnectionHealth.ts';
 import { planCrowdVotes, snapshotAt } from './syntheticVotes.ts';
 import { joinQrUrl, joinDialDisplay, type GameSettings } from './urlParams.ts';
-import { hostKeyHints } from './hostHints.ts';
+import { hostScreenHints, type HostScreenHintInput } from './hostHints.ts';
 import {
   isWinnersScreenSlide,
   NO_SCREEN_REVEAL,
@@ -1083,6 +1083,8 @@ export function GameHost({
   );
   /** מסך ההתחברות שנפתח במקש X באמצע המשחק (מעל השקופית). */
   const [lobbyOverlay, setLobbyOverlay] = useState(false);
+  const lobbyOverlayRef = useRef(false);
+  lobbyOverlayRef.current = lobbyOverlay;
   /**
    * «איך עונים» (joinGuide.ts): ההדרכה לקהל פתוחה. H בלובי פותח וסוגר; כשהבעלים
    * הדליקו setting.showJoinGuide, הרווח הראשון בלובי פותח אותה פעם אחת בהפעלה.
@@ -3087,10 +3089,27 @@ export function GameHost({
   /** הרצת פקודה משורת הכפתורים התחתונה — לפי אותם מקשים כמו המקלדת. */
   const runHintKey = useCallback(
     (key: string) => {
+      // כמו במקלדת: מסך שפתוח מעל הכול (הגרלה, «איך עונים», מסך ההתחברות של X)
+      // מקבל רק את ההתקדמות, שסוגרת אותו, ושאר הפקודות חסומות בו.
+      const blocking = raffleRef.current !== null || joinGuideOpenRef.current || lobbyOverlayRef.current;
       if (key === 'רווח') {
-        advance();
+        if (raffleRef.current !== null) setRaffle(null);
+        else if (joinGuideOpenRef.current) {
+          joinGuideShownRef.current = true;
+          setJoinGuideOpen(false);
+        } else if (lobbyOverlayRef.current) setLobbyOverlay(false);
+        else advance();
         return;
       }
+      if (key === 'H') {
+        if (raffleRef.current !== null || joinGuideOpenRef.current) return;
+        if (stageRef.current === 'opening' || lobbyOverlayRef.current) {
+          joinGuideShownRef.current = true;
+          setJoinGuideOpen(true);
+        }
+        return;
+      }
+      if (blocking) return;
       if (key === 'N') {
         if (stageRef.current === 'playing') fastNextSlideRef.current();
         return;
@@ -5042,6 +5061,75 @@ export function GameHost({
   // קליק עכבר אינו מקדם שלבים — קידום רק ברווח/0 (בקשת המנחה).
   // מה שהקהל רואה כאן משוכפל במסך הצפייה (src/live/LiveViewer.tsx) — שינוי
   // במסכים או בשכבות שמוצגים לקהל צריך להשתקף גם שם.
+
+  // פס ההנחיות / שורת הכפתורים בתחתית: בכל מסך, כדי שתמיד יהיה אפשר להתקדם גם
+  // בלי מקלדת (נסים 2026-12-13). לא מוצגים מתחת לחלונות של המפעיל (תפריט,
+  // הגדרות, שמות וקבוצות, חלון פתיחה), שיש להם כפתורים משלהם, ולא במסך ההתחברות
+  // לקבוצות שאינו של מרוץ (יש לו «סגירה» משלו).
+  const hintsHidden =
+    startupModal ||
+    menuOpen ||
+    settingsOpen ||
+    rosterOpen ||
+    exitConfirm ||
+    captureOn ||
+    stageManagerOpen ||
+    (connectCategory !== null && !boardConnectRef.current);
+  const screenHintInput: HostScreenHintInput | null = hintsHidden
+    ? null
+    : connectCategory !== null
+      ? { screen: 'board-connect' }
+      : raffle !== null
+        ? { screen: 'raffle' }
+        : joinGuideOpen && (stage === 'opening' || lobbyOverlay)
+          ? { screen: 'join-guide' }
+          : lobbyOverlay && stage !== 'opening'
+            ? { screen: 'lobby-overlay' }
+            : stage === 'opening'
+              ? { screen: 'opening', guidePending: joinGuideAutoRef.current && !joinGuideShownRef.current }
+              : stage === 'winners'
+                ? {
+                    screen: 'winners',
+                    nextPlace: winnersRevealed < finalWinnersTotal ? finalWinnersTotal - winnersRevealed : null,
+                    groupsOpen: groupsOverlay,
+                    hasGroups: hasGroupData(roster),
+                  }
+                : stage === 'scoreboard'
+                  ? { screen: 'scoreboard', groupsOpen: groupsOverlay, hasGroups: hasGroupData(roster) }
+                  : {
+                      screen: 'playing',
+                      overlay: leadersOverlay
+                        ? 'leaders'
+                        : groupsOverlay
+                          ? 'groups'
+                          : boardOverlay || elimOverlay || elimIntro
+                            ? 'other'
+                            : null,
+                      hints: {
+                        phase: state.phase,
+                        activeMedia: state.activeMedia,
+                        slideType: slide.type,
+                        votable: isVotableSlide(slide),
+                        totalAnswers: slide.question.answers.length,
+                        questionShown: reveal.questionShown,
+                        answersShown: reveal.answersShown,
+                        revealCorrect: reveal.revealCorrect,
+                        hasNextSlide: state.currentSlideIndex + 1 < engine.getGame().questions.length,
+                        hasGroups: hasGroupData(roster),
+                        betPending,
+                        betOverlay,
+                        correctPending,
+                        correctOverlay,
+                        doublePending,
+                        doubleOverlay,
+                        screenNextPlace: screenSlideOn ? screenNextPlace(screenShown, screenTotal) : null,
+                        drawNext: drawHint,
+                        ...(railAvailable ? { groupRail: !groupRailHidden } : {}),
+                      },
+                    };
+  const screenHints = screenHintInput === null ? [] : hostScreenHints(screenHintInput);
+  const bottomHintsOn = settings.showBottomInstructions || settings.showBottomButtons;
+
   return (
     <div
       className={`game-root${showJoinBanner && stage !== 'opening' ? ' has-banner' : ''}`}
@@ -5068,29 +5156,9 @@ export function GameHost({
         {/* פס הנחיות תחתון — חיוג + קוד, לכל אורך המשחק (אם סומן בהגדרות) */}
         {/* פס הנחיות תחתון למנחה — לפי השלב הנוכחי מציג מה כל מקש עושה עכשיו
             (רווח משתנה + מקשי מספרים רלוונטיים), בצורה חכמה לפי מיקום המשחק. */}
-        {settings.showBottomInstructions && stage === 'playing' && (
+        {settings.showBottomInstructions && screenHints.length > 0 && (
           <div className="bottom-instructions host-hints" dir="rtl">
-            {hostKeyHints({
-              phase: state.phase,
-              activeMedia: state.activeMedia,
-              slideType: slide.type,
-              votable: isVotableSlide(slide),
-              totalAnswers: slide.question.answers.length,
-              questionShown: reveal.questionShown,
-              answersShown: reveal.answersShown,
-              revealCorrect: reveal.revealCorrect,
-              hasNextSlide: state.currentSlideIndex + 1 < engine.getGame().questions.length,
-              hasGroups: hasGroupData(roster),
-              betPending,
-              betOverlay,
-              correctPending,
-              correctOverlay,
-              doublePending,
-              doubleOverlay,
-              screenNextPlace: screenSlideOn ? screenNextPlace(screenShown, screenTotal) : null,
-              drawNext: drawHint,
-              ...(railAvailable ? { groupRail: !groupRailHidden } : {}),
-            }).map((h) => (
+            {screenHints.map((h) => (
               <span key={h.key} className="host-hint">
                 <b className="host-hint-key">{h.key}</b>
                 <span className="host-hint-label">{h.label}</span>
@@ -5101,31 +5169,8 @@ export function GameHost({
 
         {/* חלופה לפס ההנחיות — שורת כפתורי פקודה קליקביליים (שם הפקודה, לא המספר),
             משתנה לפי השלב. מוצג רק כשסומן בהגדרות (וסותר את showBottomInstructions). */}
-        {settings.showBottomButtons && stage === 'playing' && (
-          <HostCommandBar
-            hints={hostKeyHints({
-              phase: state.phase,
-              activeMedia: state.activeMedia,
-              slideType: slide.type,
-              votable: isVotableSlide(slide),
-              totalAnswers: slide.question.answers.length,
-              questionShown: reveal.questionShown,
-              answersShown: reveal.answersShown,
-              revealCorrect: reveal.revealCorrect,
-              hasNextSlide: state.currentSlideIndex + 1 < engine.getGame().questions.length,
-              hasGroups: hasGroupData(roster),
-              betPending,
-              betOverlay,
-              correctPending,
-              correctOverlay,
-              doublePending,
-              doubleOverlay,
-              screenNextPlace: screenSlideOn ? screenNextPlace(screenShown, screenTotal) : null,
-              drawNext: drawHint,
-              ...(railAvailable ? { groupRail: !groupRailHidden } : {}),
-            })}
-            onRun={runHintKey}
-          />
+        {settings.showBottomButtons && screenHints.length > 0 && (
+          <HostCommandBar hints={screenHints} onRun={runHintKey} />
         )}
 
         {/* אזהרות איכות חיבור — מופיעות רק כשהחיבור באמת בעייתי */}
@@ -5155,7 +5200,7 @@ export function GameHost({
           <LobbyScreen
             engine={engine}
             players={connectedPlayers}
-            startHint
+            startHint={!bottomHintsOn}
             {...(showQrCode ? { qrUrl } : {})}
             {...(showJoinBanner ? { joinInfo: { dial: joinDial, code: roomId } } : {})}
           />
@@ -5189,9 +5234,11 @@ export function GameHost({
               {...(showQrCode ? { qrUrl } : {})}
               {...(showJoinBanner ? { joinInfo: { dial: joinDial, code: roomId } } : {})}
             />
-            <div className="lobby-overlay-hint">
-              X — איפוס הרשימה · רווח — חזרה למשחק מאותה נקודה
-            </div>
+            {!bottomHintsOn && (
+              <div className="lobby-overlay-hint">
+                X — איפוס הרשימה · רווח — חזרה למשחק מאותה נקודה
+              </div>
+            )}
           </div>
         )}
         {stage === 'playing' && (
