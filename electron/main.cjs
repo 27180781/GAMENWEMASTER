@@ -400,7 +400,7 @@ async function downloadUpdateResumable(info) {
     const files = Array.isArray(info.files) ? info.files : [];
     const fileInfo = files.find((f) => String(f.url).toLowerCase().endsWith('.exe')) ?? files[0] ?? null;
     const fileName = path.basename(String(fileInfo?.url ?? info.path ?? ''));
-    const newUrl = `${DESKTOP_BASE_URL}/${fileName}`;
+    const newUrl = `${UPDATE_BASE_URL}/${fileName}`;
     // המטמון של electron-updater: pending/ לקובץ המוכן, ו-installer.exe — המתקין של הגרסה המותקנת
     // (NSIS מעתיק את עצמו לשם בכל התקנה, גם בהתקנה נקייה).
     const helper = await /** @type {any} */ (u).getOrCreateDownloadHelper();
@@ -854,7 +854,7 @@ function downloadGameZipByCode(code, onProgress) {
  * ה-EXE הבסיסי העדכני — המהדורה היציבה שנבנית מכל קומיט ב-main, ומוגשת
  * משרת המשחק (ראו desktopHost.cjs). גם ההורדה הזו אינה פונה ל-GitHub.
  */
-const { DESKTOP_BASE_URL } = require('./desktopHost.cjs');
+const { DESKTOP_BASE_URL, UPDATE_BASE_URL } = require('./desktopHost.cjs');
 const SEAL_BASE_URL = `${DESKTOP_BASE_URL}/TriviaEngine-Portable.exe`;
 /** תקרת זמן להורדת הבסיס, ופסק-זמן על *שקט* בקו (לא על הגודל). */
 const BASE_DOWNLOAD_CEILING_MS = 10 * 60 * 1000;
@@ -2316,6 +2316,11 @@ function runFreeCheckin() {
       pushDeviceState({ state: 'error', syncing: false, error: /** @type {Error} */ (err).message });
     } finally {
       deviceSyncRun = null;
+      // מייל שהוקלד בזמן שבדיקה הייתה בדרך — יוצא מיד, לא בעוד 10 דקות.
+      if (deviceSyncAgain) {
+        deviceSyncAgain = false;
+        next = 500;
+      }
       if (next >= 0) scheduleDeviceSync(next);
     }
     return deviceState;
@@ -2600,7 +2605,11 @@ app.whenReady().then(() => {
       const clean = freeInstall.saveEmail(userData(), email);
       if (clean === null) return { ok: false, error: 'כתובת המייל אינה תקינה' };
       pushDeviceState({ freeEmail: clean });
-      if (freeSyncEnabled()) void runFreeCheckin();
+      if (freeSyncEnabled()) {
+        // בדיקה שכבר בדרך יצאה עם המייל הקודם (או בלעדיו) — עוד אחת אחריה.
+        if (deviceSyncRun !== null) deviceSyncAgain = true;
+        else void runFreeCheckin();
+      }
       return { ok: true, email: clean };
     } catch (err) {
       return { ok: false, error: /** @type {Error} */ (err).message };

@@ -11,7 +11,12 @@ import { describe, expect, it } from 'vitest';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { DESKTOP_BASE_URL } = require('../electron/desktopHost.cjs') as { DESKTOP_BASE_URL: string };
+const { DESKTOP_BASE_URL, FREE_DESKTOP_BASE_URL, UPDATE_BASE_URL, updateBaseUrl } = require('../electron/desktopHost.cjs') as {
+  DESKTOP_BASE_URL: string;
+  FREE_DESKTOP_BASE_URL: string;
+  UPDATE_BASE_URL: string;
+  updateBaseUrl: (isFree: boolean) => string;
+};
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
@@ -55,5 +60,17 @@ describe('כתובת ההורדה והעדכון', () => {
     // הקבצים נכתבים ל-dist/desktop, ולכן חייבים להיות מוגשים תחת /desktop.
     expect(new URL(DESKTOP_BASE_URL).pathname).toBe('/desktop');
     expect(read('Dockerfile')).toContain('dist/desktop');
+  });
+
+  it('★ המהדורה החינמית מורידה עדכונים מהערוץ שלה, לא מ-/desktop', () => {
+    const yml = read('electron-builder-free.yml');
+    const url = /^\s*url:\s*(\S+)\s*$/m.exec(yml)?.[1];
+    expect(url).toBe(FREE_DESKTOP_BASE_URL);
+    expect(updateBaseUrl(true)).toBe(FREE_DESKTOP_BASE_URL);
+    expect(updateBaseUrl(false)).toBe(DESKTOP_BASE_URL);
+    // בבדיקות (בלי edition ב-package.json) — המהדורה המלאה.
+    expect(UPDATE_BASE_URL).toBe(DESKTOP_BASE_URL);
+    // ההורדה ההפרשית בונה את כתובת המתקין מהערוץ של המהדורה.
+    expect(read('electron/main.cjs')).toContain('const newUrl = `${UPDATE_BASE_URL}/${fileName}`;');
   });
 });

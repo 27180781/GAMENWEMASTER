@@ -13,4 +13,20 @@
 
 const DESKTOP_BASE_URL = 'https://gamemwemaster.caprover.clicker.co.il/desktop';
 
-module.exports = { DESKTOP_BASE_URL };
+/**
+ * המהדורה החינמית (src/edition.ts) מתעדכנת מערוץ משלה — חייב להיות זהה
+ * ל-‎publish.url‎ שב-electron-builder-free.yml. ההורדה ההפרשית של העדכון
+ * (updateDownload.cjs) בונה את כתובת המתקין מכאן, ולכן המהדורה החינמית שפנתה
+ * ל-/desktop קיבלה 404 על כל עדכון ונפלה להורדה מלאה בלי המשך אחרי ניתוק.
+ */
+const FREE_DESKTOP_BASE_URL = 'https://gamemwemaster.caprover.clicker.co.il/desktop-free';
+
+/** @param {boolean} isFree */
+function updateBaseUrl(isFree) {
+  return isFree ? FREE_DESKTOP_BASE_URL : DESKTOP_BASE_URL;
+}
+
+/** מאיפה התוכנה הזו מורידה את קובצי העדכון שלה (לפי המהדורה). */
+const UPDATE_BASE_URL = updateBaseUrl(require('./edition.cjs').IS_FREE);
+
+module.exports = { DESKTOP_BASE_URL, FREE_DESKTOP_BASE_URL, UPDATE_BASE_URL, updateBaseUrl };

@@ -140,7 +140,9 @@ function stripSlide(slide: unknown): unknown {
     const setting: Obj = { ...next['setting'] };
     // «הרוב קובע» בלי הדגל היה טריוויה בלי תשובה נכונה. במהדורה החינמית היא
     // נטענת כסקר: אותן תשובות, ההתפלגות מוצגת, ואף אחד לא מאבד ניקוד.
-    if (setting['majorityDecides'] === true && slideType(next) !== 'survey') next['type'] = 'survey';
+    // «תשובה בתמונה» נשארת כמו שהיא: בלי תשובה נכונה היא כבר מנוקדת כהשתתפות
+    // (scoring.ts), וכסקר התמונות היו מוצגות ככתובות.
+    if (setting['majorityDecides'] === true && slideType(next) === 'trivia') next['type'] = 'survey';
     for (const key of DROPPED_SLIDE_SETTINGS) delete setting[key];
     next['setting'] = setting;
   }
