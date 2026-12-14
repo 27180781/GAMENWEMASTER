@@ -209,6 +209,10 @@ contextBridge.exposeInMainWorld('triviaDesktop', {
   saveFileAs(/** @type {string} */ name, /** @type {Uint8Array} */ bytes) {
     return ipcRenderer.invoke('file:saveAs', name, bytes);
   },
+  /** המהדורה החינמית: שמירת המייל של מי שמפעיל את התוכנה. מחזיר { ok, email } או { ok: false, error }. */
+  setFreeEmail(/** @type {string} */ email) {
+    return ipcRenderer.invoke('free:setEmail', email);
+  },
   /** «ייצוא המשחק לקובץ» — חבילת המשחק הנוכחי כ-ZIP (דיאלוג שמירה). */
   exportGame(/** @type {string} */ name) {
     return ipcRenderer.invoke('game:export', name);

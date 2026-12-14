@@ -143,6 +143,7 @@ interface TriviaDesktop {
   /** "שמירה בשם" — דיאלוג שמירה של Windows וכתיבת הבייטים לקובץ שנבחר. */
   saveFileAs?: (name: string, bytes: Uint8Array) => Promise<SaveFileResult>;
   exportGame?: (name: string) => Promise<SaveFileResult>;
+  setFreeEmail?: (email: string) => Promise<{ ok: boolean; email?: string; error?: string }>;
   /** יציאה מהמשחק (סגירת ה-EXE). */
   quit?: () => void;
   /** חילוץ מדיית ה-ZIP לדיסק (מצב זרימה) — מחזיר { cacheKey } או null. */
@@ -664,6 +665,17 @@ export async function desktopExportGame(name: string): Promise<SaveFileResult> {
   }
 }
 
+/** המהדורה החינמית: שמירת המייל של מי שמפעיל את התוכנה. */
+export async function desktopSetFreeEmail(email: string): Promise<{ ok: boolean; email?: string; error?: string }> {
+  const fn = desktop()?.setFreeEmail;
+  if (typeof fn !== 'function') return { ok: false, error: 'לא זמין בתוכנה הזו' };
+  try {
+    return await fn(email);
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+}
+
 /** האם ניתן לצאת מהמשחק (EXE — סגירת התוכנה). */
 export function canQuit(): boolean {
   return typeof desktop()?.quit === 'function';
@@ -1007,6 +1019,11 @@ export interface DeviceState {
    * null. חסר בגרסת preload ישנה.
    */
   gateResetAt?: number | null;
+  /**
+   * המהדורה החינמית: המייל של מי שמפעיל את התוכנה, או null כשעוד לא הוקלד
+   * (אז המסך הראשי אינו נפתח). חסר במהדורה המלאה.
+   */
+  freeEmail?: string | null;
   seq: number;
 }
 

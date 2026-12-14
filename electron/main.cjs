@@ -1963,6 +1963,7 @@ function openHostWindow() {
 // ---------------------------------------------------------------------------
 const deviceIdentity = require('./deviceIdentity.cjs');
 const { syncDevice, haveFromLibrary, publicDevice } = require('./deviceSync.cjs');
+const freeInstall = require('./freeInstall.cjs');
 
 /** כמה זמן אחרי הפתיחה בודקים לראשונה — אחרי שהמשחק האחרון כבר נטען. */
 const DEVICE_FIRST_SYNC_MS = 4000;
@@ -2129,6 +2130,11 @@ let deviceState = {
   error: null,
   /** מתי קוד הגישה אופס מהמערכת בהרצה הזו («איפוס קוד הגישה»), או null. @type {number | null} */
   gateResetAt: null,
+  /**
+   * המהדורה החינמית: המייל של מי שמפעיל את התוכנה (freeInstall.cjs), או null
+   * כשעוד לא הוקלד. undefined במהדורה המלאה. @type {string | null | undefined}
+   */
+  freeEmail: undefined,
   /** @type {{ code: string, gameId: string | null, name: string } | null} */
   downloading: null,
   seq: 0,
@@ -2256,8 +2262,70 @@ function scheduleDeviceSync(ms) {
   deviceTimer = setTimeout(() => void runDeviceSync(), ms);
 }
 
+/**
+ * המהדורה החינמית מול המערכת (freeInstall.cjs): רק המייל וההשבתה. לא ב-EXE
+ * סגור, ובהרצת פיתוח רק מול שרת שהוגדר במפורש.
+ */
+function freeSyncEnabled() {
+  if (!edition.IS_FREE || sealedGame !== null) return false;
+  return !DEV_RUN || REMOTE_OVERRIDE.url !== null || process.env.TRIVIA_DEVICE_SYNC === '1';
+}
+
+/** בדיקה אחת של המהדורה החינמית. בדיקה שכבר בדרך — מחכים לה. */
+function runFreeCheckin() {
+  if (deviceSyncRun !== null) return deviceSyncRun;
+  deviceSyncRun = (async () => {
+    pushDeviceState({ syncing: true });
+    let next = DEVICE_RETRY_MS.error;
+    try {
+      const res = await freeInstall.checkinFree({
+        userData: userData(),
+        post: (body) => postFunction('free-offline-checkin', body),
+        appVersion: app.getVersion(),
+        hostname: require('node:os').hostname(),
+        platform: process.platform,
+      });
+      if (res.state === 'ok') {
+        if (res.blockChanged) console.log(res.device.blocked ? '[free] התוכנה הושבתה מהמערכת' : '[free] ההשבתה בוטלה');
+        pushDeviceState({
+          state: 'ok',
+          syncing: false,
+          device: res.device,
+          blocked: res.device.blocked,
+          checkedAt: Date.now(),
+          error: null,
+        });
+        next = res.blockChanged ? DEVICE_BLOCK_REPORT_MS : (res.device.blocked ? 60 : res.pollSeconds) * 1000;
+      } else if (res.state === 'off') {
+        // אין מייל עדיין — הבדיקה תצא כשיוקלד.
+        pushDeviceState({ state: 'off', syncing: false, device: res.device, blocked: res.device.blocked });
+        next = -1;
+      } else {
+        if (res.state === 'error') console.warn('[free] הבדיקה מול השרת נכשלה:', res.error);
+        pushDeviceState({
+          state: res.state,
+          syncing: false,
+          device: res.device,
+          blocked: res.device.blocked,
+          error: res.error ?? null,
+        });
+        next = DEVICE_RETRY_MS[res.state];
+      }
+    } catch (err) {
+      console.warn('[free] הבדיקה מול השרת נכשלה:', /** @type {Error} */ (err).message);
+      pushDeviceState({ state: 'error', syncing: false, error: /** @type {Error} */ (err).message });
+    } finally {
+      deviceSyncRun = null;
+      if (next >= 0) scheduleDeviceSync(next);
+    }
+    return deviceState;
+  })();
+  return deviceSyncRun;
+}
+
 /** בדיקה אחת מול השרת. בדיקה שכבר בדרך — מחכים לה במקום לשלוח שנייה. */
 function runDeviceSync() {
+  if (freeSyncEnabled()) return runFreeCheckin();
   if (!deviceSyncEnabled()) return Promise.resolve(deviceState);
   if (deviceSyncRun !== null) return deviceSyncRun;
   deviceSyncRun = (async () => {
@@ -2333,6 +2401,25 @@ function runDeviceSync() {
 }
 
 function startDeviceSync() {
+  if (edition.IS_FREE && sealedGame === null) {
+    try {
+      const device = deviceIdentity.loadDevice(userData());
+      const email = freeInstall.readEmail(userData());
+      pushDeviceState({
+        state: freeSyncEnabled() && email !== null ? 'starting' : 'off',
+        device: publicDevice(device),
+        permissions: devicePermissions(),
+        // ההשבתה שנשמרה בבדיקה קודמת תקפה מהרגע הראשון, גם בלי רשת.
+        blocked: device.blocked,
+        freeEmail: email,
+      });
+      if (freeSyncEnabled() && email !== null) scheduleDeviceSync(DEVICE_FIRST_SYNC_MS);
+    } catch (err) {
+      console.warn('[free] יצירת מזהה להתקנה נכשלה:', /** @type {Error} */ (err).message);
+      pushDeviceState({ permissions: devicePermissions(), freeEmail: freeInstall.readEmail(userData()) });
+    }
+    return;
+  }
   if (!deviceSyncEnabled()) {
     pushDeviceState({ permissions: devicePermissions() });
     return;
@@ -2478,6 +2565,7 @@ app.whenReady().then(() => {
     checkForUpdate();
     // גם המחשב בודק מיד אם המערכת שלחה לו משחק, במקום לחכות לבדיקה הבאה.
     if (deviceSyncEnabled() && deviceState.state !== 'ok' && deviceState.state !== 'off') scheduleDeviceSync(1000);
+    if (freeSyncEnabled() && deviceState.freeEmail && deviceState.state !== 'ok') scheduleDeviceSync(1000);
     // ותוצאות שחיכו לרשת יוצאות מיד.
     if (resultUploadEnabled() && resultUpload.pendingCount(userData()) > 0) scheduleResultsFlush(1000);
   });
@@ -2505,6 +2593,19 @@ app.whenReady().then(() => {
     }
   });
   ipcMain.handle('device:download', (_e, request) => deviceDownload(request));
+  // המהדורה החינמית: המייל של מי שמפעיל את התוכנה (חובה בפתיחה הראשונה).
+  ipcMain.handle('free:setEmail', (_e, email) => {
+    if (!edition.IS_FREE) return { ok: false, error: 'לא זמין בתוכנה הזו' };
+    try {
+      const clean = freeInstall.saveEmail(userData(), email);
+      if (clean === null) return { ok: false, error: 'כתובת המייל אינה תקינה' };
+      pushDeviceState({ freeEmail: clean });
+      if (freeSyncEnabled()) void runFreeCheckin();
+      return { ok: true, email: clean };
+    } catch (err) {
+      return { ok: false, error: /** @type {Error} */ (err).message };
+    }
+  });
   ipcMain.handle('device:cancel', () => {
     if (activeDownload !== null && activeDownload.kind === 'device') activeDownload.controller?.abort();
   });

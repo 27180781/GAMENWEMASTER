@@ -8266,3 +8266,15 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .lobby-start-hint { animation: none; }
 }
+/* ---- המהדורה החינמית: המייל של מי שמפעיל את התוכנה ---- */
+.free-email .offline-open-lead { line-height: 1.5; }
+.free-email-input {
+  width: min(560px, 80vw);
+  font-size: 26px;
+  padding: 14px 22px;
+  border: 2px solid #d4d8e2;
+  border-radius: 22px;
+  text-align: left;
+  font-family: inherit;
+}
+.free-email-input:focus { outline: none; border-color: #e5326b; }
