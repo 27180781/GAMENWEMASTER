@@ -209,6 +209,10 @@ contextBridge.exposeInMainWorld('triviaDesktop', {
   saveFileAs(/** @type {string} */ name, /** @type {Uint8Array} */ bytes) {
     return ipcRenderer.invoke('file:saveAs', name, bytes);
   },
+  /** «ייצוא המשחק לקובץ» — חבילת המשחק הנוכחי כ-ZIP (דיאלוג שמירה). */
+  exportGame(/** @type {string} */ name) {
+    return ipcRenderer.invoke('game:export', name);
+  },
   /** יציאה מהמשחק (סגירת ה-EXE) — אחרי אישור המשתמש. */
   quit() {
     void ipcRenderer.invoke('app:quit');

@@ -1,0 +1,66 @@
+# בניית המהדורה החינמית של תוכנת ההרצה (src/edition.ts) ופרסומה במהדורה
+# `free-latest`, בכל דחיפה לענף `free`. הענף קפוא: נכנסים אליו רק תיקוני באגים
+# ותפעול מ-main (cherry-pick), לעולם לא תכונות חדשות. השרת מושך את המהדורה
+# לתיקייה /desktop-free (tools/fetch-desktop-assets.mjs), ומשם ההורדה הפתוחה
+# והעדכון האוטומטי של המהדורה החינמית.
+
+name: Build Free Desktop EXE
+
+on:
+  push:
+    branches: [free]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-free
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Game-file signatures work in Electron
+        env:
+          ELECTRON_RUN_AS_NODE: '1'
+        run: npx electron tools/signature-runtime.cjs
+      # 1.0.N: מספר משלה, נפרד מ-0.1.N של המהדורה המלאה.
+      - name: Set build version and edition
+        shell: bash
+        run: |
+          npm version "1.0.${{ github.run_number }}" --no-git-tag-version --allow-same-version
+          npm pkg set edition=free
+          echo "APP_VERSION=1.0.${{ github.run_number }}" >> "$GITHUB_ENV"
+      - run: npm run build
+      - run: npx electron-builder --win --config electron-builder-free.yml --publish never
+      - name: Stable-named alias
+        shell: cmd
+        run: copy release\HavayaBeClick-Free-Setup-${{ env.APP_VERSION }}.exe release\HavayaBeClick-Free-Setup.exe
+      - name: Verify update metadata exists
+        shell: bash
+        run: |
+          test -f release/latest.yml || { echo "::error::latest.yml חסר"; exit 1; }
+          test -f "release/HavayaBeClick-Free-Setup-${APP_VERSION}.exe.blockmap" || { echo "::error::blockmap חסר"; exit 1; }
+      - name: Publish to the free release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: free-latest
+          name: חוויה בקליק — מהדורה חינמית (Windows)
+          body: |
+            **חוויה בקליק — מהדורה חינמית**: תוכנת אופליין לשלטים, בלי מנוי.
+            מתעדכנת רק בתיקוני באגים ותפעול. גרסה ${{ env.APP_VERSION }}.
+          files: |
+            release/HavayaBeClick-Free-Setup-${{ env.APP_VERSION }}.exe
+            release/HavayaBeClick-Free-Setup-${{ env.APP_VERSION }}.exe.blockmap
+            release/HavayaBeClick-Free-Setup.exe
+            release/latest.yml
+          prerelease: false

@@ -49,7 +49,7 @@ RUN sed -i 's/worker_connections[[:space:]]*[0-9]*;/worker_connections 16384;/' 
  && grep -q 'worker_rlimit_nofile 40000;' /etc/nginx/nginx.conf \
  && nginx -t
 COPY --from=build /app/dist /usr/share/nginx/html
-COPY tools/fetch-desktop-assets.mjs tools/refresh-desktop-assets.mjs /app/tools/
+COPY tools/fetch-desktop-assets.mjs tools/refresh-desktop-assets.mjs tools/refresh-free-desktop.mjs /app/tools/
 # ממסר מסך הצפייה (?view=) — Node בלי תלויות, מאחורי nginx ב-/live/. וידאו
 # המנחה (live-video.mjs) קורא את מפתחות Cloudflare ממשתני הסביבה של האפליקציה.
 COPY server/live-relay.mjs server/live-video.mjs server/live-stage.mjs /app/server/

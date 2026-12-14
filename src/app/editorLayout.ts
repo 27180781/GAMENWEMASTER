@@ -14,6 +14,8 @@
  * משויך, או מוסתר במודע — ולא נופל בין הכיסאות.
  */
 
+import { IS_FREE_EDITION } from '../edition.ts';
+import { FREE_HIDDEN_GAME_SETTINGS } from '../engine/freeEdition.ts';
 import type { FieldNode } from './schemaForm.ts';
 
 export interface SettingsSection {
@@ -50,6 +52,8 @@ export const HIDDEN_SETTINGS = [
   'phonesUntil',
   'joinDial',
   'winnersMedia',
+  // במהדורה החינמית: סוגי המשחק, ערכות הנושא וכל מה שרק במהדורה המלאה.
+  ...(IS_FREE_EDITION ? [...FREE_HIDDEN_GAME_SETTINGS] : []),
 ];
 
 /**
@@ -113,7 +117,9 @@ export function unassignedSettings(nodes: FieldNode[]): FieldNode[] {
 /** שדות הקבוצה לפי הסדר המוצהר. שדה שאינו בסכימה מדולג בשקט. */
 export function sectionNodes(nodes: FieldNode[], section: SettingsSection): FieldNode[] {
   const byKey = new Map(nodes.map((n) => [n.key, n]));
+  const hidden = new Set<string>(HIDDEN_SETTINGS);
   return section.keys.flatMap((key) => {
+    if (hidden.has(key)) return [];
     const node = byKey.get(key);
     return node === undefined ? [] : [node];
   });

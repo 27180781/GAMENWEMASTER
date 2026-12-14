@@ -16,7 +16,8 @@ import {
   defaultBetConfig,
   addSlide,
   changeSlideType,
-  SLIDE_TYPES,
+  PICKABLE_SLIDE_TYPES,
+  pickableAction,
   duplicateSlide,
   functionFormNodes,
   moveSlide,
@@ -39,7 +40,11 @@ import type { SlideType } from '../engine/index.ts';
 import { askConfirm } from './ConfirmDialog.tsx';
 
 /** שדות ההגדרה של שקופית "פעולת מערכת" — נגזרים מהסכימה פעם אחת. */
-const FUNCTION_FIELDS = describeObject(functionConfigSchema);
+const FUNCTION_FIELDS = describeObject(functionConfigSchema).map((n) =>
+  n.key === 'action' && n.kind === 'enum'
+    ? { ...n, options: n.options.filter((o) => pickableAction(String(o.value))) }
+    : n,
+);
 
 /** גבול לתמונה מוטמעת כ-data URL באונליין (מעבר לכך — רק קישור). */
 const MAX_INLINE_IMAGE = 1_800_000;
@@ -514,7 +519,7 @@ export function SlideForm({
               onChange(changeSlideType(game, selected, e.target.value as SlideType));
             }}
           >
-            {SLIDE_TYPES.map((t) => (
+            {PICKABLE_SLIDE_TYPES.map((t) => (
               <option key={t.value} value={t.value}>
                 {t.icon} {t.label}
               </option>

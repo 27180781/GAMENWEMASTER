@@ -1,0 +1,52 @@
+# המהדורה החינמית של תוכנת ההרצה (src/edition.ts, בקשת נסים 2026-12-14): נבנית
+# מהענף `free` בלבד, ב-.github/workflows/build-desktop-free.yml, אחרי
+# `npm pkg set edition=free`. מותקנת ליד המהדורה המלאה: appId, שם, תיקיית נתונים
+# (main.cjs) וערוץ עדכון משלה. מתקין בלבד, בלי קובץ נייד ובלי כלי חתימה.
+# העדכונים בה הם רק תיקוני באגים ותפעול, שעוברים לענף `free` ביד.
+
+appId: com.gamenwe.trivia-engine-free
+productName: חוויה בקליק - מהדורה חינמית
+copyright: © GAMENWEMASTER
+
+directories:
+  output: release
+  buildResources: build
+
+files:
+  - dist/**/*
+  - electron/**/*
+  - '!electron/receiver/**'
+  - package.json
+
+extraResources:
+  - from: electron/receiver
+    to: receiver
+
+asarUnpack:
+  - dist/guide/**
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: build/icon.png
+
+nsis:
+  # בלטינית, כמו במהדורה המלאה (GitHub מסלף שמות נכסים בעברית). השם אינו
+  # מתאים לכלל של nginx שנועל את קובצי המהדורה המלאה, ולכן ההורדה פתוחה.
+  artifactName: HavayaBeClick-Free-Setup-${version}.${ext}
+  preCompressedFileExtensions: []
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: חוויה בקליק - חינם
+  runAfterFinish: true
+
+# ערוץ עדכון נפרד: השרת מגיש את המהדורה `free-latest` תחת /desktop-free.
+publish:
+  provider: generic
+  url: https://gamemwemaster.caprover.clicker.co.il/desktop-free
+  channel: latest

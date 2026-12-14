@@ -46,6 +46,8 @@ interface SettingsScreenProps {
   onEditGame?: () => void;
   /** EXE בלבד — בניית משחק חדש מאפס (לא זמין במשחק סגור). */
   onNewGame?: () => void;
+  /** המהדורה החינמית — «ייצוא המשחק לקובץ» להעברה למחשב אחר. */
+  onExportGame?: () => void;
   /** EXE בלבד, במחשב שהמנהל אישר — מסך «בדיקת ריסיברים» (ReceiverLab). */
   onReceiverLab?: () => void;
   /**
@@ -99,6 +101,7 @@ export function SettingsScreen({
   onPickAnother,
   onEditGame,
   onNewGame,
+  onExportGame,
   onReceiverLab,
   newGameLocked,
   editLocked,
@@ -518,7 +521,7 @@ export function SettingsScreen({
 
   // "טען משחק אחר" (EXE) — מוצג רק במסך הפתיחה, כשיש אפשרות לשכוח את המשחק השמור.
   const pickAnotherLink =
-    mode === 'start' && (onPickAnother || onEditGame || onNewGame || onReceiverLab) ? (
+    mode === 'start' && (onPickAnother || onEditGame || onNewGame || onExportGame || onReceiverLab) ? (
       <div className="settings-secondary">
         {onPickAnother && (
           <button className="settings-pick-another" onClick={onPickAnother}>
@@ -543,6 +546,15 @@ export function SettingsScreen({
             {...(editLocked !== undefined ? { title: editLocked } : {})}
           >
             {editLocked !== undefined ? '🔒' : '✏️'} עריכת המשחק
+          </button>
+        )}
+        {onExportGame && (
+          <button
+            className="settings-pick-another"
+            onClick={onExportGame}
+            title="שמירת המשחק כקובץ, כדי לפתוח אותו במחשב אחר ב«טען משחק אחר»"
+          >
+            💾 ייצוא המשחק לקובץ
           </button>
         )}
         {onReceiverLab && (

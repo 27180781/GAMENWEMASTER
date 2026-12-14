@@ -16,6 +16,7 @@ import {
   type GameLicense,
 } from '../app/gameLicense.ts';
 import { JOIN_DIAL_DISPLAY } from '../app/urlParams.ts';
+import { IS_FREE_EDITION } from '../edition.ts';
 
 /** שדות הרישיון: סוג ההפעלה, מגבלת המשתתפים וקוד החדר לטלפונים. */
 export function LicenseFields({
@@ -37,6 +38,8 @@ export function LicenseFields({
 
   return (
     <div className="lic">
+      {/* במהדורה החינמית קליקרים בלבד, ולכן אין בחירת סוג. */}
+      {!IS_FREE_EDITION && (
       <div className="lic-kinds" role="radiogroup" aria-label="סוג הרישיון">
         {LICENSE_KINDS.map((k) => (
           <button
@@ -55,6 +58,7 @@ export function LicenseFields({
           </button>
         ))}
       </div>
+      )}
 
       <label className="lic-check">
         <input

@@ -6,6 +6,17 @@
 
 import { z } from 'zod';
 import { gameFileSchema, type GameFile } from './schema.ts';
+import { IS_FREE_EDITION } from '../edition.ts';
+import { stripForFreeEdition } from './freeEdition.ts';
+
+/**
+ * במהדורה החינמית (src/edition.ts) הקובץ עובר קודם דרך stripForFreeEdition:
+ * התכונות של המהדורה המלאה יורדות ממנו, ושקופיות שכולן תכונה כזו לא נכנסות.
+ * במהדורה המלאה — הקובץ כמו שהוא.
+ */
+function forEdition(data: unknown): unknown {
+  return IS_FREE_EDITION ? stripForFreeEdition(data) : data;
+}
 
 export class GameValidationError extends Error {
   /** הודעות מפורטות, אחת לכל בעיה שנמצאה. */
@@ -73,7 +84,8 @@ function formatIssues(error: z.ZodError, rawData: unknown): string[] {
  * ולידציה ונרמול של אובייקט שכבר עבר JSON.parse.
  * זורק GameValidationError עם כל הבעיות שנמצאו.
  */
-export function parseGameFile(data: unknown): GameFile {
+export function parseGameFile(input: unknown): GameFile {
+  const data = forEdition(input);
   const result = gameFileSchema.safeParse(data);
   if (!result.success) {
     throw new GameValidationError(formatIssues(result.error, data));
@@ -114,7 +126,8 @@ function rawQuestionsOf(data: unknown): unknown[] {
  * שלא נותרה אף שקופית תקינה) עדיין זורקת GameValidationError — דילוג על שקופית
  * לא יתקן אותה.
  */
-export function parseGameFileLenient(data: unknown): LenientGameFile {
+export function parseGameFileLenient(input: unknown): LenientGameFile {
+  const data = forEdition(input);
   const strict = gameFileSchema.safeParse(data);
   if (strict.success) return { game: strict.data, dropped: [] };
 

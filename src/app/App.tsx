@@ -32,6 +32,7 @@ import { GameEditor } from '../render/GameEditor.tsx';
 import { GuideButton, GuideScreen } from '../render/GuideScreen.tsx';
 import { GateChange, GateSetup, GateUnlock } from '../render/GateDialog.tsx';
 import { askConfirm } from '../render/ConfirmDialog.tsx';
+import { IS_FREE_EDITION } from '../edition.ts';
 import { NewGameDialog } from '../render/NewGameDialog.tsx';
 import { DeviceNotices, DevicePanel, type DeviceNotice } from '../render/DevicePanel.tsx';
 import { DeviceLockScreen } from '../render/DeviceLockScreen.tsx';
@@ -51,6 +52,8 @@ import {
   getAppVersion,
   canSaveEdits,
   canCreateGame,
+  canExportGame,
+  desktopExportGame,
   desktopCreateGame,
   canDownloadByCode,
   canBrowseLibrary,
@@ -349,7 +352,7 @@ function VersionLine({ status, deviceId = null }: { status: UpdateStatus | null;
   return (
     <div className="version-line" title="גרסת התוכנה ומצב העדכון האוטומטי">
       {/* תמיד הגרסה *הרצה*; גרסה חדשה שהורדה מופיעה בתוך נוסח המצב. */}
-      חוויה בקליק{version !== null ? ` · גרסה ${version}` : ''} · {updateStatusText(status)}
+      חוויה בקליק{IS_FREE_EDITION ? ' · מהדורה חינמית' : ''}{version !== null ? ` · גרסה ${version}` : ''} · {updateStatusText(status)}
       {/* המספר שמוסרים למנהל כדי שישלח משחקים למחשב הזה או יאשר לו עריכה */}
       {deviceId !== null && ` · מחשב ${formatDeviceId(deviceId)}`}
     </div>
@@ -1051,6 +1054,19 @@ export function App() {
   const newGameLayer = newGameOpen ? (
     <NewGameDialog onCreate={createNewGame} onClose={() => setNewGameOpen(false)} />
   ) : null;
+  /** «ייצוא המשחק לקובץ» (המהדורה החינמית): להעברת המשחק למחשב אחר. */
+  const exportCurrentGame = async () => {
+    const name = pendingGame?.name ?? '';
+    const res = await desktopExportGame(name);
+    if (res.ok) {
+      await askConfirm(`המשחק נשמר בקובץ:\n${res.path ?? ''}\n\nבמחשב אחר פותחים אותו ב«טען משחק אחר».`, {
+        title: 'הקובץ מוכן',
+        confirmLabel: 'סגירה',
+      });
+    } else if (!('canceled' in res && res.canceled)) {
+      await askConfirm(`לא הצלחנו לשמור את הקובץ: ${res.error ?? ''}`, { title: 'הייצוא נכשל', confirmLabel: 'סגירה' });
+    }
+  };
   const openNewGame = () => {
     // הכפתור נעול כשהמנהל לא אישר; גם התהליך הראשי בודק (game:create).
     if (createLocked) return;
@@ -1584,6 +1600,9 @@ export function App() {
           {...(sealConfig !== null && sealUntil !== null ? { sealUntilText: formatSealUntil(sealUntil) } : {})}
           {...(desktopApp && sealConfig === null ? { onPickAnother: () => guard('החלפת המשחק', pickAnotherGame) } : {})}
           {...(desktopApp && sealConfig === null && canCreateGame() ? { onNewGame: openNewGame } : {})}
+          {...(IS_FREE_EDITION && desktopApp && sealConfig === null && canExportGame()
+            ? { onExportGame: () => void exportCurrentGame() }
+            : {})}
           {...(receiverLabAllowed ? { onReceiverLab: openReceiverLab } : {})}
           {...(createLocked ? { newGameLocked: lockText('בניית משחק חדש') } : {})}
           {...(currentLocal && sealConfig === null ? { sources: licenseSources(pendingGame) } : {})}
