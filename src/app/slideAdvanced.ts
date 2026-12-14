@@ -15,6 +15,8 @@
  */
 
 import type { Slide } from '../engine/index.ts';
+import { IS_FREE_EDITION } from '../edition.ts';
+import { FREE_HIDDEN_SLIDE_SETTINGS } from '../engine/freeEdition.ts';
 
 export type AdvancedSetting =
   | 'multiCorrect'
@@ -58,6 +60,11 @@ const FULL: AdvancedSetting[] = [
  * • מדיה / פונקציה — אין חלון מתקדם בכלל.
  */
 export function advancedSettingsFor(type: string): AdvancedSetting[] {
+  const all = advancedSettingsForFull(type);
+  return IS_FREE_EDITION ? all.filter((s) => !FREE_HIDDEN_SLIDE_SETTINGS.has(s)) : all;
+}
+
+function advancedSettingsForFull(type: string): AdvancedSetting[] {
   if (type === 'trivia') return FULL;
   if (type === 'ans_images') return FULL.filter((s) => s !== 'multiCorrect');
   if (type === 'survey') {

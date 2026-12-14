@@ -5,6 +5,8 @@
  * כך ששקופית פגומה זמנית לא מפילה את המשחק.
  */
 
+import { IS_FREE_EDITION } from '../edition.ts';
+import { FREE_FUNCTION_ACTIONS, FREE_SLIDE_TYPES } from '../engine/freeEdition.ts';
 import type { z } from 'zod';
 import type { GameFile, Slide, SlideType } from '../engine/index.ts';
 import { describeBetOptionShort, type BetConfig, type BetOption } from '../engine/bet.ts';
@@ -95,6 +97,19 @@ export const SLIDE_TYPES: { value: SlideType; label: string; icon: string; hint:
   { value: 'subject', label: 'כותרת / נושא', icon: '📒', hint: 'טקסט גדול על המסך, בלי הצבעה' },
   { value: 'function', label: 'פעולת מערכת', icon: '⚡', hint: 'איפוס ניקוד, מסך מנצחים, קריאת API, הסרת משתתפים' },
 ];
+
+/**
+ * הסוגים שהעורך מציע לבחירה: במהדורה החינמית בלי הימור (FREE_SLIDE_TYPES).
+ * SLIDE_TYPES נשאר מלא בשביל slideTypeInfo.
+ */
+export const PICKABLE_SLIDE_TYPES = IS_FREE_EDITION
+  ? SLIDE_TYPES.filter((t) => FREE_SLIDE_TYPES.has(t.value))
+  : SLIDE_TYPES;
+
+/** פעולות «פעולת מערכת» שהעורך מציע: במהדורה החינמית רק FREE_FUNCTION_ACTIONS. */
+export function pickableAction(value: string): boolean {
+  return !IS_FREE_EDITION || value === '' || FREE_FUNCTION_ACTIONS.has(value);
+}
 
 /** התיאור של סוג שקופית (אייקון/תווית) — עם נפילה שקטה לסוג שאינו ברשימה. */
 export function slideTypeInfo(type: string): { label: string; icon: string; hint: string } {

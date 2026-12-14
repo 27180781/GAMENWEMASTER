@@ -142,6 +142,7 @@ interface TriviaDesktop {
   queueResult?: (entry: ResultUploadEntry) => Promise<boolean>;
   /** "שמירה בשם" — דיאלוג שמירה של Windows וכתיבת הבייטים לקובץ שנבחר. */
   saveFileAs?: (name: string, bytes: Uint8Array) => Promise<SaveFileResult>;
+  exportGame?: (name: string) => Promise<SaveFileResult>;
   /** יציאה מהמשחק (סגירת ה-EXE). */
   quit?: () => void;
   /** חילוץ מדיית ה-ZIP לדיסק (מצב זרימה) — מחזיר { cacheKey } או null. */
@@ -642,6 +643,22 @@ export async function desktopSaveFileAs(
   if (typeof fn !== 'function') return null;
   try {
     return await fn(name, bytes);
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+}
+
+/** האם התוכנה יודעת לייצא את המשחק הנוכחי לקובץ ZIP. */
+export function canExportGame(): boolean {
+  return typeof desktop()?.exportGame === 'function';
+}
+
+/** «ייצוא המשחק לקובץ»: דיאלוג שמירה, והחבילה הנוכחית נשמרת כ-ZIP. */
+export async function desktopExportGame(name: string): Promise<SaveFileResult> {
+  const fn = desktop()?.exportGame;
+  if (typeof fn !== 'function') return { ok: false, error: 'לא זמין בתוכנה הזו' };
+  try {
+    return await fn(name);
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }

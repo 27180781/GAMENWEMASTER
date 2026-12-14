@@ -26,6 +26,7 @@ import {
   applyToAllSlides,
   shuffleSlides,
   SLIDE_TYPES,
+  PICKABLE_SLIDE_TYPES,
   VOTABLE_TYPES,
 } from '../app/slideEdit.ts';
 import { saveEditedGame } from '../app/clickerBridge.ts';
@@ -372,7 +373,7 @@ export function GameEditor({ game, onApply, onClose, licenseEditable = false }: 
 
         <section className="ge-editor">
           <div className="ge-typebar">
-            {SLIDE_TYPES.map((t) => (
+            {PICKABLE_SLIDE_TYPES.map((t) => (
               <button
                 key={t.value}
                 className="ge-type"

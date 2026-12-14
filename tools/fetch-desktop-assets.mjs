@@ -73,10 +73,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * מפסיק לעבוד), וכל קובץ יורד לפי המזהה שלו. קובץ שאינו ברשימה = 404, כמו
  * בכתובת הציבורית.
  */
-export function openSource(env = process.env) {
+export function openSource(env = process.env, tag = RELEASE_TAG) {
   const token = (env.GITHUB_RELEASES_TOKEN ?? '').trim();
-  if (token === '' || env.DESKTOP_SOURCE_URL !== undefined) {
-    const base = env.DESKTOP_SOURCE_URL ?? SOURCE;
+  if (token === '' || (tag === RELEASE_TAG && env.DESKTOP_SOURCE_URL !== undefined)) {
+    // מהדורה אחרת (המהדורה החינמית, `free-latest`) תמיד מהכתובת שלה ב-GitHub.
+    const base =
+      tag === RELEASE_TAG
+        ? (env.DESKTOP_SOURCE_URL ?? SOURCE)
+        : `https://github.com/${RELEASE_REPO}/releases/download/${tag}`;
     return { label: base, request: (name) => fetch(`${base}/${name}`, { redirect: 'follow' }) };
   }
   const api = `https://api.github.com/repos/${RELEASE_REPO}`;
@@ -88,10 +92,10 @@ export function openSource(env = process.env) {
   /** @type {Map<string, string> | null} שם קובץ → כתובת ה-API שלו */
   let assets = null;
   return {
-    label: `${api}/releases/tags/${RELEASE_TAG}`,
+    label: `${api}/releases/tags/${tag}`,
     async request(name) {
       if (assets === null) {
-        const res = await fetch(`${api}/releases/tags/${RELEASE_TAG}`, {
+        const res = await fetch(`${api}/releases/tags/${tag}`, {
           headers: { ...headers, Accept: 'application/vnd.github+json' },
         });
         if (!res.ok) return res;

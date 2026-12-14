@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>חוויה בקליק — מהדורה חינמית לשלטים</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: 'Heebo', 'Assistant', 'Segoe UI', system-ui, sans-serif;
+        background: #0b0e1a;
+        color: #fff;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        text-align: right;
+      }
+      .card {
+        max-width: 760px;
+        width: 100%;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 20px;
+        padding: 40px 36px;
+      }
+      h1 { font-size: 36px; margin-bottom: 8px; text-align: center; }
+      .sub { opacity: 0.75; font-size: 18px; margin-bottom: 24px; text-align: center; line-height: 1.6; }
+      .center { text-align: center; }
+      .btn {
+        display: inline-block;
+        background: #facc15;
+        color: #111;
+        font-size: 24px;
+        font-weight: 800;
+        text-decoration: none;
+        padding: 18px 40px;
+        border-radius: 14px;
+        min-width: 320px;
+      }
+      .btn .small { display: block; font-size: 14px; font-weight: 500; opacity: 0.75; margin-top: 4px; }
+      .btn.off { opacity: 0.4; pointer-events: none; }
+      .version { margin-top: 10px; font-size: 15px; opacity: 0.75; }
+      table { width: 100%; border-collapse: collapse; margin-top: 32px; font-size: 16px; }
+      th, td { padding: 10px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); text-align: right; }
+      th { font-size: 17px; }
+      td.c, th.c { text-align: center; white-space: nowrap; }
+      .yes { color: #86efac; font-weight: 800; }
+      .no { color: #fca5a5; opacity: 0.8; }
+      .note { margin-top: 24px; font-size: 15px; opacity: 0.65; line-height: 1.7; }
+      @media (max-width: 560px) {
+        .card { padding: 28px 14px; }
+        h1 { font-size: 28px; }
+        .btn { min-width: 0; width: 100%; }
+        table { font-size: 14px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>🎯 חוויה בקליק — מהדורה חינמית</h1>
+      <p class="sub">
+        תוכנה לשלטים שעובדת בלי אינטרנט ובלי מנוי.<br />
+        בונים משחק, מחברים ריסיבר ומשחקים.
+      </p>
+      <div class="center">
+        <a class="btn off" id="dl" href="/desktop-free/HavayaBeClick-Free-Setup.exe">
+          ⬇️ הורדת המהדורה החינמית
+          <span class="small">מתקין ל-Windows</span>
+        </a>
+        <p class="version" id="version">בודק אם ההורדה זמינה…</p>
+      </div>
+
+      <table>
+        <thead>
+          <tr><th>מה יש בתוכנה</th><th class="c">חינמית</th><th class="c">מלאה (מנוי)</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>בניית משחק ועריכה בתוכנה, ייבוא שאלות מאקסל</td><td class="c yes">✓</td><td class="c yes">✓</td></tr>
+          <tr><td>טריוויה, סקר, בחירה מרובה, תשובה בתמונה</td><td class="c yes">✓</td><td class="c yes">✓</td></tr>
+          <tr><td>שקופיות טקסט ומדיה, תמונות, סרטונים וצלילים</td><td class="c yes">✓</td><td class="c yes">✓</td></tr>
+          <tr><td>טבלת מובילים, מסך מנצחים, קבוצות</td><td class="c yes">✓</td><td class="c yes">✓</td></tr>
+          <tr><td>שמות לפי שלטים וקליטת שלטים בלחיצה</td><td class="c yes">✓</td><td class="c yes">✓</td></tr>
+          <tr><td>כל ריסיבר, בלי הגבלת משתתפים</td><td class="c yes">✓</td><td class="c yes">✓</td></tr>
+          <tr><td>העברת משחק למחשב אחר בקובץ</td><td class="c yes">✓</td><td class="c yes">✓</td></tr>
+          <tr><td>הצבעה מהטלפון</td><td class="c no">—</td><td class="c yes">✓</td></tr>
+          <tr><td>קריינות ומנחה אינטראקטיבי</td><td class="c no">—</td><td class="c yes">✓</td></tr>
+          <tr><td>הגרלה, דו־קרב, הימור</td><td class="c no">—</td><td class="c yes">✓</td></tr>
+          <tr><td>הדחה, כיבוש שטחים, סולמות וחבלים</td><td class="c no">—</td><td class="c yes">✓</td></tr>
+          <tr><td>ערכות נושא וסגנונות למסך המנצחים</td><td class="c no">—</td><td class="c yes">✓</td></tr>
+          <tr><td>וידאו מנחה וקישור צפייה בשידור חי</td><td class="c no">—</td><td class="c yes">✓</td></tr>
+          <tr><td>תוצאות ב«האירועים שלי» ושאלות מהאורחים</td><td class="c no">—</td><td class="c yes">✓</td></tr>
+          <tr><td>כל התכונות החדשות שייצאו</td><td class="c no">—</td><td class="c yes">✓</td></tr>
+        </tbody>
+      </table>
+
+      <p class="note">
+        המהדורה החינמית מתעדכנת רק בתיקוני תקלות. היא מותקנת ליד המהדורה המלאה, ומשחק שנבנה בה נפתח גם
+        במהדורה המלאה. משחק שנבנה באתר נפתח בה עם קוד ההורדה שלו, בלי התכונות של המהדורה המלאה.
+      </p>
+    </div>
+    <script>
+      (async () => {
+        const dl = document.getElementById('dl');
+        const ver = document.getElementById('version');
+        try {
+          const res = await fetch('/desktop-free/index.json', { cache: 'no-store' });
+          if (!res.ok) throw new Error(String(res.status));
+          const index = await res.json();
+          dl.classList.remove('off');
+          ver.textContent = `גרסה ${index.version}`;
+        } catch {
+          ver.textContent = 'ההורדה תיפתח בקרוב.';
+        }
+      })();
+    </script>
+  </body>
+</html>

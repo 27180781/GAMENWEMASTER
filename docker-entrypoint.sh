@@ -10,6 +10,8 @@
 set -e
 
 node /app/tools/refresh-desktop-assets.mjs /usr/share/nginx/html/desktop &
+# המהדורה החינמית (מהדורת free-latest) ל-/desktop-free — הורדה פתוחה ועדכונים.
+node /app/tools/refresh-free-desktop.mjs /usr/share/nginx/html/desktop-free &
 
 # ממסר מסך הצפייה (‎/live/‎ ב-nginx.conf). רץ בלולאה: אם הוא נופל הוא עולה שוב
 # אחרי שנייה, והמסכים הראשיים שולחים לו מצב מלא בשידור הבא. נפילה שלו לא

@@ -7,6 +7,7 @@
  * שליטה: F11 מסך מלא/יציאה · Ctrl+Shift+I כלי פיתוח · Ctrl+Q יציאה.
  */
 
+const edition = require('./edition.cjs');
 const { app, BrowserWindow, dialog, globalShortcut, ipcMain, shell, protocol, net } = require('electron');
 const { nextZoomFactor, zoomActionFor } = require('./zoom.cjs');
 const { MEDIA_SCHEME_PRIVILEGES, withCors } = require('./mediaScheme.cjs');
@@ -71,8 +72,14 @@ function migrateLegacyUserData(appData, target) {
  * "נעלמים" המשחק האחרון, המרשמים, הגיבויים והתוצאות של המשתמש. הנעילה
  * המפורשת מנתקת את הקשר בין השם המוצג לבין מיקום הנתונים, לתמיד.
  */
-migrateLegacyUserData(app.getPath('appData'), 'trivia-engine');
-app.setPath('userData', path.join(app.getPath('appData'), 'trivia-engine'));
+// המהדורה החינמית שומרת בתיקייה משלה, כדי שתותקן ליד המהדורה המלאה בלי
+// לחלוק איתה משחקים, קוד גישה או מספר מחשב, ושתי התוכנות יוכלו לרוץ יחד.
+if (edition.IS_FREE) {
+  app.setPath('userData', path.join(app.getPath('appData'), 'trivia-engine-free'));
+} else {
+  migrateLegacyUserData(app.getPath('appData'), 'trivia-engine');
+  app.setPath('userData', path.join(app.getPath('appData'), 'trivia-engine'));
+}
 
 // סכימת מדיה מהדיסק (trivia-media://) — חייבת להירשם כ"מיוחסת" לפני app.ready
 // כדי ש-<video>/<img> יוכלו לטעון ממנה, ותמיכת fetch/זרימה (Range) תעבוד.
@@ -148,6 +155,8 @@ function fileIsSealed(file) {
  * אינה קובץ בודד ולכן אינה יכולה לשמש בסיס; EXE חתום כבר טוען משחק משלו.)
  */
 function sealCapable() {
+  // המהדורה החינמית אינה חותמת משחקים (גם אין בה קובץ נייד).
+  if (edition.IS_FREE) return false;
   const selfPath = portableExePath();
   if (!app.isPackaged || selfPath === null) return false;
   return !fileIsSealed(selfPath);
@@ -1975,6 +1984,8 @@ const DEVICE_RETRY_MS = {
  * פיתוח — רק מול שרת שהוגדר במפורש, כדי שהרצה מקומית לא תירשם כמחשב.
  */
 function deviceSyncEnabled() {
+  // המהדורה החינמית לעולם אינה פונה למערכת: לא נרשמת כמחשב ולא מקבלת משחקים.
+  if (edition.IS_FREE) return false;
   if (sealedGame !== null || isSealerBuild()) return false;
   return !DEV_RUN || REMOTE_OVERRIDE.url !== null || process.env.TRIVIA_DEVICE_SYNC === '1';
 }
@@ -1987,6 +1998,8 @@ function deviceSyncEnabled() {
  */
 function devicePermissions() {
   if (sealedGame !== null || isSealerBuild()) return { ...deviceIdentity.NO_PERMISSIONS };
+  // במהדורה החינמית בנייה ועריכה תמיד פתוחות, בלי אישור מנהל.
+  if (edition.IS_FREE) return { createGame: true, editGame: true };
   if (!deviceSyncEnabled()) return DEV_RUN ? { createGame: true, editGame: true } : { ...deviceIdentity.NO_PERMISSIONS };
   try {
     return { ...deviceIdentity.loadDevice(userData()).permissions };
@@ -2197,6 +2210,7 @@ let resultsTimer = null;
 let resultsRun = null;
 
 function resultUploadEnabled() {
+  if (edition.IS_FREE) return false;
   return !DEV_RUN || REMOTE_OVERRIDE.url !== null || process.env.TRIVIA_RESULT_UPLOAD === '1';
 }
 
@@ -2683,6 +2697,36 @@ app.whenReady().then(() => {
    * מודאלי לחלון ששאל: חלון המשחק במסך מלא, ודיאלוג בלי חלון-אב עלול להיפתח
    * מאחוריו. ברירת המחדל היא שולחן העבודה, כמו בחתימת EXE.
    */
+  /**
+   * «ייצוא המשחק לקובץ» (המהדורה החינמית): שומר את חבילת המשחק הנוכחי כ-ZIP,
+   * כדי להעביר אותו למחשב אחר ולפתוח שם ב«טען משחק אחר». העריכות שנשמרו כבר
+   * בתוך החבילה (saveEditedGame).
+   */
+  ipcMain.handle('game:export', async (e, suggested) => {
+    if (sealedGame !== null) return { ok: false, error: 'לא זמין במשחק סגור' };
+    try {
+      const zipPath = currentGameZipPath();
+      if (!fs.existsSync(zipPath)) return { ok: false, error: 'אין משחק פתוח לייצוא' };
+      const base = String(suggested || 'משחק').replace(/[\\/:*?"<>|]/g, '_').trim().slice(0, 80) || 'משחק';
+      const opts = {
+        title: 'ייצוא המשחק לקובץ',
+        defaultPath: path.join(app.getPath('desktop'), `${base}.zip`),
+        filters: [{ name: 'קובץ משחק', extensions: ['zip'] }],
+      };
+      const win = BrowserWindow.fromWebContents(e.sender);
+      const picked =
+        win !== null ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
+      if (picked.canceled || !picked.filePath) return { ok: false, canceled: true };
+      fs.copyFileSync(zipPath, picked.filePath);
+      console.log('[export] נשמר:', picked.filePath);
+      return { ok: true, path: picked.filePath };
+    } catch (err) {
+      const msg = /** @type {Error} */ (err).message;
+      console.error('[export] ייצוא נכשל:', msg);
+      return { ok: false, error: msg };
+    }
+  });
+
   ipcMain.handle('file:saveAs', async (e, suggested, bytes) => {
     try {
       const name = String(suggested || 'קובץ').replace(/[\\/:*?"<>|]/g, '_').slice(0, 80);
