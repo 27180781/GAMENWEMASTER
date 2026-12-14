@@ -36,6 +36,7 @@ import { IS_FREE_EDITION } from '../edition.ts';
 import { NewGameDialog } from '../render/NewGameDialog.tsx';
 import { DeviceNotices, DevicePanel, type DeviceNotice } from '../render/DevicePanel.tsx';
 import { DeviceLockScreen } from '../render/DeviceLockScreen.tsx';
+import { FreeEmailScreen } from '../render/FreeEmailScreen.tsx';
 import { formatSealUntil, licenseSources, type GameLicense } from './gameLicense.ts';
 import { newGameFile } from './newGame.ts';
 import { ensureBoardTeams } from './snakesLadders.ts';
@@ -54,6 +55,7 @@ import {
   canCreateGame,
   canExportGame,
   desktopExportGame,
+  desktopSetFreeEmail,
   desktopCreateGame,
   canDownloadByCode,
   canBrowseLibrary,
@@ -1492,6 +1494,17 @@ export function App() {
             <p className="opening-hint">מעבירים אתכם לאתר הראשי…</p>
           </div>
         </div>
+      </Shell>
+    );
+  }
+
+  // המהדורה החינמית: בלי המייל של מי שמפעיל את התוכנה המסך הראשי אינו נפתח.
+  if (IS_FREE_EDITION && deviceOn && deviceState !== null && deviceState.freeEmail === null && game === null) {
+    return (
+      <Shell>
+        <FreeEmailScreen onSave={desktopSetFreeEmail}>
+          <VersionLine status={updateStatus} deviceId={deviceState.device?.id ?? null} />
+        </FreeEmailScreen>
       </Shell>
     );
   }
