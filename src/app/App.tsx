@@ -1462,7 +1462,10 @@ export function App() {
     canUseReceiverLab() &&
     (!deviceOn || devicePerms?.createGame === true || devicePerms?.editGame === true);
   const openReceiverLab = () => guard('בדיקת ריסיברים', () => setReceiverLabOpen(true));
+  // במהדורה החינמית אין מחשב במערכת: אין משחקים שנשלחים אליו, והשם לא נשמר
+  // (device:rename סגור). המספר מוצג בשורת הגרסה.
   const showDevicePanel =
+    !IS_FREE_EDITION &&
     deviceOn &&
     deviceState !== null &&
     deviceState.device !== null &&

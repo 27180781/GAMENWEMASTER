@@ -75,6 +75,13 @@ describe('stripForFreeEdition', () => {
     expect(first.setting).toEqual({ allowChangeVote: true });
   });
 
+  it('«הרוב קובע» on an image-answers slide stays an image slide (not a survey)', () => {
+    const input = { ...game(), questions: [slide('ans_images', { setting: { majorityDecides: true } }), slide('multiselect', { setting: { majorityDecides: true } })] };
+    const out = stripForFreeEdition(input) as { questions: { type: string; setting: Record<string, unknown> }[] };
+    expect(out.questions.map((q) => q.type)).toEqual(['ans_images', 'survey']);
+    expect(out.questions[0]?.setting['majorityDecides']).toBeUndefined();
+  });
+
   it('does not mutate its input', () => {
     const input = game();
     const before = JSON.stringify(input);
