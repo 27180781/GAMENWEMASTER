@@ -21,7 +21,8 @@ import {
   // @ts-expect-error — שרת ב-JS, בלי הצהרות טיפוסים
 } from '../server/free-download.mjs';
 
-const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+// CRLF on a Windows checkout (autocrlf) would break the multi-line expectations below.
+const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const TERMS = parseTerms(JSON.parse(read('electron/freeTerms.json')));
 
 let close: (() => Promise<void>) | null = null;
