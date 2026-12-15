@@ -1501,11 +1501,11 @@ export function App() {
     );
   }
 
-  // המהדורה החינמית: בלי המייל של מי שמפעיל את התוכנה המסך הראשי אינו נפתח.
+  // המהדורה החינמית: בלי המייל של מי שמפעיל את התוכנה ואישור תנאי השימוש המסך הראשי אינו נפתח.
   if (IS_FREE_EDITION && deviceOn && deviceState !== null && deviceState.freeEmail === null && game === null) {
     return (
       <Shell>
-        <FreeEmailScreen onSave={desktopSetFreeEmail}>
+        <FreeEmailScreen onSave={desktopSetFreeEmail} initialEmail={deviceState.freeSavedEmail ?? ''}>
           <VersionLine status={updateStatus} deviceId={deviceState.device?.id ?? null} />
         </FreeEmailScreen>
       </Shell>

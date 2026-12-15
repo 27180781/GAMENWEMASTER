@@ -5,7 +5,10 @@
  * ויהיה לנו כפתור של השבתה»).
  *
  * - בפתיחה הראשונה התוכנה מבקשת את המייל של מי שמפעיל אותה, ונשמר כאן
- *   (free-install.json בתיקיית הנתונים). בלי מייל המסך הראשי אינו נפתח.
+ *   (free-install.json בתיקיית הנתונים), יחד עם אישור תנאי השימוש
+ *   (electron/freeTerms.json, בקשת נסים 2026-12-15: «חתימה על שימוש עצמאי בלבד
+ *   ולא להעברה, ושאנחנו יכולים להשבית במקרה הפרה»). בלי מייל ואישור של הגרסה
+ *   הנוכחית של התנאים המסך הראשי אינו נפתח, והבדיקה אינה יוצאת.
  * - הזהות היא אותו מספר בן 8 ספרות וסוד של deviceIdentity.cjs (בתיקיית
  *   הנתונים של המהדורה החינמית, נפרדת מהמלאה).
  * - כשיש אינטרנט, בדיקה ל-free-offline-checkin: המספר, הסוד, המייל, הגרסה
@@ -22,6 +25,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const identity = require('./deviceIdentity.cjs');
 const { publicDevice } = require('./deviceSync.cjs');
+const TERMS = require('./freeTerms.json');
+
+/**
+ * גרסת תנאי השימוש הנוכחית (electron/freeTerms.json). מייל שנשמר עם גרסה אחרת
+ * (או בלי גרסה, לפני 2026-12-15) אינו נחשב: המסך מבקש מייל ואישור מחדש.
+ */
+const TERMS_VERSION = String(TERMS.version);
 
 const EMAIL_MAX = 254;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -44,31 +54,52 @@ function cleanEmail(v) {
 }
 
 /**
- * המייל ששמור במחשב, או null.
+ * מה ששמור במחשב: המייל (גם כשהתנאים שאושרו ישנים, למילוי מראש במסך), ומתי
+ * אושרה הגרסה הנוכחית של התנאים (null = לא אושרה).
  * @param {string} userData
- * @returns {string | null}
+ * @returns {{ email: string | null, termsAcceptedAt: number | null }}
  */
-function readEmail(userData) {
+function readInstall(userData) {
   try {
-    return cleanEmail(JSON.parse(fs.readFileSync(installPath(userData), 'utf8'))?.email);
+    const raw = JSON.parse(fs.readFileSync(installPath(userData), 'utf8'));
+    const at = Number(raw?.termsAcceptedAt);
+    const accepted = raw?.termsVersion === TERMS_VERSION && Number.isSafeInteger(at) && at > 0;
+    return { email: cleanEmail(raw?.email), termsAcceptedAt: accepted ? at : null };
   } catch {
-    return null;
+    return { email: null, termsAcceptedAt: null };
   }
 }
 
 /**
- * שמירת המייל. מחזיר את המייל המנורמל, או null כשאינו תקין (ואז לא נשמר כלום).
+ * המייל ששמור במחשב, רק כשהתנאים הנוכחיים אושרו איתו; אחרת null (והמסך
+ * הראשי אינו נפתח עד שמאשרים).
  * @param {string} userData
- * @param {unknown} email
  * @returns {string | null}
  */
-function saveEmail(userData, email) {
+function readEmail(userData) {
+  const saved = readInstall(userData);
+  return saved.termsAcceptedAt === null ? null : saved.email;
+}
+
+/**
+ * שמירת המייל ואישור התנאים. מחזיר את המייל המנורמל, או null כשהמייל אינו
+ * תקין או שהאישור אינו לגרסה הנוכחית של התנאים (ואז לא נשמר כלום).
+ * @param {string} userData
+ * @param {unknown} email
+ * @param {unknown} termsVersion
+ * @param {number} [now]
+ * @returns {string | null}
+ */
+function saveEmail(userData, email, termsVersion, now = Date.now()) {
   const clean = cleanEmail(email);
-  if (clean === null) return null;
+  if (clean === null || termsVersion !== TERMS_VERSION) return null;
   const file = installPath(userData);
   const tmp = `${file}.saving`;
   fs.mkdirSync(userData, { recursive: true });
-  fs.writeFileSync(tmp, JSON.stringify({ email: clean, savedAt: Date.now() }, null, 2));
+  fs.writeFileSync(
+    tmp,
+    JSON.stringify({ email: clean, savedAt: now, termsVersion: TERMS_VERSION, termsAcceptedAt: now }, null, 2),
+  );
   fs.renameSync(tmp, file);
   return clean;
 }
@@ -95,8 +126,9 @@ async function checkinFree(deps) {
   let conflicts = 0;
   for (;;) {
     const device = identity.loadDevice(userData, rand);
-    const email = readEmail(userData);
-    if (email === null) return { state: /** @type {const} */ ('off'), device: publicDevice(device) };
+    const saved = readInstall(userData);
+    const email = saved.termsAcceptedAt === null ? null : saved.email;
+    if (email === null || saved.termsAcceptedAt === null) return { state: /** @type {const} */ ('off'), device: publicDevice(device) };
     /** @type {{ status: number, body: unknown }} */
     let res;
     try {
@@ -104,6 +136,9 @@ async function checkinFree(deps) {
         installId: device.id,
         secret: device.secret,
         email,
+        // מתי מי שמפעיל את התוכנה אישר את תנאי השימוש, ואיזו גרסה שלהם.
+        termsVersion: TERMS_VERSION,
+        termsAcceptedAt: new Date(saved.termsAcceptedAt).toISOString(),
         appVersion,
         hostname,
         platform,
@@ -142,4 +177,4 @@ async function checkinFree(deps) {
   }
 }
 
-module.exports = { cleanEmail, readEmail, saveEmail, checkinFree, installPath, DEFAULT_POLL_SECONDS };
+module.exports = { TERMS_VERSION, cleanEmail, readInstall, readEmail, saveEmail, checkinFree, installPath, DEFAULT_POLL_SECONDS };

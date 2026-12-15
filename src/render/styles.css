@@ -8278,3 +8278,33 @@ body {
   font-family: inherit;
 }
 .free-email-input:focus { outline: none; border-color: #e5326b; }
+/* תנאי השימוש במסך הפתיחה של המהדורה החינמית: נגללים בתוך הכרטיס. */
+.free-terms {
+  width: 100%;
+  max-height: 300px;
+  overflow-y: auto;
+  margin: 14px 0 10px;
+  padding: 12px 16px;
+  border: 1px solid #d7dae4;
+  border-radius: 12px;
+  background: #f7f8fb;
+  text-align: right;
+  direction: rtl;
+}
+.free-terms-title { font-size: 19px; margin: 0 0 8px; color: #23273a; }
+.free-terms-list { margin: 0; padding-inline-start: 22px; font-size: 16px; line-height: 1.55; color: #3a3f52; }
+.free-terms-list li + li { margin-top: 4px; }
+.free-terms-agree {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 12px;
+  font-size: 18px;
+  color: #23273a;
+  cursor: pointer;
+  direction: rtl;
+  text-align: right;
+}
+.free-terms-agree input { width: 20px; height: 20px; flex: none; }

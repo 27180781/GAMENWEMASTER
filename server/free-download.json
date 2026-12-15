@@ -1,0 +1,10 @@
+{
+  "about": "הקישורים הסודיים לעמוד ההורדה של המהדורה החינמית (server/free-download.mjs): רק sha256 של כל קוד, הקוד עצמו אינו כאן. קישור חדש: node server/free-download.mjs new <שם>, ומוסיפים את השורה. מוחקים שורה כדי לבטל קישור.",
+  "links": [
+    {
+      "label": "קישור ראשון לרוכשי ציוד",
+      "hash": "f8778e2d2817ccc27f6acb2ec5f6ee19e8143a2af6476c6e6f0db09115baabaa",
+      "createdAt": "2026-12-15"
+    }
+  ]
+}
