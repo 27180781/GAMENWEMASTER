@@ -10,7 +10,7 @@
 set -e
 
 node /app/tools/refresh-desktop-assets.mjs /usr/share/nginx/html/desktop &
-# המהדורה החינמית (מהדורת free-latest) ל-/desktop-free — הורדה פתוחה ועדכונים.
+# המהדורה החינמית (מהדורת free-latest) ל-/desktop-free — המתקין והעדכונים.
 node /app/tools/refresh-free-desktop.mjs /usr/share/nginx/html/desktop-free &
 
 # ממסר מסך הצפייה (‎/live/‎ ב-nginx.conf). רץ בלולאה: אם הוא נופל הוא עולה שוב
@@ -22,5 +22,10 @@ node /app/tools/refresh-free-desktop.mjs /usr/share/nginx/html/desktop-free &
 # בלולאה. כשהוא למטה הקבצים האלה לא יורדים (nginx עונה 500), וכל השאר — האתר,
 # המתקין והעדכונים — ממשיך כרגיל. כלי חתימה שלא קיבל בסיס חדש חותם על מה שיש לו.
 ( while true; do node /app/server/download-gate.mjs || true; sleep 1; done ) &
+
+# עמוד ההורדה הסודי של המהדורה החינמית ושער המתקין שלה (server/free-download.mjs).
+# כשהוא למטה עמוד ההורדה והמתקין לא זמינים; העדכונים לתוכנה שכבר מותקנת
+# מחכים לסבב הבא, וכל השאר ממשיך כרגיל.
+( while true; do node /app/server/free-download.mjs || true; sleep 1; done ) &
 
 exec nginx -g 'daemon off;'

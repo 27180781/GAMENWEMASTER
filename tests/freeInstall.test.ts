@@ -5,7 +5,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createRequire } from 'node:module';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -14,8 +14,10 @@ type Post = (body: Record<string, unknown>) => Promise<{ status: number; body: u
 type Result = { state: string; device: { id: string; blocked: boolean }; pollSeconds?: number; blockChanged?: boolean };
 const free = require('../electron/freeInstall.cjs') as {
   cleanEmail: (v: unknown) => string | null;
+  TERMS_VERSION: string;
   readEmail: (userData: string) => string | null;
-  saveEmail: (userData: string, v: unknown) => string | null;
+  readInstall: (userData: string) => { email: string | null; termsAcceptedAt: number | null };
+  saveEmail: (userData: string, v: unknown, termsVersion: unknown, now?: number) => string | null;
   checkinFree: (deps: { userData: string; post: Post; appVersion: string; hostname: string; platform: string }) => Promise<Result>;
 };
 
@@ -32,10 +34,29 @@ describe('freeInstall', () => {
     expect(free.cleanEmail('  Dana@Example.co.il ')).toBe('dana@example.co.il');
     expect(free.cleanEmail('dana')).toBeNull();
     expect(free.cleanEmail('a b@c.d')).toBeNull();
-    expect(free.saveEmail(dir, 'bad')).toBeNull();
+    expect(free.saveEmail(dir, 'bad', free.TERMS_VERSION)).toBeNull();
     expect(free.readEmail(dir)).toBeNull();
-    expect(free.saveEmail(dir, 'X@Y.com')).toBe('x@y.com');
+    expect(free.saveEmail(dir, 'X@Y.com', free.TERMS_VERSION)).toBe('x@y.com');
     expect(free.readEmail(dir)).toBe('x@y.com');
+  });
+
+  it('needs the current terms accepted with the email', async () => {
+    expect(free.saveEmail(dir, 'op@x.com', 'old')).toBeNull();
+    expect(free.saveEmail(dir, 'op@x.com', undefined)).toBeNull();
+    expect(free.readEmail(dir)).toBeNull();
+    // מייל שנשמר לפני התנאים (או עם גרסה ישנה): המסך חוזר, עם המייל ממולא.
+    writeFileSync(join(dir, 'free-install.json'), JSON.stringify({ email: 'op@x.com', savedAt: 1 }));
+    expect(free.readEmail(dir)).toBeNull();
+    expect(free.readInstall(dir)).toEqual({ email: 'op@x.com', termsAcceptedAt: null });
+    let calls = 0;
+    const res = await free.checkinFree(deps(async () => {
+      calls += 1;
+      return { status: 200, body: { ok: true } };
+    }));
+    expect(res.state).toBe('off');
+    expect(calls).toBe(0);
+    expect(free.saveEmail(dir, 'op@x.com', free.TERMS_VERSION, 1234)).toBe('op@x.com');
+    expect(free.readInstall(dir)).toEqual({ email: 'op@x.com', termsAcceptedAt: 1234 });
   });
 
   it('sends nothing until an email is saved', async () => {
@@ -49,13 +70,20 @@ describe('freeInstall', () => {
   });
 
   it('sends id, secret, email and versions; locks only on an explicit blocked answer', async () => {
-    free.saveEmail(dir, 'op@x.com');
+    free.saveEmail(dir, 'op@x.com', free.TERMS_VERSION, Date.UTC(2026, 11, 15));
     let sent: Record<string, unknown> = {};
     const ok = await free.checkinFree(deps(async (b) => {
       sent = b;
       return { status: 200, body: { ok: true, installId: b.installId, blocked: true, pollSeconds: 60 } };
     }));
-    expect(sent).toMatchObject({ email: 'op@x.com', appVersion: '1.0.5', hostname: 'PC', blocked: false });
+    expect(sent).toMatchObject({
+      email: 'op@x.com',
+      appVersion: '1.0.5',
+      hostname: 'PC',
+      blocked: false,
+      termsVersion: free.TERMS_VERSION,
+      termsAcceptedAt: '2026-12-15T00:00:00.000Z',
+    });
     expect(String(sent.secret)).toMatch(/^[0-9a-f]{64}$/);
     expect(ok.state).toBe('ok');
     expect(ok.device.blocked).toBe(true);
@@ -79,13 +107,13 @@ describe('freeInstall', () => {
   });
 
   it('ignores a blocked answer for another id', async () => {
-    free.saveEmail(dir, 'op@x.com');
+    free.saveEmail(dir, 'op@x.com', free.TERMS_VERSION, Date.UTC(2026, 11, 15));
     const res = await free.checkinFree(deps(async () => ({ status: 200, body: { ok: true, installId: '12345678', blocked: true } })));
     expect(res.device.blocked).toBe(false);
   });
 
   it('draws a new id once on 409', async () => {
-    free.saveEmail(dir, 'op@x.com');
+    free.saveEmail(dir, 'op@x.com', free.TERMS_VERSION, Date.UTC(2026, 11, 15));
     const ids: unknown[] = [];
     const res = await free.checkinFree(deps(async (b) => {
       ids.push(b.installId);

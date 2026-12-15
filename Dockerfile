@@ -60,5 +60,8 @@ RUN chmod +x /entrypoint.sh
 # שער ההורדה של הגרסה הניידת וכלי החתימה (קוד גישה) — nginx שואל אותו בכל
 # בקשה לקבצים האלה. הקובץ json הוא גיבוב הקוד בלבד.
 COPY server/download-gate.mjs server/download-gate.json /app/server/
+# עמוד ההורדה הסודי של המהדורה החינמית: גיבובי הקישורים, ותנאי השימוש שהתוכנה מציגה.
+COPY server/free-download.mjs server/free-download.json /app/server/
+COPY electron/freeTerms.json /app/electron/
 EXPOSE 80
 CMD ["/entrypoint.sh"]

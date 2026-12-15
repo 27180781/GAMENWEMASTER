@@ -2135,6 +2135,8 @@ let deviceState = {
    * כשעוד לא הוקלד. undefined במהדורה המלאה. @type {string | null | undefined}
    */
   freeEmail: undefined,
+  /** המייל שנשמר, גם כשהתנאים שאושרו איתו ישנים (למילוי מראש). @type {string | null | undefined} */
+  freeSavedEmail: undefined,
   /** @type {{ code: string, gameId: string | null, name: string } | null} */
   downloading: null,
   seq: 0,
@@ -2409,7 +2411,8 @@ function startDeviceSync() {
   if (edition.IS_FREE && sealedGame === null) {
     try {
       const device = deviceIdentity.loadDevice(userData());
-      const email = freeInstall.readEmail(userData());
+      const saved = freeInstall.readInstall(userData());
+      const email = saved.termsAcceptedAt === null ? null : saved.email;
       pushDeviceState({
         state: freeSyncEnabled() && email !== null ? 'starting' : 'off',
         device: publicDevice(device),
@@ -2417,6 +2420,8 @@ function startDeviceSync() {
         // ההשבתה שנשמרה בבדיקה קודמת תקפה מהרגע הראשון, גם בלי רשת.
         blocked: device.blocked,
         freeEmail: email,
+        // מייל שנשמר לפני גרסה חדשה של התנאים — למילוי מראש במסך האישור.
+        freeSavedEmail: saved.email,
       });
       if (freeSyncEnabled() && email !== null) scheduleDeviceSync(DEVICE_FIRST_SYNC_MS);
     } catch (err) {
@@ -2599,10 +2604,11 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('device:download', (_e, request) => deviceDownload(request));
   // המהדורה החינמית: המייל של מי שמפעיל את התוכנה (חובה בפתיחה הראשונה).
-  ipcMain.handle('free:setEmail', (_e, email) => {
+  ipcMain.handle('free:setEmail', (_e, email, termsVersion) => {
     if (!edition.IS_FREE) return { ok: false, error: 'לא זמין בתוכנה הזו' };
     try {
-      const clean = freeInstall.saveEmail(userData(), email);
+      if (termsVersion !== freeInstall.TERMS_VERSION) return { ok: false, error: 'יש לאשר את תנאי השימוש' };
+      const clean = freeInstall.saveEmail(userData(), email, termsVersion);
       if (clean === null) return { ok: false, error: 'כתובת המייל אינה תקינה' };
       pushDeviceState({ freeEmail: clean });
       if (freeSyncEnabled()) {

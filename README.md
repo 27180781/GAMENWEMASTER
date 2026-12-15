@@ -254,5 +254,13 @@ React 18 + TypeScript (strict) + Vite · Zod לולידציה · Vitest לבדי
 - **בנייה:** הענף `free` בלבד (`.github/workflows/build-desktop-free.yml`): `npm pkg set edition=free`, גרסה `1.0.N`,
   `electron-builder-free.yml` (מתקין בלבד, appId וערוץ עדכון משלו), המהדורה `free-latest`. הענף קפוא: נכנסים אליו
   רק תיקוני באגים ותפעול מ-main (cherry-pick).
-- **הגשה:** `tools/refresh-free-desktop.mjs` מושך כל 10 דקות ל-`/desktop-free/` (פתוח, מחוץ לשער ההורדה), ועמוד
-  ההורדה הוא `/download/free.html` עם טבלת ההשוואה.
+- **הגשה:** `tools/refresh-free-desktop.mjs` מושך כל 10 דקות ל-`/desktop-free/`. `latest.yml` ומפות הבלוקים פתוחים,
+  והמתקין (כל `.exe` שם) יורד רק אחרי אישור תנאי השימוש בעמוד ההורדה, או לתוכנה שמתעדכנת (User-Agent `electron-builder`).
+- **עמוד ההורדה בקישור סודי ותנאי שימוש** (בקשת נסים 2026-12-15: «הנתיב לא יהיה חשוף ואשלח אותו רק למי שירכוש, ושיהיה שם
+  חתימה על שימוש עצמאי בלבד ולא להעברה, ושאנחנו יכולים להשבית במקרה הפרה»): `server/free-download.mjs` (פורט 8789, `/free/<קוד>`)
+  מציג את התנאים מ-`electron/freeTerms.json` עם תיבת אישור, ורק אחרי האישור נותן עוגייה לשעה ומפנה למתקין. בריפו יש רק sha256
+  של כל קוד (`server/free-download.json`); קישור חדש: `node server/free-download.mjs new <שם>`. אין עמוד ציבורי: `/download/free.html`
+  נמחק, ומתקין בלי אישור מקבל את `/download/free-locked.html`. בתוכנה עצמה `FreeEmailScreen` מציג את אותם תנאים עם תיבת אישור,
+  והגרסה שאושרה ומתי נשלחות עם כל בדיקה (`termsVersion`, `termsAcceptedAt`). גרסה חדשה של התנאים (`version` בקובץ) מחזירה את
+  המסך בכל התקנה, עם המייל ממולא. המתקין עצמו גם במהדורה הציבורית ב-GitHub (הריפו ציבורי): הקישור הסודי מונע קישור פתוח, לא
+  מסתיר את הקובץ ממי שמחפש.
