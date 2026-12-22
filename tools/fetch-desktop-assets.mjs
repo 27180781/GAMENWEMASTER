@@ -326,6 +326,14 @@ async function fetchOnce(
   if (changelog !== null) writeFileSync(join(outDir, changelog), notes);
   console.log(changelog !== null ? '  ✓ changelog.json' : '  · אין changelog.json במהדורה');
 
+  // (1ה) «עוזר השלטים» (tools/clicker-helper) — משחק קליקרים מהדפדפן. נבנה
+  // ב-build-clicker-helper ולא בכל בנייה, ולכן best-effort: בלעדיו המשחק
+  // בדפדפן נשען על WebHID, וכל השאר לא מושפע.
+  const helperExe = await fetchOptional(source, 'ClickerHelper.exe', retryBaseMs);
+  const clickerHelper = helperExe !== null && helperExe.length >= 1048576 ? 'ClickerHelper.exe' : null;
+  if (clickerHelper !== null) writeFileSync(join(outDir, clickerHelper), helperExe);
+  console.log(clickerHelper !== null ? `  ✓ ClickerHelper.exe · ${(helperExe.length / 1048576).toFixed(0)}MB` : '  · אין ClickerHelper.exe במהדורה');
+
   // (2) הקובץ הנייד — להורדה ישירה, וגם הבסיס שכלי החתימה מוריד.
   const portable = `HavayaBeClick-${version}.exe`;
   console.log(`מוריד ${portable} …`);
@@ -352,7 +360,7 @@ async function fetchOnce(
   writeFileSync(
     join(outDir, 'index.json'),
     `${JSON.stringify(
-      { version, installer, blockmap, previousBlockmaps: previous, portable, changelog, source: source.label, builtAt: new Date().toISOString() },
+      { version, installer, blockmap, previousBlockmaps: previous, portable, changelog, clickerHelper, source: source.label, builtAt: new Date().toISOString() },
       null,
       2,
     )}\n`,
@@ -363,6 +371,7 @@ async function fetchOnce(
   let total = 0;
   const files = ['latest.yml', installer, blockmap, ...previous, portable, 'TriviaEngine-Setup.exe', 'TriviaEngine-Portable.exe', 'SealEXE.exe', 'index.json'];
   if (changelog !== null) files.push(changelog);
+  if (clickerHelper !== null) files.push(clickerHelper);
   for (const f of files) {
     const st = statSync(join(outDir, f));
     if (seen.has(st.ino)) continue;

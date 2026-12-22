@@ -24,6 +24,7 @@ export type ClickerEvent = ClickerKeyEvent | ClickerStatusEvent;
 /** מצב שרת הקליקרים המקומי — ראו clickerLink.ts. */
 export type { ClickerServerState } from './clickerLink.ts';
 import type { ClickerServerState } from './clickerLink.ts';
+import { webClickerHub, webClickersEnabled } from './webClickers.ts';
 
 /** התחברות/ניתוק של תוכנת הריסיבר (RF317SocketForm) לסוקט המקומי. */
 export interface ReceiverClient {
@@ -343,10 +344,25 @@ export function isDesktopClicker(): boolean {
   return d?.isDesktop === true && typeof d.onClicker === 'function';
 }
 
+/**
+ * שלטים בדפדפן (משחק אונליין מקישור, ‎?clickers=1‎): הלחיצות מגיעות מהרכזת של
+ * webClickers.ts — מ«עוזר השלטים» המקומי או מ-WebHID — באותה צורה כמו ב-EXE.
+ */
+export function isWebClicker(): boolean {
+  return !isDesktopClicker() && webClickersEnabled();
+}
+
+/** יש מקור שלטים בדף הזה: ה-EXE, או הקליטה בדפדפן. */
+export function clickersSupported(): boolean {
+  return isDesktopClicker() || isWebClicker();
+}
+
 /** מנוי לאירועי לחיצה/סטטוס מהקליקרים. מחזיר פונקציית ביטול-מנוי. */
 export function onClickerEvent(cb: (ev: ClickerEvent) => void): () => void {
   const d = desktop();
-  if (typeof d?.onClicker !== 'function') return () => {};
+  if (typeof d?.onClicker !== 'function') {
+    return isWebClicker() ? webClickerHub().onEvent(cb) : () => {};
+  }
   return d.onClicker(cb);
 }
 
@@ -360,7 +376,9 @@ export function onClickerServer(cb: (info: ClickerServerState) => void): () => v
 
 export function onReceiverClient(cb: (info: ReceiverClient) => void): () => void {
   const d = desktop();
-  if (typeof d?.onReceiver !== 'function') return () => {};
+  if (typeof d?.onReceiver !== 'function') {
+    return isWebClicker() ? webClickerHub().onClient(cb) : () => {};
+  }
   return d.onReceiver(cb);
 }
 
@@ -370,6 +388,10 @@ export function onReceiverClient(cb: (info: ReceiverClient) => void): () => void
  * ה-preload אינו חושף את הפעולה (גרסת EXE ישנה).
  */
 export function launchReceiver(): void {
+  if (isWebClicker()) {
+    webClickerHub().start();
+    return;
+  }
   desktop()?.launchReceiver?.();
 }
 
@@ -388,6 +410,10 @@ export function canShowReceiver(): boolean {
 
 /** סגירת תוכנת הריסיבר (EXE) — במעבר לדמה/טלפונים. no-op בדפדפן. */
 export function desktopStopReceiver(): void {
+  if (isWebClicker()) {
+    webClickerHub().stop();
+    return;
+  }
   desktop()?.stopReceiver?.();
 }
 

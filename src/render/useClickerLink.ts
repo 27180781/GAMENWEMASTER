@@ -8,7 +8,7 @@
 
 import { useEffect, useState } from 'react';
 import {
-  isDesktopClicker,
+  clickersSupported,
   onClickerEvent,
   onClickerServer,
   onReceiverClient,
@@ -23,7 +23,7 @@ export function useClickerLink(): string | null {
   const [newReceiver, setNewReceiver] = useState(false);
 
   useEffect(() => {
-    if (!isDesktopClicker()) return undefined;
+    if (!clickersSupported()) return undefined;
     const offEvent = onClickerEvent((ev) => {
       if (ev.type === 'status') setDongle(ev.status);
     });
@@ -50,7 +50,7 @@ export function useClickerLink(): string | null {
 export function useReceiverCount(): number | null {
   const [count, setCount] = useState<number | null>(null);
   useEffect(() => {
-    if (!isDesktopClicker()) return undefined;
+    if (!clickersSupported()) return undefined;
     const off = onClickerEvent((ev) => {
       if (ev.type === 'status' && typeof ev.receivers === 'number') setCount(ev.receivers);
     });

@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'react';
 import { debugLog } from '../app/debugLog.ts';
 import {
-  isDesktopClicker,
+  clickersSupported,
   onClickerEvent,
   onReceiverClient,
   type ClickerEvent,
@@ -34,7 +34,7 @@ export function ClickerDiagnostic({ showPresses = true }: { showPresses?: boolea
   const [last, setLast] = useState<LastPress | null>(null);
 
   useEffect(() => {
-    if (!isDesktopClicker()) return undefined;
+    if (!clickersSupported()) return undefined;
     const offEvent = onClickerEvent((ev: ClickerEvent) => {
       if (ev.type === 'key') {
         debugLog('clicker', `כפתור ${ev.button} · קליקר ${ev.remoteId}`, {
@@ -77,7 +77,7 @@ export function ClickerDiagnostic({ showPresses = true }: { showPresses?: boolea
     return () => window.clearTimeout(t);
   }, [last]);
 
-  if (!isDesktopClicker()) return null;
+  if (!clickersSupported()) return null;
   // "מחוברת" אינה מוצגת: כשהשרשרת שבורה יש אזהרה אדומה, ולכן התג מופיע רק
   // כשמשהו עדיין לא בסדר (ממתין / מנותקת). בקשת נסים 2026-11-05.
   return (

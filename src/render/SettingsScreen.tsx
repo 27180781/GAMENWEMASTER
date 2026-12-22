@@ -17,6 +17,7 @@ import {
   canSaveReport,
   desktopOpenReports,
   isDesktopClicker,
+  isWebClicker,
   launchReceiver,
   type SealConfig,
 } from '../app/clickerBridge.ts';
@@ -116,15 +117,18 @@ export function SettingsScreen({
   // אונליין-דמו (‎?demo=1‎, לא אופליין): הקהל המדומה תמיד פעיל. אופליין: תלוי
   // בהקשר — ב-EXE עם קליקרים (RF317) הקהל כבוי (מקור ההצבעות הוא הקליקרים);
   // בדפדפן רגיל שטוען ZIP הוא דלוק (דמו). ערך זה מגיע מ-App לפי isDesktopClicker.
-  const onlineDemo = allowDemo && !offline;
+  // שלטים בדפדפן (משחק אונליין מקישור עם ‎?clickers=1‎, webClickers.ts): אותו מסך
+  // «איך משחקים?» כמו ב-EXE, והקהל המדומה אינו נכפה.
+  const webClickers = !offline && isWebClicker();
+  const onlineDemo = allowDemo && !offline && !webClickers;
   const crowdEnabled = onlineDemo ? true : initial.crowdEnabled;
   // מצב קליקרים (RF317) פעיל כשרצים ב-EXE (אופליין) עם גשר קליקרים והקהל המדומה
   // כבוי — אז מקור ההצבעות הוא השלטים, ולא הטלפונים או הקהל המדומה.
-  const clickerMode = offline && isDesktopClicker() && !crowdEnabled;
+  const clickerMode = ((offline && isDesktopClicker()) || webClickers) && !crowdEnabled;
   // מסך בחירת מצב הפעלה (אופליין/EXE בלבד): "האם הריסיבר מחובר?" — כן ⇒ שלטים,
   // לא ⇒ מצב דמה. באונליין אין ריסיבר, ולכן המסך הזה אינו מוצג כלל.
   // מסך בחירת מקור ההצבעה מוצג ב-EXE (אופליין) לפני התחלת המשחק.
-  const clickerCapable = offline && isDesktopClicker();
+  const clickerCapable = (offline && isDesktopClicker()) || webClickers;
   // אילו כרטיסים להציג — במשחק מוטבע ("סגור") מוגבל לפי כלי החותמת.
   // ובמשחק שנבנה במחשב — לפי הרישיון שנקבע לו. קובץ שאינו כפי שהמערכת חתמה
   // עליו — רק דמה.
