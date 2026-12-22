@@ -12,6 +12,14 @@ on:
       - 'electron/rfGameBridge.cjs'
       - 'electron/receiver/rf-receiver.exe'
       - '.github/workflows/build-clicker-helper.yml'
+  # גם ב-PR: בנייה ובדיקות עשן, בלי פרסום.
+  pull_request:
+    paths:
+      - 'tools/clicker-helper/**'
+      - 'electron/rfReceiver.cjs'
+      - 'electron/rfGameBridge.cjs'
+      - 'electron/receiver/rf-receiver.exe'
+      - '.github/workflows/build-clicker-helper.yml'
   workflow_dispatch:
 
 permissions:
