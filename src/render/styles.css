@@ -5662,6 +5662,39 @@ body {
   from { opacity: 0; transform: translateY(-8px); }
 }
 
+/* שלטים בדפדפן (WebClickerConnect): הודעה + כפתור «חיבור ריסיבר» + הורדת העוזר.
+   הפס עצמו לוחיץ (pointer-events), בניגוד לשאר האזהרות שרק מוצגות. */
+.web-clicker-connect {
+  pointer-events: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 16px;
+  max-width: min(92vw, 1100px);
+  white-space: normal;
+  text-align: right;
+  border-radius: 24px;
+  font-size: 20px;
+}
+.web-clicker-pick {
+  font: inherit;
+  font-size: 19px;
+  font-weight: 800;
+  padding: 6px 18px;
+  border-radius: 999px;
+  border: 2px solid #fff;
+  background: #fff;
+  color: #1e293b;
+  cursor: pointer;
+}
+.web-clicker-pick:hover { background: #f1f5f9; }
+.web-clicker-helper {
+  color: #fff;
+  font-size: 17px;
+  text-decoration: underline;
+}
+
 /* ---- התראת בעיות מדיה בטעינה ---- */
 
 .media-alert {

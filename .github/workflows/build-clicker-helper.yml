@@ -1,0 +1,51 @@
+# «עוזר השלטים» (tools/clicker-helper): ClickerHelper.exe למשחק קליקרים מהדפדפן.
+# נבנה רק כשהעוזר או רכיב הקליטה שהוא אורז השתנו, ומתווסף למהדורה desktop-latest
+# ליד ה-EXE. משם tools/fetch-desktop-assets.mjs מושך אותו לאתר (‎/desktop/ClickerHelper.exe‎).
+name: Build Clicker Helper
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/clicker-helper/**'
+      - 'electron/rfReceiver.cjs'
+      - 'electron/rfGameBridge.cjs'
+      - 'electron/receiver/rf-receiver.exe'
+      - '.github/workflows/build-clicker-helper.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: clicker-helper
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run tests/clickerHelper.test.ts tests/webClickers.test.ts
+      - name: Build ClickerHelper.exe
+        run: node tools/clicker-helper/build.mjs "1.0.${{ github.run_number }}"
+      # בדיקת עשן: העוזר עולה ב---background, עונה ב-HTTP ונסגר.
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath release\ClickerHelper.exe -ArgumentList '--background' -PassThru
+          Start-Sleep -Seconds 4
+          $r = Invoke-WebRequest -Uri http://127.0.0.1:27181/ -UseBasicParsing
+          if ($r.StatusCode -ne 200) { throw "status $($r.StatusCode)" }
+          Write-Output $r.Content
+          Stop-Process -Id $p.Id -Force
+      - name: Publish to the desktop release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload desktop-latest release/ClickerHelper.exe --clobber

@@ -37,6 +37,7 @@ import { CompositeVoteAdapter } from './compositeAdapter.ts';
 import { ClickerVoteAdapter, setClickerCaptureMode } from './clickerAdapter.ts';
 import {
   isDesktopClicker,
+  isWebClicker,
   showReceiver,
   canShowReceiver,
   launchReceiver,
@@ -78,6 +79,7 @@ import { VotesBreakdown } from '../render/VotesBreakdown.tsx';
 import { GroupStandingsOverlay } from '../render/GroupStandingsOverlay.tsx';
 import { HostCommandBar } from '../render/HostCommandBar.tsx';
 import { ClickerDiagnostic } from '../render/ClickerDiagnostic.tsx';
+import { WebClickerConnect } from '../render/WebClickerConnect.tsx';
 import { receiversLabel, useClickerLink, useReceiverCount } from '../render/useClickerLink.ts';
 import { WindowControls } from '../render/WindowControls.tsx';
 import { Stage } from '../render/Stage.tsx';
@@ -461,9 +463,10 @@ export function GameHost({
   const hasRoom = roomId !== '';
   // מקורות ההצבעה (כשהקהל המדומה כבוי): קליקרים (RF317, EXE אופליין) ו/או
   // טלפונים (סוקט, לפי קוד חדר). ניתן לבחור אחד, השני, או שניהם יחד. הקליקרים
-  // זמינים רק ב-EXE (`offline && isDesktopClicker`), כך שהמשחק האונליין —
-  // שבו useClicker תמיד false — נשאר בדיוק כפי שהיה.
-  const clickersAvailable = offline && isDesktopClicker();
+  // זמינים ב-EXE (`offline && isDesktopClicker`), ובדפדפן רק בקישור עם
+  // ‎?clickers=1‎ (isWebClicker, webClickers.ts), כך שמשחק אונליין רגיל — שבו
+  // useClicker תמיד false — נשאר בדיוק כפי שהיה.
+  const clickersAvailable = (offline && isDesktopClicker()) || (!offline && isWebClicker());
   // חדר של רישיון טלפונים שפג (setting.phonesUntil) כבר אינו של המשחק ועלול
   // להיות של לקוח אחר: בלי טלפונים, גם כשההגדרות השמורות מבקשות אותם. נקבע
   // פעם אחת כשהמשחק עולה, כדי שמשחק שרץ לא יאבד את הטלפונים באמצע.
@@ -5186,7 +5189,8 @@ export function GameHost({
         {/* מצב קליקרים: כשהשרשרת שבורה — אזהרה שאומרת *איזו* חוליה נפלה.
             חלון הקליטה מציג רק את חיבור הדונגל, ולכן "מחובר" שם אינו מעיד
             שהוא מחובר *אלינו* — ראו clickerLink.ts. */}
-        {useClicker && effClickerStatus !== 'connected' && clickerLinkHint !== null && (
+        {useClicker && isWebClicker() && <WebClickerConnect />}
+        {useClicker && !isWebClicker() && effClickerStatus !== 'connected' && clickerLinkHint !== null && (
           <div className="conn-warnings">
             {/* «…» בסוף = בתהליך (מתחבר), לא תקלה: חיווי רך במקום אדום. */}
             {clickerLinkHint.endsWith('…') ? (
