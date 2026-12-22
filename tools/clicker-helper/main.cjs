@@ -72,6 +72,7 @@ function extractReceiver() {
     if (!fs.existsSync(dev)) log('rf-receiver.exe חסר — הקליטה לא תעבוד');
     return path.dirname(dev);
   }
+  fs.mkdirSync(dir, { recursive: true });
   const same = fs.existsSync(target) && fs.statSync(target).size === data.length && fs.readFileSync(target).equals(data);
   if (!same) fs.writeFileSync(target, data);
   return dir;

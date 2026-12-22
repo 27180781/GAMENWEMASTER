@@ -77,6 +77,10 @@ jobs:
           if ($left) { throw 'run key left after uninstall' }
           Get-Process -Name powershell -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
       # רק מ-main: הרצה ידנית על ענף בודקת בנייה בלי לפרסם.
+      - name: Helper log
+        if: always()
+        shell: pwsh
+        run: Get-Content (Join-Path $env:LOCALAPPDATA 'HavayaClickerHelper\helper.log') -ErrorAction SilentlyContinue
       - name: Publish to the desktop release
         if: github.ref == 'refs/heads/main'
         shell: bash
