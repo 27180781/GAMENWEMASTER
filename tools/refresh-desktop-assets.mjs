@@ -20,9 +20,9 @@
  *   GITHUB_RELEASES_TOKEN   — מפתח לקריאת המהדורה כשהריפו פרטי (כמו בסקריפט המשיכה)
  */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fetchDesktopAssets, fetchWithRetry, openSource, parseFeed } from './fetch-desktop-assets.mjs';
+import { CLICKER_HELPER, fetchClickerHelper, fetchDesktopAssets, fetchWithRetry, openSource, parseFeed } from './fetch-desktop-assets.mjs';
 
 const dir = process.argv[2] ?? '/usr/share/nginx/html/desktop';
 
@@ -106,6 +106,7 @@ async function refreshOnce() {
   const served = currentVersion();
   if (!needsRefresh(served, latest)) {
     log(`אין שינוי — השרת מגיש ${served ?? '—'}`);
+    await addMissingHelper();
     return;
   }
   log(`נמצאה ${latest} (מוגש ${served ?? '—'}) — מושך`);
@@ -119,6 +120,29 @@ async function refreshOnce() {
 
   installInto(next, dir);
   log(`✓ השרת מגיש עכשיו ${latest}`);
+}
+
+/**
+ * «עוזר השלטים» נבנה בנפרד מה-EXE (build-clicker-helper), ולכן יכול להגיע
+ * למהדורה אחרי שהאתר כבר משך את הגרסה הנוכחית. כשהוא חסר בתיקייה המוגשת —
+ * מושכים רק אותו (404 כשאין, מיד). עוזר שנבנה מחדש מגיע עם גרסת ה-EXE הבאה.
+ */
+async function addMissingHelper() {
+  if (existsSync(join(dir, CLICKER_HELPER))) return;
+  const tmp = `${dir}.helper`;
+  rmSync(tmp, { recursive: true, force: true });
+  try {
+    if ((await fetchClickerHelper(openSource(), tmp)) === null) return;
+    renameSync(join(tmp, CLICKER_HELPER), join(dir, CLICKER_HELPER));
+    const indexFile = join(dir, 'index.json');
+    if (existsSync(indexFile)) {
+      const index = JSON.parse(readFileSync(indexFile, 'utf8'));
+      writeFileSync(indexFile, `${JSON.stringify({ ...index, clickerHelper: CLICKER_HELPER }, null, 2)}\n`);
+    }
+    log(`✓ נוסף ${CLICKER_HELPER}`);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 }
 
 async function loop() {

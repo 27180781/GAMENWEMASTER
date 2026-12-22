@@ -204,6 +204,25 @@ async function fetchOptional(source, name, baseMs) {
   return null;
 }
 
+export const CLICKER_HELPER = 'ClickerHelper.exe';
+
+/**
+ * «עוזר השלטים» (tools/clicker-helper) — משחק קליקרים מהדפדפן. נבנה ב-
+ * build-clicker-helper ולא בכל בנייה של ה-EXE, ולכן best-effort: בלעדיו המשחק
+ * בדפדפן נשען על WebHID, וכל השאר לא מושפע. מחזיר את שם הקובץ שנכתב, או null.
+ */
+export async function fetchClickerHelper(source, outDir, baseMs = 1000) {
+  const buf = await fetchOptional(source, CLICKER_HELPER, baseMs);
+  if (buf === null || buf.length < 1048576) {
+    console.log(`  · אין ${CLICKER_HELPER} במהדורה`);
+    return null;
+  }
+  mkdirSync(outDir, { recursive: true });
+  writeFileSync(join(outDir, CLICKER_HELPER), buf);
+  console.log(`  ✓ ${CLICKER_HELPER} · ${(buf.length / 1048576).toFixed(0)}MB`);
+  return CLICKER_HELPER;
+}
+
 /**
  * מפות הבלוקים של הגרסאות הקודמות — לעדכון ההפרשי של לקוח: המפה של הגרסה
  * המותקנת אצלו נמשכת מהשרת בכל עדכון (המטמון שלו רק גיבוי, כי הוא יכול לתאר
@@ -326,13 +345,8 @@ async function fetchOnce(
   if (changelog !== null) writeFileSync(join(outDir, changelog), notes);
   console.log(changelog !== null ? '  ✓ changelog.json' : '  · אין changelog.json במהדורה');
 
-  // (1ה) «עוזר השלטים» (tools/clicker-helper) — משחק קליקרים מהדפדפן. נבנה
-  // ב-build-clicker-helper ולא בכל בנייה, ולכן best-effort: בלעדיו המשחק
-  // בדפדפן נשען על WebHID, וכל השאר לא מושפע.
-  const helperExe = await fetchOptional(source, 'ClickerHelper.exe', retryBaseMs);
-  const clickerHelper = helperExe !== null && helperExe.length >= 1048576 ? 'ClickerHelper.exe' : null;
-  if (clickerHelper !== null) writeFileSync(join(outDir, clickerHelper), helperExe);
-  console.log(clickerHelper !== null ? `  ✓ ClickerHelper.exe · ${(helperExe.length / 1048576).toFixed(0)}MB` : '  · אין ClickerHelper.exe במהדורה');
+  // (1ה) «עוזר השלטים» — best-effort (ראו fetchClickerHelper).
+  const clickerHelper = await fetchClickerHelper(source, outDir, retryBaseMs);
 
   // (2) הקובץ הנייד — להורדה ישירה, וגם הבסיס שכלי החתימה מוריד.
   const portable = `HavayaBeClick-${version}.exe`;
