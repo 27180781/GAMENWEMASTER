@@ -33,7 +33,11 @@ await build({
   logLevel: 'info',
 });
 // הגרסה בקוד היא מחרוזת ולא מזהה — מחליפים אותה בטקסט.
-writeFileSync(bundle, readFileSync(bundle, 'utf8').replaceAll("'__HELPER_VERSION__'", JSON.stringify(version)));
+// esbuild כותב מחרוזות במירכאות כפולות, ולכן שני הסוגים.
+const bundled = readFileSync(bundle, 'utf8');
+const stamped = bundled.replace(/(['"])__HELPER_VERSION__\1/g, JSON.stringify(version));
+if (stamped === bundled) throw new Error('לא נמצא מקום לגרסה בקוד');
+writeFileSync(bundle, stamped);
 
 const config = join(out, 'sea-config.json');
 writeFileSync(

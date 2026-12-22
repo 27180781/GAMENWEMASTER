@@ -72,6 +72,7 @@ function extractReceiver() {
     if (!fs.existsSync(dev)) log('rf-receiver.exe חסר — הקליטה לא תעבוד');
     return path.dirname(dev);
   }
+  fs.mkdirSync(dir, { recursive: true });
   const same = fs.existsSync(target) && fs.statSync(target).size === data.length && fs.readFileSync(target).equals(data);
   if (!same) fs.writeFileSync(target, data);
   return dir;
@@ -191,7 +192,10 @@ async function main() {
       return false;
     }
   })();
-  if (packaged && process.platform === 'win32' && !install.isInstalledCopy(process.execPath, dir)) return doInstall();
+  // ‎--background‎ (רשומת ההפעלה, ובדיקת העשן) תמיד רק רץ; בלי דגל — קובץ שהורד מתקין את עצמו.
+  if (packaged && process.platform === 'win32' && !args.includes(install.BACKGROUND_FLAG) && !install.isInstalledCopy(process.execPath, dir)) {
+    return doInstall();
+  }
   return serve();
 }
 
