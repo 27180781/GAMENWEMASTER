@@ -22,7 +22,7 @@ const { readSealedFromFile, sealToFile } = require('./sealPayload.cjs');
 const { canAutoUpdate } = require('./updateGate.cjs');
 const { isDevRun, remoteOverride, testSigningKeys } = require('./runMode.cjs');
 const { findGameEntryName, mapStrings, ROSTER_ENTRY } = require('./gameZip.cjs');
-const { copyZipWithFile } = require('./zipAppend.cjs');
+const { exportZipWithFile } = require('./zipAppend.cjs');
 const { sameFile, replaceSelf, cleanupOldSelf } = require('./selfUpdate.cjs');
 const { remoteErrorMessage } = require('./remoteErrors.cjs');
 const { hasZipEndRecord, tailLength } = require('./zipIntegrity.cjs');
@@ -2855,20 +2855,9 @@ app.whenReady().then(() => {
       const dest = picked.filePath;
       const rosterText =
         typeof roster === 'string' && roster !== '' && roster.length <= ROSTER_EXPORT_MAX ? roster : null;
-      let withRoster = false;
-      if (rosterText !== null) {
-        // כתיבה זמנית ואז החלפה: ייצוא שנקטע לא משאיר קובץ חתוך בשם שבחרו.
-        const tmp = `${dest}.part`;
-        try {
-          withRoster = await copyZipWithFile(zipPath, tmp, ROSTER_ENTRY, rosterText);
-          if (withRoster) {
-            fs.rmSync(dest, { force: true });
-            fs.renameSync(tmp, dest);
-          }
-        } finally {
-          fs.rmSync(tmp, { force: true });
-        }
-      }
+      // כתיבה זמנית ואז החלפה: ייצוא שנקטע לא משאיר קובץ חתוך בשם שבחרו.
+      const withRoster =
+        rosterText !== null && (await exportZipWithFile(zipPath, dest, ROSTER_ENTRY, rosterText));
       // חבילה במבנה שהעתקה עם קובץ נוסף לא תומכת בו (zip64): המשחק עצמו בכל זאת.
       if (!withRoster) fs.copyFileSync(zipPath, dest);
       console.log('[export] נשמר:', dest, withRoster ? '(עם השמות)' : '');

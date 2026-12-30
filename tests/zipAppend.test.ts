@@ -6,7 +6,7 @@
  * ושחבילה במבנה שלא נתמך נשארת בלי שינוי.
  */
 
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
@@ -14,8 +14,9 @@ import JSZip from 'jszip';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const require = createRequire(import.meta.url);
-const { copyZipWithFile } = require('../electron/zipAppend.cjs') as {
+const { copyZipWithFile, exportZipWithFile } = require('../electron/zipAppend.cjs') as {
   copyZipWithFile: (src: string, dest: string, name: string, data: Buffer | string) => Promise<boolean>;
+  exportZipWithFile: (src: string, dest: string, name: string, data: Buffer | string) => Promise<boolean>;
 };
 const { readZipDirectory, readZipEntry } = require('../electron/zipRead.cjs') as {
   readZipDirectory: (file: string) => { name: string }[] | null;
@@ -146,6 +147,40 @@ describe('copyZipWithFile', () => {
     expect(await copyZipWithFile(cut, dest, ROSTER_ENTRY, ROSTER)).toBe(false);
     expect(existsSync(dest)).toBe(false);
     expect(await copyZipWithFile(join(dir, 'missing.zip'), dest, ROSTER_ENTRY, ROSTER)).toBe(false);
+  });
+});
+
+describe('exportZipWithFile', () => {
+  it('מחליף קובץ קיים בשם שבחרו, ולא משאיר קובץ זמני', async () => {
+    const src = await jszipPackage();
+    const dest = join(dir, 'משחק לייצוא.zip');
+    writeFileSync(dest, 'ייצוא קודם');
+    expect(await exportZipWithFile(src, dest, ROSTER_ENTRY, ROSTER)).toBe(true);
+    const files = await entriesOf(dest);
+    expect(files.get(ROSTER_ENTRY)?.toString('utf8')).toBe(ROSTER);
+    expect(files.get('Assets/intro.mp4')?.equals(VIDEO)).toBe(true);
+    expect(existsSync(`${dest}.part`)).toBe(false);
+    expect(readdirSync(dir).sort()).toEqual(['game.zip', 'משחק לייצוא.zip'].sort());
+  });
+
+  it('קובץ קיים לקריאה בלבד מוחלף גם הוא', async () => {
+    const src = await jszipPackage();
+    const dest = join(dir, 'out.zip');
+    writeFileSync(dest, 'ייצוא קודם');
+    chmodSync(dest, 0o444);
+    expect(await exportZipWithFile(src, dest, ROSTER_ENTRY, ROSTER)).toBe(true);
+    expect((await entriesOf(dest)).get(ROSTER_ENTRY)?.toString('utf8')).toBe(ROSTER);
+    expect(existsSync(`${dest}.part`)).toBe(false);
+  });
+
+  it('מבנה שלא נתמך: false, והקובץ הקיים נשאר כמו שהוא', async () => {
+    const notZip = join(dir, 'x.zip');
+    writeFileSync(notZip, 'זה לא zip');
+    const dest = join(dir, 'out.zip');
+    writeFileSync(dest, 'ייצוא קודם');
+    expect(await exportZipWithFile(notZip, dest, ROSTER_ENTRY, ROSTER)).toBe(false);
+    expect(readFileSync(dest, 'utf8')).toBe('ייצוא קודם');
+    expect(existsSync(`${dest}.part`)).toBe(false);
   });
 });
 

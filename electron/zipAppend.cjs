@@ -180,4 +180,32 @@ async function copyZipWithFile(src, dest, name, data) {
   return true;
 }
 
-module.exports = { copyZipWithFile, readCentralRecords };
+/**
+ * כמו copyZipWithFile, ישר לקובץ שהמשתמש בחר: החבילה נכתבת קודם ל-`${dest}.part`,
+ * ורק כשהיא שלמה היא מחליפה את `dest` (גם קובץ קיים באותו שם, בפעולה אחת).
+ * ייצוא שנקטע באמצע לא משאיר קובץ חתוך בשם שבחרו, וקובץ קודם בשם הזה נשאר
+ * כמו שהיה עד ההחלפה. false = החבילה במבנה שלא נתמך, ושום דבר לא נכתב.
+ * @param {string} src
+ * @param {string} dest
+ * @param {string} name
+ * @param {Buffer | string} data
+ * @returns {Promise<boolean>}
+ */
+async function exportZipWithFile(src, dest, name, data) {
+  const tmp = `${dest}.part`;
+  try {
+    if (!(await copyZipWithFile(src, tmp, name, data))) return false;
+    try {
+      fs.renameSync(tmp, dest);
+    } catch {
+      // ההחלפה נכשלה (למשל קובץ קיים לקריאה בלבד ב-Windows): מוחקים אותו ומנסים שוב.
+      fs.rmSync(dest, { force: true });
+      fs.renameSync(tmp, dest);
+    }
+    return true;
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
+}
+
+module.exports = { copyZipWithFile, exportZipWithFile, readCentralRecords };
