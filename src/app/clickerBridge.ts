@@ -143,7 +143,7 @@ interface TriviaDesktop {
   queueResult?: (entry: ResultUploadEntry) => Promise<boolean>;
   /** "שמירה בשם" — דיאלוג שמירה של Windows וכתיבת הבייטים לקובץ שנבחר. */
   saveFileAs?: (name: string, bytes: Uint8Array) => Promise<SaveFileResult>;
-  exportGame?: (name: string) => Promise<SaveFileResult>;
+  exportGame?: (name: string, roster?: string | null) => Promise<ExportGameResult>;
   setFreeEmail?: (email: string, termsVersion: string) => Promise<{ ok: boolean; email?: string; error?: string }>;
   /** יציאה מהמשחק (סגירת ה-EXE). */
   quit?: () => void;
@@ -265,6 +265,11 @@ export interface SaveFileResult {
   path?: string;
   canceled?: boolean;
   error?: string;
+}
+
+/** «ייצוא המשחק לקובץ». roster = השמות מ«שמות וקבוצות» נכנסו לקובץ. */
+export interface ExportGameResult extends SaveFileResult {
+  roster?: boolean;
 }
 
 /** תוצאת שמירת עריכה. addedMedia = כמה קובצי מדיה הוטמעו בחבילה. */
@@ -690,12 +695,15 @@ export function canExportGame(): boolean {
   return typeof desktop()?.exportGame === 'function';
 }
 
-/** «ייצוא המשחק לקובץ»: דיאלוג שמירה, והחבילה הנוכחית נשמרת כ-ZIP. */
-export async function desktopExportGame(name: string): Promise<SaveFileResult> {
+/**
+ * «ייצוא המשחק לקובץ»: דיאלוג שמירה, והחבילה הנוכחית נשמרת כ-ZIP. `roster` =
+ * השמות והקבוצות מ«שמות וקבוצות» (rosterExportText), שנכנסים לקובץ יחד איתה.
+ */
+export async function desktopExportGame(name: string, roster: string | null = null): Promise<ExportGameResult> {
   const fn = desktop()?.exportGame;
   if (typeof fn !== 'function') return { ok: false, error: 'לא זמין בתוכנה הזו' };
   try {
-    return await fn(name);
+    return await fn(name, roster);
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }

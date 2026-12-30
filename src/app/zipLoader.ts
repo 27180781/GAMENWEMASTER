@@ -15,6 +15,7 @@ import {
   type Slide,
 } from '../engine/index.ts';
 import { canStreamMedia, desktopMediaExtract } from './clickerBridge.ts';
+import { ROSTER_FILE_NAME } from './rosterTransfer.ts';
 import type { MediaIssue } from './mediaCheck.ts';
 import { mediaFields } from './mediaFields.ts';
 
@@ -41,6 +42,11 @@ export interface LoadedZipGame {
    * המהיר הבדיקה רצה ב-main.
    */
   rawJson?: string;
+  /**
+   * trivia-roster.json מהחבילה, כשיש: השמות מ«שמות וקבוצות» ש«ייצוא המשחק
+   * לקובץ» צירף (rosterTransfer.ts). רק ב-loadGameFromZip.
+   */
+  rosterJson?: string;
 }
 
 /** האם ה-src הוא נתיב יחסי לנכס בתוך ה-ZIP (ולא URL מוחלט / youtube / blob). */
@@ -94,7 +100,7 @@ function extensionOf(path: string): string {
  * בחבילות מהשרת (download-by-code) לצד game.json — ובלי הרשימה הזו הנפילה
  * אחורה ל"כל קובץ JSON" הייתה עלולה לבחור דווקא בו, לפי סדר הערכים בארכיון.
  */
-const NON_GAME_JSON = new Set(['manifest.json', 'package.json', 'meta.json']);
+const NON_GAME_JSON = new Set(['manifest.json', 'package.json', 'meta.json', ROSTER_FILE_NAME]);
 
 /**
  * איתור קובץ המשחק בתוך ה-ZIP (בכל עומק, ללא תלות ברישיות). מעדיף `data.json`
@@ -109,6 +115,21 @@ function findDataEntry(entries: JSZip.JSZipObject[]): JSZip.JSZipObject {
     entries.find((f) => baseName(f).endsWith('.json') && !NON_GAME_JSON.has(baseName(f)));
   if (!entry) throw new Error('לא נמצא קובץ data.json בתוך ה-ZIP');
   return entry;
+}
+
+/**
+ * trivia-roster.json שליד קובץ המשחק, ובלעדיו בכל מקום בחבילה (הייצוא כותב
+ * אותו בשורש). undefined = אין, או שלא נקרא.
+ */
+async function readRosterEntry(entries: JSZip.JSZipObject[], baseDir: string): Promise<string | undefined> {
+  const named = entries.filter((f) => (f.name.split('/').pop() ?? '').toLowerCase() === ROSTER_FILE_NAME);
+  const entry = named.find((f) => dirOf(f.name).toLowerCase() === baseDir.toLowerCase()) ?? named[0];
+  if (entry === undefined) return undefined;
+  try {
+    return await entry.async('string');
+  } catch {
+    return undefined;
+  }
 }
 
 /** קריאת data.json מהערך שנמצא, עם שגיאה ברורה על JSON פגום. */
@@ -282,6 +303,7 @@ export async function loadGameFromZip(
     else if (field.kind !== 'narration') missing.push({ src, context: field.label, reason: 'missing' });
   }
 
+  const rosterJson = await readRosterEntry(entries, baseDir);
   return {
     game,
     revoke: () => {
@@ -290,6 +312,7 @@ export async function loadGameFromZip(
     missing,
     dropped,
     rawJson,
+    ...(rosterJson !== undefined ? { rosterJson } : {}),
   };
 }
 

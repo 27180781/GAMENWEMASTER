@@ -170,4 +170,4 @@ async function writeStoreZip(outPath, entries) {
   return offset;
 }
 
-module.exports = { writeStoreZip, crc32Update };
+module.exports = { writeStoreZip, crc32Update, dosDateTime };

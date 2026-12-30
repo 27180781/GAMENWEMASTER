@@ -31,7 +31,7 @@ import { SealScreen } from '../render/SealScreen.tsx';
 import { GameEditor } from '../render/GameEditor.tsx';
 import { GuideButton, GuideScreen } from '../render/GuideScreen.tsx';
 import { GateChange, GateSetup, GateUnlock } from '../render/GateDialog.tsx';
-import { askConfirm, showNotice } from '../render/ConfirmDialog.tsx';
+import { askChoice, askConfirm, showNotice } from '../render/ConfirmDialog.tsx';
 import { IS_FREE_EDITION } from '../edition.ts';
 import { NewGameDialog } from '../render/NewGameDialog.tsx';
 import { DeviceNotices, DevicePanel, type DeviceNotice } from '../render/DevicePanel.tsx';
@@ -116,6 +116,14 @@ import {
   saveRosterSource,
   syncRosterWithFile,
 } from './roster.ts';
+import {
+  applyRosterTransfer,
+  parseRosterTransfer,
+  rosterConflictText,
+  rosterExportLine,
+  rosterExportText,
+  rosterImportPlan,
+} from './rosterTransfer.ts';
 import { VOTE_SERVER_URL } from './socketAdapter.ts';
 import {
   DEFAULT_GAME_SETTINGS,
@@ -902,8 +910,41 @@ export function App() {
     if (seal.limit !== undefined && seal.limit !== null) loaded.setting.limit.number = seal.limit;
   };
 
-  /** `code` — הקוד בספרייה כשהקובץ נשמר שם (rememberGame). */
-  const loadZipBuffer = (buffer: ArrayBuffer, seal?: SealConfig, code: string | null = null) =>
+  /**
+   * השמות מ«שמות וקבוצות» שהגיעו בקובץ (trivia-roster.json, rosterTransfer.ts):
+   * במחשב שאין בו רשימה למשחק הזה הם נכנסים כמו שהם, ובמחשב שכבר יש בו רשימה
+   * אחרת שואלים איזו להשאיר (Esc = זו שבמחשב).
+   */
+  const importRosterFromFile = async (loaded: GameFile, text: string) => {
+    const incoming = parseRosterTransfer(text, loaded.id);
+    if (incoming === null) return;
+    const local = loadRoster(loaded.id);
+    const plan = rosterImportPlan(local, incoming.roster);
+    if (plan === 'none') return;
+    if (plan === 'ask') {
+      const pick = await askChoice(
+        rosterConflictText(local, incoming.roster),
+        [
+          { value: 'file', label: 'הרשימה מהקובץ' },
+          { value: 'local', label: 'הרשימה שבמחשב', tone: 'plain' },
+        ],
+        { title: 'בקובץ יש רשימת שמות' },
+      );
+      if (pick !== 'file') return;
+    }
+    applyRosterTransfer(loaded.id, incoming);
+  };
+
+  /**
+   * `code` — הקוד בספרייה כשהקובץ נשמר שם (rememberGame). `importRoster` — קובץ
+   * שהמשתמש פתח עכשיו: השמות שבתוכו נכנסים לרשימה (importRosterFromFile).
+   */
+  const loadZipBuffer = (
+    buffer: ArrayBuffer,
+    seal?: SealConfig,
+    code: string | null = null,
+    importRoster = false,
+  ) =>
     // ב-EXE — המדיה נזרמת מהדיסק (‏trivia-media://) במקום Blob בזיכרון, כדי
     // שהזיכרון יישאר נמוך גם למשחקים כבדי-וידאו. בדפדפן — נופל חזרה ל-Blob.
     loadGameFromZip(buffer, { stream: desktopApp })
@@ -920,6 +961,7 @@ export function App() {
         applySignature(signature);
         setCurrentLocal(false); // קובץ ZIP מהדיסק — הרישיון שלו מהמערכת
         setCurrentCode(code); // הקוד בספרייה כשהקובץ נשמר שם
+        if (importRoster && res.rosterJson !== undefined) await importRosterFromFile(res.game, res.rosterJson);
         applyLoadedZip(res);
       })
       .catch((e: unknown) => setError(`טעינת ה-ZIP נכשלה:\n${(e as Error).message}`));
@@ -931,7 +973,7 @@ export function App() {
         // ב-EXE — המשחק נכנס ל«המשחקים במחשב» ונבחר כנוכחי, ולכן עריכה בו נשמרת
         // שם, והוא נטען לבד בפתיחה הבאה.
         const code = await rememberGame(file.name, new Uint8Array(buffer));
-        await loadZipBuffer(buffer, undefined, code);
+        await loadZipBuffer(buffer, undefined, code, true);
         if (code !== null) refreshLibrary();
       })
       .catch((e: unknown) => setError(`קריאת הקובץ נכשלה: ${(e as Error).message}`));
@@ -1066,12 +1108,22 @@ export function App() {
   /** «ייצוא המשחק לקובץ» (המהדורה החינמית): להעברת המשחק למחשב אחר. */
   const exportCurrentGame = async () => {
     const name = pendingGame?.name ?? '';
-    const res = await desktopExportGame(name);
+    const gameId = pendingGame?.id ?? '';
+    // השמות מ«שמות וקבוצות» שמורים רק בתוכנה, ולכן הם נשלחים לקובץ יחד איתו.
+    const roster = rosterExportText(gameId);
+    const res = await desktopExportGame(name, roster);
     if (res.ok) {
+      let rosterLine = '';
+      if (roster !== null) {
+        rosterLine =
+          res.roster === true
+            ? `\n\n${rosterExportLine(loadRoster(gameId))}`
+            : '\n\nשימו לב: השמות מ«שמות וקבוצות» לא נכנסו לקובץ הזה, ובמחשב השני צריך להוסיף אותם שוב.';
+      }
       // הנתיב בתוך בידוד משמאל לימין (LRI…PDI): בלעדיו התיקיות בעברית וב-Latin
       // מתערבבות בטקסט מימין לשמאל, והנתיב נקרא בסדר הפוך.
       await showNotice(
-        `המשחק נשמר בקובץ:\n\u2066${res.path ?? ''}\u2069\n\nבמחשב אחר פותחים אותו ב«📦 פתיחת קובץ משחק (ZIP)» שבמסך הפתיחה.`,
+        `המשחק נשמר בקובץ:\n\u2066${res.path ?? ''}\u2069${rosterLine}\n\nבמחשב אחר פותחים אותו ב«📦 פתיחת קובץ משחק (ZIP)» שבמסך הפתיחה.`,
         { title: 'הקובץ מוכן' },
       );
     } else if (!('canceled' in res && res.canceled)) {

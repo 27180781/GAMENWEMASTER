@@ -21,7 +21,8 @@ const { createClickerServer, DEFAULT_PORT } = require('./clickerServer.cjs');
 const { readSealedFromFile, sealToFile } = require('./sealPayload.cjs');
 const { canAutoUpdate } = require('./updateGate.cjs');
 const { isDevRun, remoteOverride, testSigningKeys } = require('./runMode.cjs');
-const { findGameEntryName, mapStrings } = require('./gameZip.cjs');
+const { findGameEntryName, mapStrings, ROSTER_ENTRY } = require('./gameZip.cjs');
+const { copyZipWithFile } = require('./zipAppend.cjs');
 const { sameFile, replaceSelf, cleanupOldSelf } = require('./selfUpdate.cjs');
 const { remoteErrorMessage } = require('./remoteErrors.cjs');
 const { hasZipEndRecord, tailLength } = require('./zipIntegrity.cjs');
@@ -284,6 +285,9 @@ let updateRetryTimer = null;
  */
 let lastUpdateProgress = { transferred: 0, total: 0 };
 const UPDATE_LOG_MAX = 256 * 1024;
+
+/** «ייצוא המשחק לקובץ»: רשימת שמות גדולה מזה לא נכנסת לקובץ (אלפי שמות הם בערך 1MB). */
+const ROSTER_EXPORT_MAX = 8 * 1024 * 1024;
 
 /**
  * יומן העדכונים במחשב (userData/update.log): מה הותקן, מה הורד, ולמה הורדה מלאה.
@@ -2828,9 +2832,12 @@ app.whenReady().then(() => {
   /**
    * «ייצוא המשחק לקובץ» (המהדורה החינמית): שומר את חבילת המשחק הנוכחי כ-ZIP,
    * כדי להעביר אותו למחשב אחר ולפתוח שם ב«טען משחק אחר». העריכות שנשמרו כבר
-   * בתוך החבילה (saveEditedGame).
+   * בתוך החבילה (saveEditedGame). השמות והקבוצות מ«שמות וקבוצות» שמורים רק
+   * בחלון (localStorage), ולכן החלון שולח אותם (`roster`, JSON) והם נכנסים
+   * לחבילה המיוצאת כ-trivia-roster.json (zipAppend.cjs). `roster: true` בתשובה
+   * = הם בקובץ.
    */
-  ipcMain.handle('game:export', async (e, suggested) => {
+  ipcMain.handle('game:export', async (e, suggested, roster) => {
     if (sealedGame !== null) return { ok: false, error: 'לא זמין במשחק סגור' };
     try {
       const zipPath = currentGameZipPath();
@@ -2845,9 +2852,27 @@ app.whenReady().then(() => {
       const picked =
         win !== null ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
       if (picked.canceled || !picked.filePath) return { ok: false, canceled: true };
-      fs.copyFileSync(zipPath, picked.filePath);
-      console.log('[export] נשמר:', picked.filePath);
-      return { ok: true, path: picked.filePath };
+      const dest = picked.filePath;
+      const rosterText =
+        typeof roster === 'string' && roster !== '' && roster.length <= ROSTER_EXPORT_MAX ? roster : null;
+      let withRoster = false;
+      if (rosterText !== null) {
+        // כתיבה זמנית ואז החלפה: ייצוא שנקטע לא משאיר קובץ חתוך בשם שבחרו.
+        const tmp = `${dest}.part`;
+        try {
+          withRoster = await copyZipWithFile(zipPath, tmp, ROSTER_ENTRY, rosterText);
+          if (withRoster) {
+            fs.rmSync(dest, { force: true });
+            fs.renameSync(tmp, dest);
+          }
+        } finally {
+          fs.rmSync(tmp, { force: true });
+        }
+      }
+      // חבילה במבנה שהעתקה עם קובץ נוסף לא תומכת בו (zip64): המשחק עצמו בכל זאת.
+      if (!withRoster) fs.copyFileSync(zipPath, dest);
+      console.log('[export] נשמר:', dest, withRoster ? '(עם השמות)' : '');
+      return { ok: true, path: dest, roster: withRoster };
     } catch (err) {
       const msg = /** @type {Error} */ (err).message;
       console.error('[export] ייצוא נכשל:', msg);

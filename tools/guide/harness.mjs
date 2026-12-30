@@ -352,8 +352,12 @@ function bridgeScript(zipB64, mock) {
     sealMode: () => Promise.resolve({ capable: false, tool: false }),
     appVersion: () => Promise.resolve(MOCK.version || '0.1.200'),
     // «💾 ייצוא המשחק לקובץ» (רק במהדורה החינמית): חלון השמירה של Windows לא מצולם,
-    // ומיד אחריו מוצגת ההודעה שהקובץ נשמר.
-    exportGame: (name) => Promise.resolve({ ok: true, path: 'C:\\\\Users\\\\אירוע\\\\Documents\\\\' + name + '.zip' }),
+    // ומיד אחריו מוצגת ההודעה שהקובץ נשמר. כמו בתהליך הראשי: כשהתוכנה שלחה את
+    // רשימת «שמות וקבוצות», התשובה אומרת שהיא נכנסה לקובץ.
+    exportGame: (name, roster) => Promise.resolve({
+      ok: true, path: 'C:\\\\Users\\\\אירוע\\\\Documents\\\\' + name + '.zip',
+      roster: typeof roster === 'string' && roster !== '',
+    }),
     saveEditedGame: (json) => {
       const parsed = JSON.parse(json);
       window.__desk.saves.push(parsed);
