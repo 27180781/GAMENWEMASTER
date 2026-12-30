@@ -36,7 +36,9 @@
  */
 
 import { createHash } from 'node:crypto';
-import { mkdirSync, writeFileSync, rmSync, statSync, linkSync } from 'node:fs';
+import { mkdirSync, writeFileSync, rmSync, statSync, linkSync, createWriteStream } from 'node:fs';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { gunzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -155,7 +157,70 @@ export async function fetchWithRetry(source, name, tries = 4, baseMs = 1000) {
   throw new Error(`הורדה נכשלה: ${name} מ-${source.label} — ${lastErr?.message ?? 'לא ידוע'}`);
 }
 
-const sha512b64 = (buf) => createHash('sha512').update(buf).digest('base64');
+
+/**
+ * הורדה של קובץ גדול (מתקין, נייד, עוזר השלטים) **ישר לדיסק**, עם sha512 שמחושב
+ * תוך כדי. עד 2026-12-30 כל EXE (~110MB) נקרא כולו לזיכרון (arrayBuffer ועוד
+ * עותק ב-Buffer.from), ובנייה של CapRover יחד עם שני הרענונים שבמכולה החזיקו
+ * כמה כאלה בבת אחת: על השרת של 4GB בלי swap הזיכרון נגמר (99% מעבד ו-99% זיכרון
+ * ל-10 דקות, ושרת ההצבעות הופעל מחדש). עכשיו הזיכרון נשאר כמה עשרות KB.
+ * אותם ניסיונות כמו fetchWithRetry; קובץ חלקי נמחק לפני ניסיון חוזר ובכישלון.
+ * מחזיר { size, sha512 } (base64, כמו ב-latest.yml).
+ */
+export async function downloadToFile(source, name, path, tries = 4, baseMs = 1000) {
+  let lastErr;
+  for (let i = 1; i <= tries; i += 1) {
+    try {
+      return await streamOnce(source, name, path);
+    } catch (err) {
+      lastErr = err;
+      rmSync(path, { force: true });
+      if (i < tries) {
+        const wait = 2 ** i * baseMs;
+        console.warn(`  ניסיון ${i} נכשל (${err.message}) — ממתין ${wait / 1000} שנ׳`);
+        await sleep(wait);
+      }
+    }
+  }
+  throw new Error(`הורדה נכשלה: ${name} מ-${source.label} — ${lastErr?.message ?? 'לא ידוע'}`);
+}
+
+/** הורדה אופציונלית לקובץ: 404 = אין (null, מיד), כישלון אחר = ניסיון אחד נוסף ואז null. */
+export async function downloadOptionalToFile(source, name, path, baseMs = 1000) {
+  for (let i = 1; i <= 2; i += 1) {
+    try {
+      return await streamOnce(source, name, path, true);
+    } catch {
+      rmSync(path, { force: true });
+      if (i < 2) await sleep(baseMs);
+    }
+  }
+  return null;
+}
+
+async function streamOnce(source, name, path, optional = false) {
+  const res = await source.request(name);
+  if (optional && res.status === 404) {
+    await res.body?.cancel();
+    return null;
+  }
+  if (!res.ok) {
+    await res.body?.cancel();
+    throw new Error(`HTTP ${res.status}`);
+  }
+  if (res.body === null) throw new Error('תשובה בלי גוף');
+  const hash = createHash('sha512');
+  let size = 0;
+  const tap = new Transform({
+    transform(chunk, _enc, done) {
+      hash.update(chunk);
+      size += chunk.length;
+      done(null, chunk);
+    },
+  });
+  await pipeline(Readable.fromWeb(res.body), tap, createWriteStream(path));
+  return { size, sha512: hash.digest('base64') };
+}
 
 /**
  * מפת בלוקים היא JSON דחוס ב-gzip עם רשימת `files` — כל דבר אחר (דף שגיאה,
@@ -297,14 +362,12 @@ async function fetchOnce(
   // (1) המתקין — זה מה שהעדכון האוטומטי מוריד. מאמתים מול ה-sha512 שבפיד:
   // קובץ שלא תואם יידחה על ידי electron-updater אצל הלקוח, ועדיף לגלות כאן.
   console.log(`מוריד ${installer} …`);
-  const setup = await fetchWithRetry(source, installer, 4, retryBaseMs);
-  const gotHash = sha512b64(setup);
-  if (gotHash !== wantHash) {
+  const setup = await downloadToFile(source, installer, join(outDir, installer), 4, retryBaseMs);
+  if (setup.sha512 !== wantHash) {
     throw new Error(`sha512 של ${installer} אינו תואם ל-latest.yml — הקובץ פגום או המהדורה באמצע עדכון`);
   }
-  if (setup.length < minExeBytes) throw new Error(`${installer} קטן מדי (${setup.length})`);
-  writeFileSync(join(outDir, installer), setup);
-  console.log(`  ✓ ${(setup.length / 1048576).toFixed(0)}MB · sha512 תואם`);
+  if (setup.size < minExeBytes) throw new Error(`${installer} קטן מדי (${setup.size})`);
+  console.log(`  ✓ ${(setup.size / 1048576).toFixed(0)}MB · sha512 תואם`);
 
   // (1ב) מפת הבלוקים של המתקין — העדכון ההפרשי: electron-updater משווה אותה
   // למפה של הגרסה המותקנת ומוריד בבקשות Range רק את הבלוקים שהשתנו; את השאר
@@ -329,18 +392,18 @@ async function fetchOnce(
   // (1ה) «עוזר השלטים» (tools/clicker-helper) — משחק קליקרים מהדפדפן. נבנה
   // ב-build-clicker-helper ולא בכל בנייה, ולכן best-effort: בלעדיו המשחק
   // בדפדפן נשען על WebHID, וכל השאר לא מושפע.
-  const helperExe = await fetchOptional(source, 'ClickerHelper.exe', retryBaseMs);
-  const clickerHelper = helperExe !== null && helperExe.length >= 1048576 ? 'ClickerHelper.exe' : null;
-  if (clickerHelper !== null) writeFileSync(join(outDir, clickerHelper), helperExe);
-  console.log(clickerHelper !== null ? `  ✓ ClickerHelper.exe · ${(helperExe.length / 1048576).toFixed(0)}MB` : '  · אין ClickerHelper.exe במהדורה');
+  const helperPath = join(outDir, 'ClickerHelper.exe');
+  const helperExe = await downloadOptionalToFile(source, 'ClickerHelper.exe', helperPath, retryBaseMs);
+  const clickerHelper = helperExe !== null && helperExe.size >= 1048576 ? 'ClickerHelper.exe' : null;
+  if (clickerHelper === null) rmSync(helperPath, { force: true });
+  console.log(clickerHelper !== null ? `  ✓ ClickerHelper.exe · ${(helperExe.size / 1048576).toFixed(0)}MB` : '  · אין ClickerHelper.exe במהדורה');
 
   // (2) הקובץ הנייד — להורדה ישירה, וגם הבסיס שכלי החתימה מוריד.
   const portable = `HavayaBeClick-${version}.exe`;
   console.log(`מוריד ${portable} …`);
-  const exe = await fetchWithRetry(source, portable, 4, retryBaseMs);
-  if (exe.length < minExeBytes) throw new Error(`${portable} קטן מדי (${exe.length})`);
-  writeFileSync(join(outDir, portable), exe);
-  console.log(`  ✓ ${(exe.length / 1048576).toFixed(0)}MB`);
+  const exe = await downloadToFile(source, portable, join(outDir, portable), 4, retryBaseMs);
+  if (exe.size < minExeBytes) throw new Error(`${portable} קטן מדי (${exe.size})`);
+  console.log(`  ✓ ${(exe.size / 1048576).toFixed(0)}MB`);
 
   // שמות יציבים, שאינם תלויי גרסה — עמוד ההורדה וכלי החתימה מקשרים אליהם.
   // קישור קשיח ולא עותק: אלו אותם בייטים בדיוק, והעתקה הייתה מנפחת את תמונת
