@@ -1521,8 +1521,19 @@ const librarySelect = (code) => lib.librarySelect(userData(), code);
 const libraryStore = (code, name) => lib.libraryStore(userData(), code, name);
 const libraryDelete = (code) => lib.libraryDelete(userData(), code);
 
-/** שמירת המשחק האחרון (בייטי ZIP + שם) לטעינה אוטומטית בפתיחה הבאה. */
+/**
+ * משחק שנפתח מקובץ ZIP: נכנס לספרייה ונבחר כנוכחי (lib.libraryStoreFile), כך
+ * שהוא מופיע ב«המשחקים במחשב» ועריכה בו נשמרת שם. רק אם זה נכשל — המקום הישן
+ * (last-game.zip), כמו קודם.
+ * @returns {string | null} הקוד בספרייה
+ */
 function rememberLastGame(name, bytes) {
+  try {
+    const code = lib.libraryStoreFile(userData(), bytes, name);
+    if (code !== null) return code;
+  } catch (err) {
+    console.error('[game] שמירת הקובץ בספרייה נכשלה:', /** @type {Error} */ (err).message);
+  }
   try {
     fs.writeFileSync(lastGameZipPath(), Buffer.from(bytes));
     // בלי code: המשחק הנוכחי הוא הקובץ הזה ולא אחד מהספרייה.
@@ -1530,6 +1541,7 @@ function rememberLastGame(name, bytes) {
   } catch (err) {
     console.error('[game] שמירת המשחק האחרון נכשלה:', /** @type {Error} */ (err).message);
   }
+  return null;
 }
 
 /** שליפת המשחק האחרון שנשמר, או null אם אין. מחזיר בייטים + שם. */
@@ -2655,8 +2667,8 @@ app.whenReady().then(() => {
   // האחרון" כלל — לא קורא ממנו (שלא יטען משחק ישן במקום להציג את הכלי) ולא
   // כותב אליו (שלא ידרוס את המשחק של הנגן).
   ipcMain.handle('game:remember', (_e, name, bytes) => {
-    if (isSealerBuild()) return;
-    rememberLastGame(name, bytes);
+    if (isSealerBuild()) return null;
+    return rememberLastGame(name, bytes);
   });
   ipcMain.handle('game:getLast', () => (isSealerBuild() ? null : getLastGame()));
   // טעינת משחק מהשרת לפי קוד — נשמר במקום "המשחק האחרון", ומשם נטען במסלול

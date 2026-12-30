@@ -6,6 +6,7 @@
  *
  *   GET  /free/<קוד הקישור>          העמוד: תנאי השימוש, תיבת אישור והורדה
  *   POST /free/<קוד הקישור>/accept   אישור התנאים: עוגייה חתומה לשעה, והפניה למתקין
+ *   GET  /free/<קוד הקישור>/guide.pdf  המדריך למפעיל של המהדורה החינמית (server/free-guide.pdf)
  *   GET  /check                      בדיקת nginx (auth_request) לכל ‎.exe‎ תחת ‎/desktop-free/‎
  *   GET  /health
  *
@@ -28,7 +29,7 @@
 
 import { createServer } from 'node:http';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync, createReadStream } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { issueToken, tokenExpiry } from './download-gate.mjs';
 
@@ -43,6 +44,12 @@ export const UNLOCK_MS = 60 * 60 * 1000;
 
 /** הקובץ שהכפתור מוריד (העותק בשם הקבוע, tools/refresh-free-desktop.mjs). */
 export const INSTALLER_PATH = '/desktop-free/HavayaBeClick-Free-Setup.exe';
+
+/**
+ * המדריך למפעיל (בקשת נסים 2026-12-30): נפתח רק עם קוד קישור תקף, כמו העמוד, ולא
+ * דרך public/ — שם הוא היה נכנס ל-dist של האתר ולתוך התוכנה עצמה.
+ */
+export const GUIDE_NAME = 'מדריך למפעיל - המהדורה החינמית - חוויה בקליק.pdf';
 
 /** קוד קישור: אותיות, ספרות, ‎-‎ ו-‎_‎. */
 const TOKEN_RE = /^[A-Za-z0-9_-]{22,64}$/;
@@ -124,14 +131,15 @@ const STYLE = `
   .btn { display:inline-block; border:0; cursor:pointer; background:#facc15; color:#111; font-family:inherit;
     font-size:22px; font-weight:800; padding:16px 36px; border-radius:14px; min-width:300px; }
   .version { margin-top:10px; font-size:15px; opacity:.75; }
+  .guide { display:inline-block; margin-top:14px; color:#facc15; font-size:18px; font-weight:700; text-decoration:underline; }
   .note { margin-top:22px; font-size:15px; opacity:.65; line-height:1.7; }
   @media (max-width:560px) { .card { padding:26px 14px; } h1 { font-size:26px; } .btn { min-width:0; width:100%; } }
 `;
 
 /**
- * @param {{ token: string, terms: ReturnType<typeof parseTerms>, version: string | null, need: boolean }} p
+ * @param {{ token: string, terms: ReturnType<typeof parseTerms>, version: string | null, need: boolean, guide?: boolean }} p
  */
-export function renderPage({ token, terms, version, need }) {
+export function renderPage({ token, terms, version, need, guide = false }) {
   const items = terms.items.map((i) => `<li>${esc(i)}</li>`).join('');
   return `<!doctype html>
 <html lang="he" dir="rtl">
@@ -158,6 +166,7 @@ export function renderPage({ token, terms, version, need }) {
   <div class="center">
     <button class="btn" type="submit">⬇️ הורדת המהדורה החינמית</button>
     <p class="version">${version ? `מתקין ל-Windows · גרסה ${esc(version)}` : 'מתקין ל-Windows'}</p>
+    ${guide ? `<a class="guide" href="/free/${esc(token)}/guide.pdf">📘 הורדת המדריך למפעיל (PDF)</a>` : ''}
   </div>
   <p class="note">בהתקנה התוכנה תבקש את המייל של מי שמפעיל אותה ואישור של אותם תנאים. המהדורה החינמית מתעדכנת
     רק בתיקוני תקלות, ומותקנת ליד המהדורה המלאה.</p>
@@ -227,9 +236,10 @@ const log = (msg) => console.log(`[free-download] ${new Date().toISOString()} ${
  *   now?: () => number,
  *   secret?: Buffer,
  *   quiet?: boolean,
+ *   guide?: string | null,
  * }} options
  */
-export function createFreeDownload({ links, terms, version = () => null, now = () => Date.now(), secret = randomBytes(32), quiet = false }) {
+export function createFreeDownload({ links, terms, version = () => null, now = () => Date.now(), secret = randomBytes(32), quiet = false, guide = null }) {
   const say = quiet ? () => {} : log;
   const wanted = links.map((h) => Buffer.from(h, 'hex'));
 
@@ -245,6 +255,17 @@ export function createFreeDownload({ links, terms, version = () => null, now = (
   function unlocked(req) {
     const t = now();
     return cookieValues(headerOf(req, 'cookie'), COOKIE).some((v) => tokenExpiry(secret, v, t, UNLOCK_MS) !== null);
+  }
+
+  /** גודל המדריך, או null כשאין קובץ (אז גם אין קישור בעמוד). */
+  function guideSize() {
+    if (guide === null) return null;
+    try {
+      const st = statSync(guide);
+      return st.isFile() && st.size > 0 ? st.size : null;
+    } catch {
+      return null;
+    }
   }
 
   function clientIp(req) {
@@ -266,7 +287,7 @@ export function createFreeDownload({ links, terms, version = () => null, now = (
         res.end(JSON.stringify({ ok: true, links: wanted.length, terms: terms.version }));
         return;
       }
-      const m = /^\/free\/([^/]+)(\/accept)?\/?$/.exec(path);
+      const m = /^\/free\/([^/]+)(\/accept|\/guide\.pdf)?\/?$/.exec(path);
       if (m === null || !validToken(m[1])) {
         sendHtml(res, 404, NOT_FOUND_PAGE);
         return;
@@ -278,7 +299,28 @@ export function createFreeDownload({ links, terms, version = () => null, now = (
           return;
         }
         const need = new URL(req.url ?? '/', 'http://free').searchParams.has('need');
-        sendHtml(res, 200, renderPage({ token, terms, version: version(), need }));
+        sendHtml(res, 200, renderPage({ token, terms, version: version(), need, guide: guideSize() !== null }));
+        return;
+      }
+      if (m[2] === '/guide.pdf') {
+        const size = guideSize();
+        if ((req.method !== 'GET' && req.method !== 'HEAD') || size === null || guide === null) {
+          sendHtml(res, 404, NOT_FOUND_PAGE);
+          return;
+        }
+        res.writeHead(200, {
+          'content-type': 'application/pdf',
+          'content-length': size,
+          'content-disposition': `attachment; filename="guide.pdf"; filename*=UTF-8''${encodeURIComponent(GUIDE_NAME)}`,
+          'cache-control': 'private, no-store',
+          'x-robots-tag': 'noindex, nofollow',
+          'referrer-policy': 'no-referrer',
+        });
+        if (req.method === 'HEAD') {
+          res.end();
+          return;
+        }
+        createReadStream(guide).on('error', () => res.destroy()).pipe(res);
         return;
       }
       if (req.method !== 'POST') {
@@ -336,6 +378,7 @@ export function startFreeDownload({ port = DEFAULT_PORT, host = '127.0.0.1', ...
 
 const LINKS_FILE = fileURLToPath(new URL('./free-download.json', import.meta.url));
 const TERMS_FILE = fileURLToPath(new URL('../electron/freeTerms.json', import.meta.url));
+const GUIDE_FILE = fileURLToPath(new URL('./free-guide.pdf', import.meta.url));
 
 const invokedDirectly = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (invokedDirectly) {
@@ -354,6 +397,7 @@ if (invokedDirectly) {
       host: process.env.FREE_DOWNLOAD_HOST ?? '127.0.0.1',
       links,
       terms,
+      guide: process.env.FREE_GUIDE_FILE ?? GUIDE_FILE,
       version: () => {
         const v = loadJson(indexFile)?.version;
         return typeof v === 'string' ? v : null;

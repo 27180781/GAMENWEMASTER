@@ -132,7 +132,8 @@ contextBridge.exposeInMainWorld('triviaDesktop', {
   },
   /** זכירת המשחק האחרון (בייטי ZIP + שם) לטעינה אוטומטית בפתיחה הבאה. */
   rememberGame(/** @type {string} */ name, /** @type {Uint8Array} */ bytes) {
-    void ipcRenderer.invoke('game:remember', name, bytes);
+    // הקוד בספרייה (‎file-…‎), או null.
+    return ipcRenderer.invoke('game:remember', name, bytes);
   },
   /** שליפת המשחק האחרון שנשמר — { name, bytes } או null. */
   getLastGame() {

@@ -902,7 +902,8 @@ export function App() {
     if (seal.limit !== undefined && seal.limit !== null) loaded.setting.limit.number = seal.limit;
   };
 
-  const loadZipBuffer = (buffer: ArrayBuffer, seal?: SealConfig) =>
+  /** `code` — הקוד בספרייה כשהקובץ נשמר שם (rememberGame). */
+  const loadZipBuffer = (buffer: ArrayBuffer, seal?: SealConfig, code: string | null = null) =>
     // ב-EXE — המדיה נזרמת מהדיסק (‏trivia-media://) במקום Blob בזיכרון, כדי
     // שהזיכרון יישאר נמוך גם למשחקים כבדי-וידאו. בדפדפן — נופל חזרה ל-Blob.
     loadGameFromZip(buffer, { stream: desktopApp })
@@ -918,7 +919,7 @@ export function App() {
         applySeal(res.game, bounded);
         applySignature(signature);
         setCurrentLocal(false); // קובץ ZIP מהדיסק — הרישיון שלו מהמערכת
-        setCurrentCode(null); // ואינו מהספרייה
+        setCurrentCode(code); // הקוד בספרייה כשהקובץ נשמר שם
         applyLoadedZip(res);
       })
       .catch((e: unknown) => setError(`טעינת ה-ZIP נכשלה:\n${(e as Error).message}`));
@@ -926,10 +927,12 @@ export function App() {
   const loadZipFile = (file: File) => {
     file
       .arrayBuffer()
-      .then((buffer) => {
-        // ב-EXE — זוכרים את המשחק האחרון (בייטים + שם) לטעינה אוטומטית בהמשך.
-        rememberGame(file.name, new Uint8Array(buffer));
-        return loadZipBuffer(buffer);
+      .then(async (buffer) => {
+        // ב-EXE — המשחק נכנס ל«המשחקים במחשב» ונבחר כנוכחי, ולכן עריכה בו נשמרת
+        // שם, והוא נטען לבד בפתיחה הבאה.
+        const code = await rememberGame(file.name, new Uint8Array(buffer));
+        await loadZipBuffer(buffer, undefined, code);
+        if (code !== null) refreshLibrary();
       })
       .catch((e: unknown) => setError(`קריאת הקובץ נכשלה: ${(e as Error).message}`));
   };
@@ -978,6 +981,8 @@ export function App() {
   const removeFromLibrary = async (g: LibraryGame) => {
     const question = g.local
       ? `למחוק את המשחק "${g.name || 'ללא שם'}"? הוא נבנה במחשב הזה ואין לו עותק באתר, ולכן אי אפשר יהיה לשחזר אותו.`
+      : g.fromFile
+      ? `למחוק את המשחק "${g.name || 'ללא שם'}" מהמחשב? אפשר יהיה לפתוח אותו שוב מקובץ ה-ZIP, אבל שינויים שנעשו בו כאן יימחקו.`
       : `למחוק את המשחק ${g.code} מהמחשב? אפשר יהיה להוריד אותו שוב עם הקוד.`;
     if (!(await askConfirm(question, { title: 'מחיקת משחק', confirmLabel: 'מחיקה', danger: true }))) {
       return;
@@ -1866,7 +1871,7 @@ export function App() {
               {library.length > 0 && downloading === null && fgDevice === null && (
                 <section className="lib">
                   <h2 className="lib-title">
-                    {library.some((g) => g.local) ? 'המשחקים במחשב' : 'משחקים שהורדו למחשב'}
+                    {library.some((g) => g.local || g.fromFile) ? 'המשחקים במחשב' : 'משחקים שהורדו למחשב'}
                   </h2>
                   <ul className="lib-list">
                     {library.map((g) => (
@@ -1874,7 +1879,7 @@ export function App() {
                         <button
                           type="button"
                           className="lib-open"
-                          title={g.local ? `פתיחת ${g.name || 'המשחק'}` : `פתיחת ${g.name || g.code} — בלי הורדה מחדש`}
+                          title={g.local || g.fromFile ? `פתיחת ${g.name || 'המשחק'}` : `פתיחת ${g.name || g.code} — בלי הורדה מחדש`}
                           onClick={() => guard('החלפת המשחק', () => void openFromLibrary(g.code))}
                         >
                           <span className="lib-name">{g.name || `משחק ${g.code}`}</span>
@@ -1885,6 +1890,13 @@ export function App() {
                                 ✨ נבנה במחשב
                                 {g.savedAt > 0 && ` · ${new Date(g.savedAt).toLocaleDateString('he-IL')}`}
                               </>
+                            ) : g.fromFile ? (
+                              // נפתח מקובץ ZIP: אין קוד בשרת, ואין "הורדה מחדש".
+                              <>
+                                📦 נפתח מקובץ
+                                {g.savedAt > 0 && ` · ${new Date(g.savedAt).toLocaleDateString('he-IL')}`}
+                                {g.size > 0 && ` · ${(g.size / 1048576).toFixed(0)}MB`}
+                              </>
                             ) : (
                               <>
                                 קוד {g.code}
@@ -1894,7 +1906,7 @@ export function App() {
                             )}
                           </span>
                         </button>
-                        {!g.local && (
+                        {!g.local && !g.fromFile && (
                           <button
                             type="button"
                             className="lib-refresh"
@@ -1917,7 +1929,7 @@ export function App() {
                   </ul>
                   <p className="lib-hint">
                     פתיחה מכאן היא מיידית ואינה דורשת אינטרנט.
-                    {library.some((g) => !g.local) &&
+                    {library.some((g) => !g.local && !g.fromFile) &&
                       ' אם ערכתם את המשחק באתר מאז ההורדה — לחצו ⟳ כדי למשוך את הגרסה המעודכנת.'}
                   </p>
                 </section>
