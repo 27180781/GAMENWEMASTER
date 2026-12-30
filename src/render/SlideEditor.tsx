@@ -30,7 +30,6 @@ import {
   updateSlide,
   VOTABLE_TYPES,
 } from '../app/slideEdit.ts';
-import { canAddMediaFile, desktopMediaAddFile } from '../app/clickerBridge.ts';
 import { hasAdvancedSettings, isMultiCorrect, toggleCorrect } from '../app/slideAdvanced.ts';
 import { SlideAdvanced } from './SlideAdvanced.tsx';
 import { SchemaFields } from './SchemaFields.tsx';
@@ -38,6 +37,19 @@ import { describeObject } from '../app/schemaForm.ts';
 import { functionConfigSchema } from '../engine/schema.ts';
 import type { SlideType } from '../engine/index.ts';
 import { askConfirm } from './ConfirmDialog.tsx';
+import { MediaField, mediaDisplayName } from './MediaField.tsx';
+import {
+  checkSlide,
+  fieldLevel,
+  fixSlide,
+  issueCounts,
+  looksLikeMediaRef,
+  type IssueField,
+  type IssueFix,
+  type SlideIssue,
+} from '../app/slideCheck.ts';
+
+export { MediaField } from './MediaField.tsx';
 
 /** שדות ההגדרה של שקופית "פעולת מערכת" — נגזרים מהסכימה פעם אחת. */
 const FUNCTION_FIELDS = describeObject(functionConfigSchema).map((n) =>
@@ -45,14 +57,6 @@ const FUNCTION_FIELDS = describeObject(functionConfigSchema).map((n) =>
     ? { ...n, options: n.options.filter((o) => pickableAction(String(o.value))) }
     : n,
 );
-
-/** גבול לתמונה מוטמעת כ-data URL באונליין (מעבר לכך — רק קישור). */
-const MAX_INLINE_IMAGE = 1_800_000;
-
-/** האם הכתובת נראית כווידאו — כדי להציג <video> ולא <img> בתצוגה המקדימה. */
-function isVideo(src: string): boolean {
-  return /^data:video|\.(mp4|webm|ogg|mov)(\?|$)/i.test(src);
-}
 
 interface SlideEditorProps {
   game: GameFile;
@@ -64,93 +68,6 @@ interface SlideEditorProps {
    */
   phase?: string;
   onChange: (game: GameFile) => void;
-}
-
-/**
- * שדה מדיה: אזור תצוגה/העלאה + קישור + ניקוי. התצוגה המקדימה חשובה — בלעדיה
- * אי אפשר לדעת *מה* הקובץ שנבחר, רק שיש כזה.
- */
-export function MediaField({
-  label,
-  value,
-  onSet,
-}: {
-  label: string;
-  value: string;
-  onSet: (url: string) => void;
-}) {
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState('');
-
-  const pick = async (file: File) => {
-    setNote('');
-    if (canAddMediaFile()) {
-      // אופליין (EXE) — נשמר לתיקיית המדיה ומוגש כ-trivia-media://
-      setBusy(true);
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const url = await desktopMediaAddFile(file.name, bytes);
-      setBusy(false);
-      if (url) onSet(url);
-      else setNote('שמירת הקובץ נכשלה.');
-      return;
-    }
-    // אונליין — תמונה קטנה כ-data URL; אחרת מפנים לקישור.
-    if (!file.type.startsWith('image/') || file.size > MAX_INLINE_IMAGE) {
-      setNote('אונליין: לקובץ גדול/וידאו השתמשו בקישור (URL).');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => onSet(String(reader.result ?? ''));
-    reader.readAsDataURL(file);
-  };
-
-  return (
-    <div className="se-media">
-      <label className="se-label">{label}</label>
-      <label className="se-drop" title={value || 'בחירת קובץ מהמחשב'}>
-        {busy ? (
-          <span className="se-drop-empty">שומר…</span>
-        ) : value === '' ? (
-          <span className="se-drop-empty">＋ העלאת קובץ</span>
-        ) : isVideo(value) ? (
-          <video className="se-drop-preview" src={value} muted />
-        ) : (
-          <img className="se-drop-preview" src={value} alt="" />
-        )}
-        <input
-          type="file"
-          accept="image/*,video/*,audio/*"
-          hidden
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) void pick(f);
-            e.target.value = '';
-          }}
-        />
-      </label>
-      <div className="se-media-row">
-        <input
-          className="se-input se-media-url"
-          type="text"
-          dir="ltr"
-          placeholder="קישור (URL) או data:"
-          defaultValue={value}
-          key={value}
-          onBlur={(e) => onSet(e.target.value.trim())}
-        />
-        <button
-          type="button"
-          className="se-media-clear"
-          title="ניקוי"
-          disabled={value === ''}
-          onClick={() => onSet('')}
-        >
-          ✕
-        </button>
-      </div>
-      {note && <p className="se-note">{note}</p>}
-    </div>
-  );
 }
 
 /**
@@ -339,6 +256,25 @@ interface SlideListProps {
   filter?: string;
   /** כפתור "הוסף" מעל הרשימה. בעורך המקומי ההוספה נעשית מסרגל הסוגים. */
   showAdd?: boolean;
+  /** סימון ליד כל שקופית שחסר בה משהו (slideCheck.ts). בעורך המקומי. */
+  showChecks?: boolean;
+}
+
+/**
+ * הכותרת של שקופית ברשימה: הנוסח, ובשקופית בלי נוסח משהו שמזהה אותה (שם
+ * הקובץ של שקופית מדיה, הפעולה של שקופית פעולה), במקום «(ללא כותרת)».
+ */
+function listTitle(slide: Slide): { text: string; empty: boolean } {
+  const label = questionLabel(slide.question, '');
+  if (label.trim() !== '') return { text: label, empty: false };
+  if (slide.type === 'media') {
+    const src = [slide.openMedia.src, slide.backgroundMedia.src, slide.question.src].find((x) => x.trim() !== '');
+    return src === undefined
+      ? { text: 'עוד אין קובץ', empty: true }
+      : { text: mediaDisplayName(src), empty: false };
+  }
+  if (slide.type === 'function') return { text: slideSubtitle(slide), empty: false };
+  return { text: VOTABLE_TYPES.has(slide.type) ? 'עוד אין שאלה' : 'עוד אין טקסט', empty: true };
 }
 
 /** רשימת השקופיות — כרטיס לכל שקופית, עם פעולות סדר/שכפול/מחיקה. */
@@ -351,6 +287,7 @@ export function SlideList({
   onChange,
   filter = '',
   showAdd = true,
+  showChecks = false,
 }: SlideListProps) {
   /** מחיקה/סדר של השקופית שבהצבעה חסומים — כדי לא לשבש ספירת קולות. */
   const lockedAt = (i: number) => phase === 'voting' && game.questions[i]?.id === currentSlideId;
@@ -360,7 +297,7 @@ export function SlideList({
     .filter(
       ({ q }) =>
         needle === '' ||
-        `${questionLabel(q.question)} ${slideSubtitle(q)}`.toLowerCase().includes(needle),
+        `${listTitle(q).text} ${slideSubtitle(q)}`.toLowerCase().includes(needle),
     );
 
   return (
@@ -384,6 +321,12 @@ export function SlideList({
         <ol className="se-list">
           {shown.map(({ q, i }) => {
             const info = slideTypeInfo(q.type);
+            const issues = showChecks ? checkSlide(q) : [];
+            const counts = issueCounts(issues);
+            const flag = counts.errors > 0 ? 'error' : counts.warnings > 0 ? 'warn' : null;
+            const title = listTitle(q);
+            const subtitle =
+              q.type === 'function' && title.text === slideSubtitle(q) ? info.label : slideSubtitle(q);
             return (
               <li key={q.id} className={`se-item${i === selected ? ' se-item--sel' : ''}`}>
                 <button className="se-item-main" onClick={() => onSelect(i)}>
@@ -392,11 +335,20 @@ export function SlideList({
                   </span>
                   <span className="se-item-num">{i + 1}</span>
                   <span className="se-item-txt">
-                    <span className="se-item-que">
-                      {questionLabel(q.question, '(ללא כותרת)')}
+                    <span className={title.empty ? 'se-item-que se-item-que--empty' : 'se-item-que'}>
+                      {title.text}
                     </span>
-                    <span className="se-item-sub">{slideSubtitle(q)}</span>
+                    <span className="se-item-sub">{subtitle}</span>
                   </span>
+                  {flag !== null && (
+                    <span
+                      className={`se-item-flag se-item-flag--${flag}`}
+                      title={issues.map((x) => x.text).join('\n')}
+                      aria-label={flag === 'error' ? 'חסרים פרטים בשקופית' : 'כדאי לבדוק את השקופית'}
+                    >
+                      {flag === 'error' ? counts.errors : '!'}
+                    </span>
+                  )}
                   {q.id === currentSlideId && <span className="se-item-now">עכשיו</span>}
                 </button>
                 <div className="se-item-ops">
@@ -454,6 +406,109 @@ interface SlideFormProps {
    * במסך המנחה, באמצע משחק, אין טעם לפתוח חלון הגדרות.
    */
   showAdvanced?: boolean;
+  /**
+   * בדיקת השקופית (slideCheck.ts): מה עוד חסר, סימון השדות ותיקון בלחיצה.
+   * בעורך המקומי. במסך המנחה, באמצע משחק, היא רק הייתה מרעישה.
+   */
+  showChecks?: boolean;
+}
+
+/** הכיתוב של כפתור התיקון לכל בעיה שיש לה תיקון בלחיצה. */
+const FIX_LABEL: Record<IssueFix, string> = {
+  srcToOpen: 'להעביר לקובץ שיוצג',
+  bgToOpen: 'להציג עם קול',
+};
+
+/** «מה עוד חסר בשקופית»: רשימת הבעיות של השקופית, או «מוכנה». */
+function SlideChecks({ issues, onFix }: { issues: SlideIssue[]; onFix: (fix: IssueFix) => void }) {
+  if (issues.length === 0) {
+    return (
+      <p className="se-check se-check--ok" role="status">
+        ✓ השקופית מוכנה למשחק
+      </p>
+    );
+  }
+  const errors = issues.some((i) => i.level === 'error');
+  return (
+    <div className={`se-check se-check--${errors ? 'error' : 'warn'}`} role="status">
+      <b className="se-check-title">{errors ? 'מה עוד חסר בשקופית' : 'כדאי לבדוק'}</b>
+      <ul className="se-check-list">
+        {issues.map((issue, i) => (
+          <li key={`${issue.field}-${i}`} className={`se-check-item se-check-item--${issue.level}`}>
+            <span className="se-check-icon" aria-hidden="true">
+              {issue.level === 'error' ? '⛔' : '⚠️'}
+            </span>
+            <span className="se-check-text">{issue.text}</span>
+            {issue.fix !== undefined && (
+              <button type="button" className="se-check-fix" onClick={() => onFix(issue.fix!)}>
+                {FIX_LABEL[issue.fix]}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** תווית, הסבר ורמז לשדה הנוסח, לפי סוג השקופית. */
+function queTexts(slide: Slide): { label: string; hint?: string; placeholder: string } {
+  if (slide.type === 'subject') {
+    return { label: 'הטקסט על המסך', placeholder: 'למשל: ברוכים הבאים! · סבב שני: תנ״ך' };
+  }
+  if (slide.type === 'media') {
+    return {
+      label: 'שם השקופית',
+      hint: 'לא מוצג במשחק. עוזר למצוא את השקופית ברשימה.',
+      placeholder: 'למשל: סרטון פתיחה',
+    };
+  }
+  if (slide.type === 'function') {
+    return {
+      label: 'שם השקופית',
+      hint: 'לא מוצג במשחק. עוזר למצוא את השקופית ברשימה.',
+      placeholder: 'למשל: טבלת מובילים אחרי הסבב הראשון',
+    };
+  }
+  if (slide.type === 'bet') return { label: 'הכיתוב מעל הכרטיסים', placeholder: 'על כמה מהנקודות שלכם אתם מהמרים?' };
+  return { label: 'השאלה', placeholder: 'כתבו כאן את השאלה' };
+}
+
+/** הכותרת מעל רשימת התשובות, לפי הסוג ולפי מה שמסומן. */
+function answersLabel(slide: Slide, multiCorrect: boolean): string {
+  const majority = slide.setting.majorityDecides;
+  if (slide.type === 'survey') return 'תשובות · בסקר אין תשובה נכונה';
+  if (slide.type === 'bet') return 'הכיתובים על הכרטיסים';
+  if (slide.type === 'ans_images') {
+    return majority ? 'תמונות התשובה · הרוב קובע' : 'תמונות התשובה · סמנו את התמונה הנכונה';
+  }
+  if (majority) return 'תשובות · הרוב קובע את התשובה הנכונה';
+  return multiCorrect ? 'תשובות · סמנו את כל התשובות הנכונות' : 'תשובות · סמנו את התשובה הנכונה';
+}
+
+/** החלפת התשובה ה-N בטקסט או בקובץ. */
+function setAnswer(slide: Slide, index: number, ans: string): Slide {
+  return {
+    ...slide,
+    question: {
+      ...slide.question,
+      answers: slide.question.answers.map((x, i) => (i === index ? { ...x, ans } : x)),
+    },
+  };
+}
+
+/**
+ * סימון תמונה כנכונה בשקופית «תשובה בתמונה». בלי האילוצים של טריוויה: אפשר
+ * לסמן אחת, כמה, או אף אחת (אז היא מנוקדת כמו סקר, ראו scoredLikeTrivia).
+ */
+function toggleImageCorrect(slide: Slide, index: number): Slide {
+  return {
+    ...slide,
+    question: {
+      ...slide.question,
+      answers: slide.question.answers.map((x, i) => (i === index ? { ...x, correct: !x.correct } : x)),
+    },
+  };
 }
 
 /** טופס עריכת השקופית הנבחרת. */
@@ -465,6 +520,7 @@ export function SlideForm({
   onChange,
   footer,
   showAdvanced = false,
+  showChecks = false,
 }: SlideFormProps) {
   const [advancedOpen, setAdvancedOpen] = useState(false);
   /**
@@ -473,6 +529,11 @@ export function SlideForm({
    * והמשתמש לא היה מקבל את תיבות הסימון שנועדו לאפשר לו לסמן את השנייה.
    */
   const [multiOn, setMultiOn] = useState(false);
+  /**
+   * «סרטון או תמונה לפני השאלה…» פתוח או סגור, לפי מה שהמשתמש בחר בשקופית
+   * הזו. בלי בחירה הוא פתוח כשיש בו קובץ — ולא נסגר מתחת ליד כשמסירים אותו.
+   */
+  const [moreChoice, setMoreChoice] = useState<{ id: number; open: boolean } | null>(null);
   const slide: Slide | undefined = game.questions[selected];
   const votable = slide ? VOTABLE_TYPES.has(slide.type) : false;
   /** השקופית שמוצגת כרגע בהצבעה פעילה — נעולה לעריכה עד סיום ההצבעה. */
@@ -492,9 +553,122 @@ export function SlideForm({
 
   const info = slideTypeInfo(slide.type);
   const multiCorrect = multiOn || isMultiCorrect(slide);
+  const issues = showChecks ? checkSlide(slide) : [];
+  const level = (field: IssueField) => (showChecks ? fieldLevel(issues, field) : null);
+  /** שם המחלקה של שדה, עם סימון כשנמצאה בו בעיה. */
+  const marked = (base: string, field: IssueField) => {
+    const l = level(field);
+    return l === null ? base : `${base} se-input--${l}`;
+  };
+
+  const isMedia = slide.type === 'media';
+  const isSubject = slide.type === 'subject';
+  const isFunction = slide.type === 'function';
+  // «טקסט / תמונה» רק היכן שהמנוע מציג שאלת תמונה: שאלה מצביעה (לא הימור) וכותרת.
+  // שקופית שכבר שמורה במצב תמונה מקבלת את הבורר בכל מקרה, כדי שאפשר יהיה לחזור.
+  const modeToggle =
+    (votable && slide.type !== 'bet') || isSubject || slide.question.queMode === 'image';
   // מה שנשמר בקובץ, לא מה שמוצג בפועל: בעורך רוצים לראות "תמונה" גם לפני
   // שנבחרה תמונה — אחרת הלחיצה על הכפתור לא הייתה מראה כלום.
-  const queMode = slide.question.queMode === 'image' ? 'image' : 'text';
+  const queMode = modeToggle && slide.question.queMode === 'image' ? 'image' : 'text';
+  const que = queTexts(slide);
+  const majority = slide.setting.majorityDecides;
+  const hasOldAnswers = slide.question.answers.some((a) => a.ans.trim() !== '');
+  const hasMoreMedia = slide.openMedia.src !== '' || (votable && slide.endMedia.src !== '');
+  const moreOpen = moreChoice !== null && moreChoice.id === slide.id ? moreChoice.open : hasMoreMedia;
+
+  /** הקובץ של שקופית מדיה: מוצג במסך מלא כשהשקופית נפתחת. */
+  const mediaMain = isMedia && (
+    <div className="se-media-main">
+      <MediaField
+        label="הקובץ שיוצג במסך מלא"
+        value={slide.openMedia.src}
+        onSet={(url) => patch((s) => ({ ...s, openMedia: { ...s.openMedia, src: url } }))}
+        hint="תמונה, סרטון או שיר. סרטון מתנגן עם קול, ולחיצה על רווח מדלגת עליו."
+        level={level('openMedia')}
+      />
+      <MediaField
+        label="רקע אחרי שהקובץ נגמר"
+        optional
+        accept="visual"
+        value={slide.backgroundMedia.src}
+        onSet={(url) => patch((s) => ({ ...s, backgroundMedia: { ...s.backgroundMedia, src: url } }))}
+        hint="נשאר על המסך עד הלחיצה הבאה, שעוברת לשקופית הבאה. בלי רקע המסך נשאר ריק."
+      />
+    </div>
+  );
+
+  const queField = (
+    <>
+      <div className="se-que-head">
+        <label className="se-label">{que.label}</label>
+        {showAdvanced && hasAdvancedSettings(slide.type) && (
+          <button
+            type="button"
+            className="se-adv-btn"
+            title="הגדרות שקופית מתקדמות"
+            onClick={() => setAdvancedOpen(true)}
+          >
+            ⚙
+          </button>
+        )}
+        {modeToggle && (
+          <div className="se-que-mode" role="group" aria-label="סוג הנוסח">
+            {(
+              [
+                ['text', 'טקסט'],
+                ['image', 'תמונה'],
+              ] as const
+            ).map(([mode, label]) => (
+              <button
+                key={mode}
+                type="button"
+                className={queMode === mode ? 'se-que-mode-btn on' : 'se-que-mode-btn'}
+                onClick={() => patch((s) => ({ ...s, question: { ...s.question, queMode: mode } }))}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {que.hint !== undefined && <p className="se-media-hint">{que.hint}</p>}
+      {queMode === 'image' ? (
+        <>
+          {/* במצב תמונה זהו אותו שדה src של תמונת השאלה — ולכן הוא נערך כאן,
+              במקום הנוסח, ולא פעמיים. */}
+          <MediaField
+            label=""
+            accept="image"
+            value={slide.question.src}
+            onSet={(url) => patch((s) => ({ ...s, question: { ...s.question, src: url } }))}
+            level={level('questionImage')}
+          />
+          <p className="se-type-note">
+            {isSubject
+              ? 'התמונה תוצג במשחק במסך מלא, במקום הטקסט.'
+              : 'התמונה תוצג במשחק במקום נוסח השאלה. התשובות, הזמן והניקוד נשארים כרגיל.'}
+          </p>
+        </>
+      ) : (
+        <textarea
+          className={marked(isMedia || isFunction ? 'se-input se-textarea se-textarea--name' : 'se-input se-textarea', 'que')}
+          defaultValue={slide.question.que}
+          placeholder={que.placeholder}
+          rows={isMedia || isFunction ? 1 : 3}
+          data-focus-key={`${slide.id}-que`}
+          // המפתח כולל את הערך: נוסח שהשתנה מבחוץ (שינוי סוג להימור, תיקון)
+          // מוצג מחדש, ולא נדרס בטקסט הישן ביציאה מהשדה.
+          key={`${slide.id}-que-${slide.question.que}`}
+          onBlur={(e) => {
+            const value = e.target.value;
+            if (value !== slide.question.que) patch((s) => ({ ...s, question: { ...s.question, que: value } }));
+          }}
+        />
+      )}
+    </>
+  );
+
   return (
     <div className="se-form-col">
       <fieldset className="se-form" key={slide.id} disabled={locked}>
@@ -528,79 +702,93 @@ export function SlideForm({
         </div>
         <p className="se-type-hint">{info.hint}</p>
 
-        {/* נוסח השאלה: טקסט או תמונה. במצב תמונה זהו אותו שדה src של תמונת
-            השאלה — ולכן הוא נערך כאן, במקום נוסח השאלה, ולא פעמיים. */}
-        <div className="se-que-head">
-          <label className="se-label">שאלה / כותרת</label>
-          {showAdvanced && hasAdvancedSettings(slide.type) && (
-            <button
-              type="button"
-              className="se-adv-btn"
-              title="הגדרות שקופית מתקדמות"
-              onClick={() => setAdvancedOpen(true)}
-            >
-              ⚙
-            </button>
-          )}
-          <div className="se-que-mode" role="group" aria-label="נוסח השאלה">
-            {(
-              [
-                ['text', 'טקסט'],
-                ['image', 'תמונה'],
-              ] as const
-            ).map(([mode, label]) => (
-              <button
-                key={mode}
-                type="button"
-                className={queMode === mode ? 'se-que-mode-btn on' : 'se-que-mode-btn'}
-                onClick={() =>
-                  patch((s) => ({ ...s, question: { ...s.question, queMode: mode } }))
-                }
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-        {queMode === 'image' ? (
-          <>
-            <MediaField
-              label=""
-              value={slide.question.src}
-              onSet={(url) => patch((s) => ({ ...s, question: { ...s.question, src: url } }))}
-            />
-            <p className="se-type-note">
-              התמונה תוצג במשחק במקום נוסח השאלה. התשובות, הזמן והניקוד נשארים כרגיל.
-            </p>
-          </>
-        ) : (
-          <textarea
-            className="se-input se-textarea"
-            defaultValue={slide.question.que}
-            key={`${slide.id}-que`}
-            onBlur={(e) => patch((s) => ({ ...s, question: { ...s.question, que: e.target.value } }))}
-          />
-        )}
+        {showChecks && <SlideChecks issues={issues} onFix={(fix) => patch((s) => fixSlide(s, fix))} />}
 
-        {!votable && slide.type !== 'function' && (
+        {/* בשקופית מדיה הקובץ הוא העיקר, והשם רק עוזר למצוא אותה ברשימה. */}
+        {mediaMain}
+        {queField}
+
+        {!votable && !isFunction && hasOldAnswers && (
           <p className="se-type-note">
             בשקופית מסוג זה אין הצבעה, ולכן אין תשובות. התשובות שכבר נכתבו נשמרות
             ויחזרו אם תחזירו את הסוג.
           </p>
         )}
 
-        {slide.type === 'function' && (
+        {isFunction && (
           <>
-            <label className="se-label">הגדרות הפעולה</label>
+            <label className="se-label">מה השקופית עושה</label>
             <FunctionConfigFields game={game} index={selected} slide={slide} onChange={onChange} />
           </>
         )}
 
         {slide.type === 'bet' && <BetConfigFields slide={slide} patch={patch} />}
 
-        {votable && (
+        {votable && slide.type === 'ans_images' && (
           <div className="se-answers-wrap">
-            <label className="se-label">תשובות</label>
+            <label className="se-label">{answersLabel(slide, multiCorrect)}</label>
+            {!majority && (
+              <p className="se-media-hint">
+                אפשר לסמן כמה תמונות נכונות. בלי סימון, כל מי שעונה מקבל ניקוד, כמו בסקר.
+              </p>
+            )}
+            <div className="se-img-answers">
+              {slide.question.answers.map((a, ai) => {
+                const isFile = looksLikeMediaRef(a.ans);
+                const correct = !majority && a.correct;
+                return (
+                  <div
+                    className={correct ? 'se-img-answer se-img-answer--correct' : 'se-img-answer'}
+                    key={`${slide.id}-img-${ai}`}
+                  >
+                    <div className="se-img-answer-head">
+                      <span className="se-img-answer-num">{ai + 1}</span>
+                      {!majority && (
+                        <label className="se-img-correct">
+                          <input
+                            type="checkbox"
+                            checked={a.correct}
+                            onChange={() => patch((s) => toggleImageCorrect(s, ai))}
+                          />
+                          נכונה
+                        </label>
+                      )}
+                      <button
+                        type="button"
+                        className="se-answer-del"
+                        title="הסרת התמונה מהתשובות"
+                        disabled={slide.question.answers.length <= 2}
+                        onClick={() => patch((s) => removeAnswer(s, ai))}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    <MediaField
+                      label=""
+                      accept="image"
+                      compact
+                      value={isFile ? a.ans : ''}
+                      level={level(`ans:${ai}`)}
+                      onSet={(url) => patch((s) => setAnswer(s, ai, url))}
+                    />
+                    {!isFile && a.ans.trim() !== '' && (
+                      <p className="se-img-answer-text">
+                        כאן כתוב «{a.ans.trim()}», ולא נבחרה תמונה. בחרו תמונה במקומו.
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <button type="button" className="se-add-answer" onClick={() => patch((s) => addAnswer(s))}>
+              ➕ הוספת תמונה
+            </button>
+          </div>
+        )}
+
+        {votable && slide.type !== 'ans_images' && (
+          <div className="se-answers-wrap">
+            <label className="se-label">{answersLabel(slide, multiCorrect)}</label>
             <div className="se-answers">
               {slide.question.answers.map((a, ai) => (
                 <div className="se-answer" key={`${slide.id}-ans-${ai}`}>
@@ -608,7 +796,7 @@ export function SlideForm({
                       בחירה יחידה — אחרת אי אפשר היה לסמן שתי תשובות נכונות
                       בעורך המקומי, אף שהמנוע והמערכת המקוונת תומכים בכך. */}
                   {slide.type === 'trivia' &&
-                    !slide.setting.majorityDecides &&
+                    !majority &&
                     (multiCorrect ? (
                       <input
                         type="checkbox"
@@ -628,25 +816,22 @@ export function SlideForm({
                       />
                     ))}
                   {/* textarea ולא input: כדי ש-Enter יכניס שורה חדשה בתשובה,
-                      כמו בשאלה. גדל לגובה התוכן ולא מוסיף פס גלילה. */}
+                      כמו בשאלה. גדל לגובה התוכן ולא מוסיף פס גלילה. המפתח כולל
+                      את הערך, כדי שאחרי מחיקת תשובה כל שדה יציג את התשובה שלו. */}
                   <textarea
-                    className="se-input se-answer-text"
+                    className={marked('se-input se-answer-text', `ans:${ai}`)}
                     rows={a.ans.includes('\n') ? 2 : 1}
                     placeholder={`תשובה ${ai + 1}`}
                     defaultValue={a.ans}
-                    onBlur={(e) =>
-                      patch((s) => ({
-                        ...s,
-                        question: {
-                          ...s.question,
-                          answers: s.question.answers.map((x, i) =>
-                            i === ai ? { ...x, ans: e.target.value } : x,
-                          ),
-                        },
-                      }))
-                    }
+                    key={`${slide.id}-ans-${ai}-${a.ans}`}
+                    data-focus-key={`${slide.id}-ans-${ai}`}
+                    onBlur={(e) => {
+                      const value = e.target.value;
+                      if (value !== a.ans) patch((s) => setAnswer(s, ai, value));
+                    }}
                   />
                   <button
+                    type="button"
                     className="se-answer-del"
                     title="הסר תשובה"
                     disabled={slide.question.answers.length <= 2}
@@ -657,47 +842,108 @@ export function SlideForm({
                 </div>
               ))}
             </div>
-            <button className="se-add-answer" onClick={() => patch((s) => addAnswer(s))}>
+            <button type="button" className="se-add-answer" onClick={() => patch((s) => addAnswer(s))}>
               ➕ הוסף תשובה
             </button>
           </div>
         )}
 
-        <div className="se-num-row">
-          <NumberSlider
-            label="זמן (שניות)"
-            value={slide.question.timeForQue}
-            min={0}
-            max={120}
-            onSet={(n) => patch((s) => ({ ...s, question: { ...s.question, timeForQue: n } }))}
-          />
-          {slide.type !== 'bet' && (
-            <NumberSlider
-              label="ניקוד"
-              value={slide.question.scoreForQue}
-              min={0}
-              max={50}
-              onSet={(n) => patch((s) => ({ ...s, question: { ...s.question, scoreForQue: n } }))}
-            />
-          )}
-        </div>
+        {votable && (
+          <div className="se-num-row">
+            <div className={level('time') === null ? 'se-num-cell' : `se-num-cell se-num-cell--${level('time')}`}>
+              <NumberSlider
+                label="זמן להצבעה (שניות)"
+                value={slide.question.timeForQue}
+                min={0}
+                max={120}
+                onSet={(n) => patch((s) => ({ ...s, question: { ...s.question, timeForQue: n } }))}
+              />
+            </div>
+            {slide.type !== 'bet' && (
+              <div
+                className={level('score') === null ? 'se-num-cell' : `se-num-cell se-num-cell--${level('score')}`}
+              >
+                <NumberSlider
+                  label={slide.type === 'survey' ? 'ניקוד על השתתפות' : 'ניקוד לתשובה נכונה'}
+                  value={slide.question.scoreForQue}
+                  min={0}
+                  max={50}
+                  onSet={(n) => patch((s) => ({ ...s, question: { ...s.question, scoreForQue: n } }))}
+                />
+              </div>
+            )}
+          </div>
+        )}
 
-        <label className="se-label">מדיה</label>
-        <div className="se-media-grid">
-          {/* במצב תמונה השדה הזה כבר נערך למעלה, כנוסח השאלה. */}
-          {queMode !== 'image' && (
-            <MediaField
-              label="מדיית השאלה"
-              value={slide.question.src}
-              onSet={(url) => patch((s) => ({ ...s, question: { ...s.question, src: url } }))}
-            />
-          )}
-          <MediaField
-            label="רקע השקופית"
-            value={slide.backgroundMedia.src}
-            onSet={(url) => patch((s) => ({ ...s, backgroundMedia: { src: url } }))}
-          />
-        </div>
+        {(votable || isSubject) && (
+          <>
+            <label className="se-label se-label--section">מדיה</label>
+            <div className="se-media-grid">
+              {/* במצב תמונה השדה הזה כבר נערך למעלה, כנוסח. */}
+              {queMode !== 'image' && slide.type !== 'bet' && (
+                <MediaField
+                  label={isSubject ? 'תמונה או שיר לשקופית' : 'תמונה לצד השאלה'}
+                  optional
+                  accept={isSubject ? 'imageAudio' : 'image'}
+                  value={slide.question.src}
+                  onSet={(url) => patch((s) => ({ ...s, question: { ...s.question, src: url } }))}
+                  hint={
+                    isSubject
+                      ? 'תמונה מוצגת ליד הטקסט. שיר מתנגן כל עוד השקופית על המסך.'
+                      : 'מוצגת ליד השאלה, כל זמן השאלה.'
+                  }
+                  level={level('questionImage')}
+                />
+              )}
+              <MediaField
+                label="רקע השקופית"
+                optional
+                accept="visual"
+                value={slide.backgroundMedia.src}
+                onSet={(url) => patch((s) => ({ ...s, backgroundMedia: { ...s.backgroundMedia, src: url } }))}
+                hint={
+                  isSubject
+                    ? 'בלי רקע משלה מוצג «רקע מסך הפתיחה» מהגדרות המשחק.'
+                    : 'בלי רקע משלה מוצג «רקע השאלות» מהגדרות המשחק.'
+                }
+              />
+            </div>
+            <details
+              className="se-more"
+              open={moreOpen}
+              onToggle={(e) => {
+                const open = e.currentTarget.open;
+                if (open !== moreOpen) setMoreChoice({ id: slide.id, open });
+              }}
+            >
+              <summary className="se-more-head">
+                {votable ? '🎬 סרטון או תמונה לפני השאלה ואחרי התשובה' : '🎬 סרטון או תמונה לפני השקופית'}
+              </summary>
+              <div className="se-media-grid">
+                <MediaField
+                  label={votable ? 'לפני השאלה' : 'לפני השקופית'}
+                  optional
+                  value={slide.openMedia.src}
+                  onSet={(url) => patch((s) => ({ ...s, openMedia: { ...s.openMedia, src: url } }))}
+                  hint={
+                    votable
+                      ? 'מוצג במסך מלא כשהשקופית נפתחת. לחיצה על רווח ממשיכה לשאלה.'
+                      : 'מוצג במסך מלא כשהשקופית נפתחת. לחיצה על רווח ממשיכה לטקסט.'
+                  }
+                />
+                {votable && (
+                  <MediaField
+                    label="אחרי חשיפת התשובה"
+                    optional
+                    value={slide.endMedia.src}
+                    onSet={(url) => patch((s) => ({ ...s, endMedia: { ...s.endMedia, src: url } }))}
+                    hint="מוצג במסך מלא אחרי התוצאות, בלחיצה נוספת על רווח."
+                  />
+                )}
+              </div>
+            </details>
+          </>
+        )}
 
         {footer}
       </fieldset>

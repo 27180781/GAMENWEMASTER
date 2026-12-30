@@ -307,7 +307,7 @@ describe('★ קריינות אחרי עריכה חיה — רק מה שעדיי
 
   it('★ שקופית חדשה אינה יורשת את הקריינות של שקופית הבסיס', () => {
     const g = addSlide(narrated(), 0);
-    expect(g.questions[1]!.question.que).toBe('שאלה חדשה');
+    expect(g.questions[1]!.question.que).toBe('');
     expect(g.questions[1]!.narration).toBeUndefined();
     expect(g.questions[0]!.narration?.question).toBe('q.mp3'); // הבסיס לא נפגע
     expect(addSlideOfType(narrated(), 0, 'survey').questions[1]!.narration).toBeUndefined();

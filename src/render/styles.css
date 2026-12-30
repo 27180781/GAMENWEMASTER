@@ -3208,6 +3208,44 @@ body {
 }
 .editor-save:disabled { opacity: 0.45; cursor: default; }
 .editor-save:not(:disabled):hover { filter: brightness(1.06); }
+
+/* «בדיקת המשחק»: כפתור בסרגל העליון ורשימה שנפתחת ממנו */
+.ge-check { position: relative; flex: 0 0 auto; }
+.ge-check-btn {
+  border-radius: 11px; padding: 9px 14px; font: inherit; font-size: 15px; font-weight: 700;
+  cursor: pointer; white-space: nowrap; border: 1px solid transparent;
+}
+.ge-check-btn--ok { background: #effbf5; border-color: #b8e8cf; color: #1a7f4b; }
+.ge-check-btn--warn { background: var(--ge-yellow-soft); border-color: #f3d27a; color: #8a5a00; }
+.ge-check-btn--error { background: #fff5f6; border-color: #f4b9c1; color: #c0263f; }
+.ge-check-btn:hover { filter: brightness(0.98); box-shadow: var(--ge-shadow); }
+.ge-check-backdrop { position: fixed; inset: 0; z-index: 30; }
+.ge-check-panel {
+  position: absolute; top: calc(100% + 8px); left: 0; z-index: 31;
+  width: min(440px, 80vw); max-height: min(70vh, 560px); overflow-y: auto;
+  background: #fff; color: var(--ge-ink); border: 1px solid var(--ge-line); border-radius: 14px;
+  box-shadow: var(--ge-shadow-lg); padding: 12px 14px 14px; text-align: right;
+}
+.ge-check-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.ge-check-panel-head b { font-size: 16px; }
+.ge-check-close {
+  width: 30px; height: 30px; border-radius: 8px; border: none; background: transparent;
+  color: var(--ge-soft); font: inherit; font-size: 15px; cursor: pointer;
+}
+.ge-check-close:hover { background: #f0ecfa; color: var(--ge-ink); }
+.ge-check-lead { margin: 0 0 8px; font-size: 13px; line-height: 1.5; color: var(--ge-soft); }
+.ge-check-empty { margin: 4px 0 0; font-size: 15px; font-weight: 700; color: #1a7f4b; }
+.ge-check-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.ge-check-row {
+  width: 100%; display: grid; grid-template-columns: auto auto 1fr; align-items: start; gap: 8px;
+  padding: 8px 10px; border-radius: 10px; border: 1px solid transparent; background: transparent;
+  font: inherit; font-size: 14px; line-height: 1.45; text-align: right; color: var(--ge-ink); cursor: pointer;
+}
+.ge-check-row:hover { background: #f6f4fb; border-color: var(--ge-line); }
+.ge-check-row--error .ge-check-where { color: #c0263f; }
+.ge-check-row--warn .ge-check-where { color: #8a5a00; }
+.ge-check-where { font-weight: 800; white-space: nowrap; }
+.ge-check-text { min-width: 0; }
 .editor-close {
   flex: 0 0 auto;
   background: #fff;
@@ -3843,6 +3881,68 @@ body {
   color: var(--ge-ink);
 }
 
+/* החלקים החדשים של עורך השקופית — בצבעי העורך הבהיר */
+.editor-screen .se-drop--over { border-color: var(--ge-primary); background: #f0ecfa; color: var(--ge-primary); }
+.editor-screen .se-drop-plus { color: var(--ge-primary); }
+.editor-screen .se-drop-broken { color: var(--ge-red); }
+.editor-screen .se-media-hint { color: var(--ge-soft); opacity: 1; }
+.editor-screen .se-optional { color: var(--ge-soft); opacity: 0.8; }
+.editor-screen .se-media-name { background: #fff; border-color: var(--ge-line); color: var(--ge-ink); }
+.editor-screen .se-media--error .se-drop { border-color: var(--ge-red); background: #fff5f6; }
+.editor-screen .se-media--warn .se-drop { border-color: var(--ge-yellow); background: var(--ge-yellow-soft); }
+.editor-screen .se-label--section { color: var(--ge-ink); opacity: 1; font-weight: 800; border-top-color: var(--ge-line); }
+.editor-screen .se-more { background: #fff; border-color: var(--ge-line); }
+.editor-screen .se-more-head { color: var(--ge-ink); }
+.editor-screen .se-more-head:hover { color: var(--ge-primary); }
+.editor-screen .se-num-cell--error { background: #fff5f6; box-shadow: inset 0 0 0 1px #f0a3ad; }
+.editor-screen .se-num-cell--warn { background: var(--ge-yellow-soft); box-shadow: inset 0 0 0 1px #f3d27a; }
+.editor-screen .se-input.se-input--error { border-color: var(--ge-red); box-shadow: 0 0 0 3px rgba(229, 86, 106, 0.14); }
+.editor-screen .se-input.se-input--warn { border-color: var(--ge-yellow); box-shadow: 0 0 0 3px rgba(251, 192, 45, 0.18); }
+.editor-screen .se-img-answer { background: #fff; border-color: var(--ge-line); }
+.editor-screen .se-img-answer:hover { border-color: #c9c0e6; }
+.editor-screen .se-img-answer--correct { border-color: var(--ge-green); background: #effbf5; }
+.editor-screen .se-img-answer-num { background: #f0ecfa; color: var(--ge-primary); }
+.editor-screen .se-img-correct { color: var(--ge-soft); }
+.editor-screen .se-img-correct input { accent-color: var(--ge-green); }
+.editor-screen .se-img-answer--correct .se-img-correct { color: #1a7f4b; }
+.editor-screen .se-img-answer-text { color: #a8620d; }
+.editor-screen .se-check--ok { background: #effbf5; border-color: #b8e8cf; color: #1a7f4b; }
+.editor-screen .se-check--error { background: #fff5f6; border-color: #f4b9c1; color: var(--ge-ink); }
+.editor-screen .se-check--error .se-check-title { color: #c0263f; }
+.editor-screen .se-check--warn { background: var(--ge-yellow-soft); border-color: #f3d27a; color: var(--ge-ink); }
+.editor-screen .se-check--warn .se-check-title { color: #a8620d; }
+.editor-screen .se-check-fix { background: #fff; border-color: #c9c0e6; color: var(--ge-primary); }
+.editor-screen .se-check-fix:hover { background: #f0ecfa; }
+.editor-screen .se-item-flag--warn { color: #5a4300; }
+.editor-screen .se-item-que--empty { color: var(--ge-soft); opacity: 1; }
+/* ברשימה הצרה של העורך שם השקופית יורד לשתי שורות לפני שהוא נחתך. גובה השורה
+   מרווח מספיק כדי שראש ה-ל' של השורה השלישית, המוסתרת, לא יבצבץ מתחת לשתיים. */
+.editor-screen .se-item-que {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+/* ארבע הפעולות מרחפות מעל קצה הכרטיס במקום לתפוס רוחב קבוע: בכרטיס שאינו נבחר
+   שם השקופית מקבל את כל הרוחב, ורק בכרטיס הנבחר נשמר להן מקום. הגובה המינימלי
+   הוא הגובה שהכרטיס קיבל מהן קודם, כדי שהרשימה לא תקפוץ בבחירה. */
+.editor-screen .se-item { position: relative; min-height: 71px; }
+.editor-screen .se-item--sel { padding-inline-end: 68px; }
+.editor-screen .se-item-ops {
+  position: absolute;
+  inset-inline-end: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: inherit;
+  border-radius: 10px;
+  pointer-events: none;
+}
+.editor-screen .se-item:hover .se-item-ops,
+.editor-screen .se-item--sel .se-item-ops,
+.editor-screen .se-item-ops:focus-within { pointer-events: auto; }
+
 /* שתי פעולות משניות זו לצד זו במסך ההגדרות */
 .settings-secondary { display: flex; gap: 18px; align-items: center; justify-content: center; }
 
@@ -3921,6 +4021,38 @@ body {
 }
 .offline-open-new:not(:disabled):hover { transform: translateY(-2px); background: #ebe6fd; }
 .offline-open-new:disabled { opacity: 0.45; cursor: default; }
+/* המהדורה החינמית: בניית משחק היא הפעולה הראשית (במראה של כפתור הטעינה), ופתיחת
+   קובץ משנית (במראה של כפתור הבנייה בתוכנה המלאה). */
+.offline-open-new.offline-open-new--primary {
+  background: #141414;
+  color: #fff;
+  border: 3px solid #e5326b;
+  border-radius: 44px;
+  font-size: 28px;
+  padding: 16px 52px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22);
+}
+.offline-open-new.offline-open-new--primary:not(:disabled):hover { background: #141414; }
+.picker-button.offline-open-load.offline-open-load--secondary {
+  background: #f3f0fe;
+  color: #4b3fb5;
+  border: 2px solid #6c5ce7;
+  border-radius: 40px;
+  font-size: 22px;
+  padding: 12px 36px;
+  box-shadow: none;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+.picker-button.offline-open-load.offline-open-load--secondary:hover { background: #ebe6fd; }
+.offline-open-edition {
+  margin-top: -12px;
+  padding: 5px 18px;
+  border-radius: 999px;
+  background: #f3f0fe;
+  color: #4b3fb5;
+  font-size: 18px;
+  font-weight: 800;
+}
 .gate-box.new-game-box { width: min(500px, 100%); max-height: calc(100vh - 48px); overflow-y: auto; }
 .new-game-name input { letter-spacing: 0; font-size: 18px; text-align: right; }
 .new-game-section {
@@ -6814,6 +6946,8 @@ body {
 }
 .se-input:focus { outline: none; border-color: #7b8cff; }
 .se-textarea { min-height: 64px; resize: vertical; font-size: 17px; font-weight: 600; }
+/* שם שקופית (מדיה / פעולה): שורה אחת, לא מוצג במשחק */
+.se-textarea.se-textarea--name { min-height: 42px; font-size: 15px; font-weight: 500; }
 
 /* זמן/ניקוד: מחוון לכוונון מהיר + תיבת מספר לערך מדויק (גם מעבר לתקרה) */
 .se-num-row { display: flex; gap: 18px; flex-wrap: wrap; }
@@ -6867,6 +7001,100 @@ body {
 }
 .se-answer-del:hover:not(:disabled) { background: rgba(220, 60, 80, 0.4); }
 .se-answer-del:disabled { opacity: 0.35; cursor: default; }
+
+/* ---- שדה מדיה: תווית, הסבר, תצוגה ושם הקובץ ---- */
+.se-optional { font-weight: 500; opacity: 0.75; }
+.se-media-hint { margin: -2px 0 0; font-size: 12.5px; line-height: 1.5; opacity: 0.72; }
+.se-drop { transition: border-color 0.12s, background 0.12s; }
+.se-drop--over { border-color: #7b8cff; background: rgba(123, 140, 255, 0.14); }
+.se-drop-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; line-height: 1.4; }
+.se-drop-plus { font-size: 22px; line-height: 1; font-weight: 700; }
+.se-drop-file { font-size: 30px; line-height: 1; }
+.se-drop-broken { color: #ffb4be; font-weight: 700; text-align: center; }
+.se-media-audio { width: 100%; height: 34px; }
+.se-media-name {
+  flex: 1 1 auto; min-width: 0; padding: 7px 10px; border-radius: 10px; font-size: 13px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right;
+  background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12);
+}
+/* קישור נכתב משמאל לימין, אבל כמו כל טקסט אצלנו — מיושר לימין */
+.se-media-url { text-align: right; }
+.se-media--error .se-drop { border-color: #e5566a; background: rgba(229, 86, 106, 0.08); }
+.se-media--warn .se-drop { border-color: #fbc02d; background: rgba(251, 192, 45, 0.08); }
+.se-media--compact .se-drop { min-height: 96px; }
+.se-media--compact .se-drop-preview { max-height: 110px; }
+/* שקופית מדיה: הקובץ הראשי גדול, הרקע שאחריו לצדו */
+.se-media-main { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 900px) { .se-media-main { grid-template-columns: 1fr; } }
+.se-media-main > .se-media:first-child .se-drop { min-height: 150px; }
+.se-media-main > .se-media:first-child .se-drop-preview { max-height: 200px; }
+
+/* ---- «מדיה» וה«עוד» שמתחתיה ---- */
+.se-label--section {
+  margin-top: 4px; padding-top: 12px; font-size: 15px; opacity: 0.85;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+.se-more { border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 12px; padding: 0 12px; }
+.se-more[open] { padding-bottom: 12px; }
+.se-more-head { cursor: pointer; padding: 10px 0; font-size: 14px; font-weight: 700; user-select: none; }
+
+/* ---- זמן וניקוד: מסגרת כשיש בהם בעיה ---- */
+.se-num-cell { flex: 1 1 260px; min-width: 0; display: flex; border-radius: 12px; padding: 6px 8px; }
+.se-num-cell > .se-slider { flex: 1 1 auto; }
+.se-num-cell--error { background: rgba(229, 86, 106, 0.1); box-shadow: inset 0 0 0 1px rgba(229, 86, 106, 0.55); }
+.se-num-cell--warn { background: rgba(251, 192, 45, 0.1); box-shadow: inset 0 0 0 1px rgba(251, 192, 45, 0.55); }
+
+/* ---- שדה שנמצאה בו בעיה ---- */
+.se-input.se-input--error { border-color: #e5566a; box-shadow: 0 0 0 2px rgba(229, 86, 106, 0.2); }
+.se-input.se-input--warn { border-color: #fbc02d; box-shadow: 0 0 0 2px rgba(251, 192, 45, 0.2); }
+
+/* ---- תשובה בתמונה: כרטיס לכל תמונה, עם «נכונה» ---- */
+.se-img-answers { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; width: 100%; }
+.se-img-answer {
+  display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 8px;
+  border: 1.5px solid rgba(255, 255, 255, 0.14); border-radius: 12px; background: rgba(255, 255, 255, 0.03);
+  transition: border-color 0.12s, background 0.12s;
+}
+.se-img-answer--correct { border-color: #2fbf71; background: rgba(47, 191, 113, 0.1); }
+.se-img-answer-head { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.se-img-answer-num {
+  flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 13px; font-weight: 800; background: rgba(255, 255, 255, 0.12);
+}
+.se-img-correct {
+  display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700;
+  cursor: pointer; user-select: none;
+}
+.se-img-correct input { width: 18px; height: 18px; margin: 0; cursor: pointer; accent-color: #2fbf71; }
+.se-img-answer--correct .se-img-correct { color: #7ee2ae; }
+.se-img-answer-head .se-answer-del { margin-inline-start: auto; width: 28px; height: 28px; }
+.se-img-answer-text { margin: 0; font-size: 12.5px; line-height: 1.45; color: #ffd23f; }
+
+/* ---- בקרת השקופית: «מה עוד חסר» ---- */
+.se-check { margin: 0; border-radius: 12px; padding: 11px 14px; font-size: 14.5px; line-height: 1.55; border: 1px solid transparent; }
+.se-check--ok { padding: 8px 14px; font-weight: 700; background: rgba(47, 191, 113, 0.14); border-color: rgba(47, 191, 113, 0.45); color: #b9f0d6; }
+.se-check--error { background: rgba(229, 86, 106, 0.12); border-color: rgba(229, 86, 106, 0.5); }
+.se-check--warn { background: rgba(251, 192, 45, 0.12); border-color: rgba(251, 192, 45, 0.5); }
+.se-check-title { display: block; margin-bottom: 6px; font-size: 15px; }
+.se-check-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.se-check-item { display: flex; align-items: flex-start; gap: 8px; }
+.se-check-icon { flex: 0 0 auto; font-size: 14px; line-height: 1.55; }
+.se-check-text { flex: 1 1 auto; min-width: 0; }
+.se-check-fix {
+  flex: 0 0 auto; align-self: center; border-radius: 8px; padding: 4px 10px;
+  font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+  background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.25); color: inherit;
+}
+.se-check-fix:hover { background: rgba(255, 255, 255, 0.2); }
+
+/* ---- סימון ברשימת השקופיות ---- */
+.se-item-flag {
+  flex: 0 0 auto; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px;
+  display: inline-grid; place-items: center; font-size: 12px; font-weight: 800; line-height: 1;
+}
+.se-item-flag--error { background: #e5566a; color: #fff; }
+.se-item-flag--warn { background: #fbc02d; color: #4b3f6b; }
+.se-item-que--empty { font-weight: 500; opacity: 0.6; }
 
 /* חיווי "אין קשר עם המסך הראשי" בקונסולת המנחה */
 .hc-stale-bar {

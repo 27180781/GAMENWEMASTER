@@ -20,7 +20,7 @@ import {
   gameGroupNames,
   type AdvancedSetting,
 } from '../app/slideAdvanced.ts';
-import { MediaField } from './SlideEditor.tsx';
+import { MediaField } from './MediaField.tsx';
 
 /** ברירות המחדל שהעורך המקוון מציג כשמדליקים מתג (ראו SLIDESETTINGS.md §4). */
 const DEFAULT_SKIP_SECONDS = 10;

@@ -23,45 +23,94 @@ export interface ConfirmOptions {
   danger?: boolean;
 }
 
-let open: Promise<boolean> | null = null;
+/** כפתור בחלון בחירה (askChoice). */
+export interface Choice<T extends string> {
+  value: T;
+  label: string;
+  /** primary = ירוק (ברירת המחדל לראשון), danger = אדום, plain = לבן. */
+  tone?: 'primary' | 'danger' | 'plain';
+}
 
-export function askConfirm(message: string, options: ConfirmOptions = {}): Promise<boolean> {
+let open: Promise<unknown> | null = null;
+
+/**
+ * חלון עם כמה כפתורים (למשל «שמירה ויציאה» / «יציאה בלי שמירה» / «חזרה»).
+ * מחזיר את הערך של הכפתור שנלחץ, או null ב-Esc, בלחיצה על הרקע, או כשכבר
+ * פתוח חלון אחר. המיקוד מתחיל בכפתור הראשון.
+ */
+export function askChoice<T extends string>(
+  message: string,
+  choices: readonly Choice<T>[],
+  options: { title?: string } = {},
+): Promise<T | null> {
   // חלון אחד בכל פעם. בקשה שנייה בזמן שחלון פתוח (מקש שנלחץ שוב) נענית "לא".
-  if (open !== null || typeof document === 'undefined') return Promise.resolve(false);
+  if (open !== null || typeof document === 'undefined' || choices.length === 0)
+    return Promise.resolve(null);
   const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const host = document.createElement('div');
   document.body.appendChild(host);
   const root = createRoot(host);
-  open = new Promise<boolean>((resolve) => {
+  const pending = new Promise<T | null>((resolve) => {
     let done = false;
-    const finish = (ok: boolean) => {
+    const finish = (value: T | null) => {
       if (done) return;
       done = true;
       root.unmount();
       host.remove();
       open = null;
       if (before?.isConnected) before.focus();
-      resolve(ok);
+      resolve(value);
     };
-    root.render(<ConfirmBox message={message} options={options} onDone={finish} />);
+    root.render(
+      <ChoiceBox
+        message={message}
+        title={options.title}
+        choices={choices}
+        onDone={(value) => finish(value as T | null)}
+      />,
+    );
   });
-  return open;
+  open = pending;
+  return pending;
 }
 
-function ConfirmBox({
+export async function askConfirm(message: string, options: ConfirmOptions = {}): Promise<boolean> {
+  const choice = await askChoice(
+    message,
+    [
+      {
+        value: 'yes',
+        label: options.confirmLabel ?? 'אישור',
+        tone: options.danger ? 'danger' : 'primary',
+      },
+      { value: 'no', label: 'ביטול', tone: 'plain' },
+    ],
+    options.title === undefined ? {} : { title: options.title },
+  );
+  return choice === 'yes';
+}
+
+const TONE_CLASS = {
+  primary: 'gate-primary',
+  danger: 'gate-primary confirm-danger',
+  plain: 'gate-plain',
+} as const;
+
+function ChoiceBox({
   message,
-  options,
+  title,
+  choices,
   onDone,
 }: {
   message: string;
-  options: ConfirmOptions;
-  onDone: (ok: boolean) => void;
+  title: string | undefined;
+  choices: readonly Choice<string>[];
+  onDone: (value: string | null) => void;
 }) {
-  const yes = useRef<HTMLButtonElement>(null);
-  const no = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    yes.current?.focus();
+    box.current?.querySelector<HTMLButtonElement>('button')?.focus();
     // בשלב ה-capture על window, לפני כל מאזין אחר: בזמן שהחלון פתוח, Enter או רווח
     // לא יקדמו את המשחק שמאחור ו-Esc לא יסגור את העורך. Tab נשאר, למעבר בין הכפתורים.
     const onKey = (e: KeyboardEvent) => {
@@ -69,10 +118,16 @@ function ConfirmBox({
       e.stopImmediatePropagation();
       if (e.key === 'Escape') {
         e.preventDefault();
-        onDone(false);
+        onDone(null);
       } else if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        if (!e.repeat) onDone(document.activeElement !== no.current);
+        if (e.repeat) return;
+        const focused = document.activeElement;
+        const value =
+          focused instanceof HTMLButtonElement && box.current?.contains(focused)
+            ? (focused.dataset['value'] ?? null)
+            : null;
+        onDone(value);
       } else {
         e.preventDefault();
       }
@@ -82,28 +137,29 @@ function ConfirmBox({
   }, [onDone]);
 
   return (
-    <Overlay onClose={() => onDone(false)}>
+    <Overlay onClose={() => onDone(null)}>
       <div
+        ref={box}
         className="gate-box confirm-box"
         role="alertdialog"
         aria-modal="true"
-        aria-label={options.title ?? 'אישור'}
+        aria-label={title ?? 'אישור'}
         onClick={(e) => e.stopPropagation()}
       >
-        {options.title !== undefined && <h2 className="gate-title">{options.title}</h2>}
+        {title !== undefined && <h2 className="gate-title">{title}</h2>}
         <p className="gate-lead confirm-message">{message}</p>
         <div className="gate-actions">
-          <button
-            ref={yes}
-            type="button"
-            className={options.danger ? 'gate-primary confirm-danger' : 'gate-primary'}
-            onClick={() => onDone(true)}
-          >
-            {options.confirmLabel ?? 'אישור'}
-          </button>
-          <button ref={no} type="button" className="gate-plain" onClick={() => onDone(false)}>
-            ביטול
-          </button>
+          {choices.map((choice, i) => (
+            <button
+              key={choice.value}
+              type="button"
+              data-value={choice.value}
+              className={TONE_CLASS[choice.tone ?? (i === 0 ? 'primary' : 'plain')]}
+              onClick={() => onDone(choice.value)}
+            >
+              {choice.label}
+            </button>
+          ))}
         </div>
       </div>
     </Overlay>

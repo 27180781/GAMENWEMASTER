@@ -1791,6 +1791,18 @@ export function App() {
     );
   }
 
+  /** בנייה מאפס, בלי מערכת יצירת המשחקים — מאחורי קוד הגישה (בתוכנה המלאה). */
+  const newGameButton = canCreateGame() ? (
+    <button
+      type="button"
+      className={IS_FREE_EDITION ? 'offline-open-new offline-open-new--primary' : 'offline-open-new'}
+      disabled={downloading !== null || fgDevice !== null || createLocked}
+      onClick={openNewGame}
+    >
+      {createLocked ? '🔒' : '✨'} בניית משחק חדש
+    </button>
+  ) : null;
+
   if (desktopApp) {
     return (
       <Shell>
@@ -1801,14 +1813,34 @@ export function App() {
                 🎯
               </div>
               <h1 className="offline-open-title">מנוע הטריוויה</h1>
+              {IS_FREE_EDITION && <span className="offline-open-edition">מהדורה חינמית</span>}
               <p className="offline-open-lead">
-                {canDownloadByCode()
-                  ? 'בחרו קובץ משחק (ZIP), או הקלידו את קוד המשחק כדי למשוך אותו מהשרת'
-                  : 'בחרו את קובץ המשחק (ZIP) כדי להתחיל'}
-                {canCreateGame() && !createLocked && <><br />או בנו כאן משחק חדש מאפס</>}
+                {IS_FREE_EDITION && canCreateGame() ? (
+                  <>
+                    בנו כאן משחק טריוויה משלכם עם שאלות, תמונות וסרטונים
+                    <br />
+                    או פתחו משחק שקיבלתם בקובץ
+                  </>
+                ) : (
+                  <>
+                    {canDownloadByCode()
+                      ? 'בחרו קובץ משחק (ZIP), או הקלידו את קוד המשחק כדי למשוך אותו מהשרת'
+                      : 'בחרו את קובץ המשחק (ZIP) כדי להתחיל'}
+                    {canCreateGame() && !createLocked && <><br />או בנו כאן משחק חדש מאפס</>}
+                  </>
+                )}
               </p>
-              <label className="picker-button offline-open-load" onClick={onPickZip}>
-                📦 טעינת משחק (ZIP)
+              {/* במהדורה החינמית בונים משחקים לבד, ולכן הבנייה היא הפעולה הראשית. */}
+              {IS_FREE_EDITION && newGameButton}
+              <label
+                className={
+                  IS_FREE_EDITION && canCreateGame()
+                    ? 'picker-button offline-open-load offline-open-load--secondary'
+                    : 'picker-button offline-open-load'
+                }
+                onClick={onPickZip}
+              >
+                📦 {IS_FREE_EDITION ? 'פתיחת קובץ משחק (ZIP)' : 'טעינת משחק (ZIP)'}
                 {zipInput}
               </label>
 
@@ -1840,17 +1872,7 @@ export function App() {
                   </button>
                 </form>
               )}
-              {/* בנייה מאפס, בלי מערכת יצירת המשחקים — מאחורי קוד הגישה. */}
-              {canCreateGame() && (
-                <button
-                  type="button"
-                  className="offline-open-new"
-                  disabled={downloading !== null || fgDevice !== null || createLocked}
-                  onClick={openNewGame}
-                >
-                  {createLocked ? '🔒' : '✨'} בניית משחק חדש
-                </button>
-              )}
+              {!IS_FREE_EDITION && newGameButton}
               {/* נעול עד שהמנהל מאשר את המחשב — גם בלי רשת, לפי האישור האחרון שהתקבל. */}
               {canCreateGame() && createLocked && <p className="offline-open-lock">🔒 {lockText('בניית משחק חדש')}</p>}
               <GuideButton onClick={() => setGuideOpen(true)} />
