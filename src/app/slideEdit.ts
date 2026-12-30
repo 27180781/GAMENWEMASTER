@@ -66,19 +66,26 @@ export function addSlide(game: GameFile, index: number): GameFile {
     type: 'trivia',
     question: {
       ...clone(base.question),
-      que: 'שאלה חדשה',
+      // ריק ולא «שאלה חדשה» / «תשובה 1»: השדות מציגים את הרמז בעצמם
+      // (placeholder), ומי שמתחיל להקליד לא צריך למחוק קודם טקסט ברירת מחדל.
+      // מה שנשאר ריק מסומן בבדיקת המשחק (slideCheck.ts).
+      que: '',
+      queMode: 'text',
       src: '',
       answers: [
-        { ans: 'תשובה 1', correct: true, id: 1 },
-        { ans: 'תשובה 2', correct: false, id: 2 },
+        { ans: '', correct: true, id: 1 },
+        { ans: '', correct: false, id: 2 },
       ],
     },
     openMedia: { src: '' },
     endMedia: { src: '' },
   };
   // שקופית חדשה אינה יורשת את הקריינות של שקופית הבסיס — אחרת "שאלה חדשה"
-  // הייתה מוקראת בקול של השאלה שעליה היא נבנתה.
+  // הייתה מוקראת בקול של השאלה שעליה היא נבנתה. גם לא את הפעולה או ההימור
+  // של שקופית בסיס מסוג אחר.
   delete blank.narration;
+  delete blank.function;
+  delete blank.bet;
   const questions = [...game.questions];
   questions.splice(index + 1, 0, blank);
   return { ...game, questions };
@@ -90,12 +97,19 @@ export function addSlide(game: GameFile, index: number): GameFile {
  */
 export const SLIDE_TYPES: { value: SlideType; label: string; icon: string; hint: string }[] = [
   { value: 'trivia', label: 'שאלת טריוויה', icon: '📄', hint: 'תשובות עם תשובה נכונה אחת — ניקוד לפי נכונות ומהירות' },
-  { value: 'survey', label: 'סקר', icon: '◔', hint: 'תשובות בלי נכון/לא נכון — מציג התפלגות' },
+  { value: 'survey', label: 'סקר', icon: '📊', hint: 'תשובות בלי נכונה — מציג כמה בחרו בכל תשובה' },
   { value: 'ans_images', label: 'תשובות תמונה', icon: '🖼', hint: 'כמו טריוויה, אבל כל תשובה היא תמונה' },
   { value: 'bet', label: 'הימור', icon: '🎲', hint: 'המשתתפים מהמרים על השאלה הבאה — מי שצודק מכפיל, מי שטועה מאבד' },
-  { value: 'media', label: 'מדיה', icon: '🎬', hint: 'תמונה/וידאו במסך מלא, בלי הצבעה' },
-  { value: 'subject', label: 'כותרת / נושא', icon: '📒', hint: 'טקסט גדול על המסך, בלי הצבעה' },
-  { value: 'function', label: 'פעולת מערכת', icon: '⚡', hint: 'איפוס ניקוד, מסך מנצחים, קריאת API, הסרת משתתפים' },
+  { value: 'media', label: 'מדיה', icon: '🎬', hint: 'תמונה, סרטון או שיר במסך מלא, בלי הצבעה' },
+  { value: 'subject', label: 'כותרת / נושא', icon: '📒', hint: 'טקסט גדול על המסך (כותרת, פתיח לסבב), בלי הצבעה' },
+  {
+    value: 'function',
+    label: 'פעולת מערכת',
+    icon: '⚡',
+    hint: IS_FREE_EDITION
+      ? 'טבלת מובילים או מסך מנצחים, איפוס ניקוד, הסרת משתתפים או החזרתם'
+      : 'איפוס ניקוד, מסך מנצחים, קריאת API, הסרת משתתפים',
+  },
 ];
 
 /**
@@ -131,6 +145,17 @@ export function slideSubtitle(slide: Slide): string {
   if (slide.type === 'bet') {
     const options = slide.bet?.options ?? [];
     return slide.question.answers.map((_, i) => describeBetOptionShort(options[i] ?? null)).join(' · ');
+  }
+  // תשובה בתמונה — כמה תמונות ואיזו נכונה, ולא כתובות הקבצים
+  if (slide.type === 'ans_images') {
+    const answers = slide.question.answers;
+    const images = answers.filter((a) => a.ans.trim() !== '').length;
+    if (images === 0) return slideTypeInfo(slide.type).label;
+    const count = images === 1 ? 'תמונה אחת' : `${images} תמונות`;
+    const correct = slide.setting?.majorityDecides ? [] : answers.flatMap((a, i) => (a.correct ? [i + 1] : []));
+    return correct.length > 0 && correct.length < answers.length
+      ? `${count} · ✓ ${correct.map((n) => `תמונה ${n}`).join(', ')}`
+      : count;
   }
   // בסקר אין תשובה נכונה. הדגל `correct` עדיין יכול להיות שם — הוא נשמר בכוונה
   // בהחלפת סוג — ולכן חייבים לסנן לפי הסוג, אחרת הכרטיס היה מסמן ✓ בסקר.
@@ -220,7 +245,7 @@ export function changeSlideType(game: GameFile, index: number, type: SlideType):
       const answers = [...next.question.answers];
       // ≥2 תשובות — אחרת הקובץ נפסל בטעינה
       while (answers.length < 2) {
-        answers.push({ ans: `תשובה ${answers.length + 1}`, correct: false, id: answers.length + 1 });
+        answers.push({ ans: '', correct: false, id: answers.length + 1 });
       }
       // trivia — חייבת תשובה נכונה אחת לפחות (אלא אם "הרוב קובע")
       if (type === 'trivia' && !slide.setting?.majorityDecides && !answers.some((a) => a.correct)) {
@@ -237,7 +262,7 @@ export function changeSlideType(game: GameFile, index: number, type: SlideType):
     // הימור — ערכת ברירת מחדל (בלי · רבע · חצי · הכול). כשהתשובות הן עדיין
     // "תשובה 1/2" האוטומטיות, מחליפים גם את הכיתובים; תשובות שנכתבו נשמרות.
     if (type === 'bet' && next.bet === undefined) {
-      const placeholder = next.question.answers.every((a) => /^תשובה \d+$/.test(a.ans.trim()));
+      const placeholder = next.question.answers.every((a) => a.ans.trim() === '' || /^תשובה \d+$/.test(a.ans.trim()));
       const count = placeholder ? 4 : next.question.answers.length;
       const options = defaultBetOptions(count);
       const answers = placeholder
@@ -370,7 +395,7 @@ export function keepNarrationTruthful(before: Slide, after: Slide): Slide {
 /** הוספת תשובה לשקופית (עד שמירה על מבנה תקין). id לפי המיקום (1..N). */
 export function addAnswer(slide: Slide): Slide {
   const answers = [...slide.question.answers];
-  answers.push({ ans: `תשובה ${answers.length + 1}`, correct: false, id: answers.length + 1 });
+  answers.push({ ans: '', correct: false, id: answers.length + 1 });
   const next = syncBetOptions({ ...slide, question: { ...slide.question, answers } });
   return keepNarrationTruthful(slide, next);
 }

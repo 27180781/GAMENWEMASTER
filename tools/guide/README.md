@@ -31,6 +31,21 @@ GUIDE_OUT=/tmp/rec GUIDE_SHOTS=/tmp/shots GUIDE_NO_COMPRESS=1 node tools/guide/r
 | `GUIDE_SHOTS` | צילום מסך בכל כיתובית — לבדיקת הזרימה בלי לצפות בסרטון |
 | `GUIDE_NO_COMPRESS` | מדלג על הדחיסה (למטה) |
 
+## המהדורה החינמית
+
+למהדורה החינמית מדריך משלה: חמישה פרקים (`FREE_CHAPTERS` ב-`chapters.mjs`, הקבצים
+`chapters/free-*.mjs`) עם משחק דוגמה משלה (`FREE_DEMO_GAME`), שמצולמים מהבנייה
+החינמית עצמה, ולכן אין בהם טלפונים, אישורי מחשב או רישיון.
+
+```bash
+VITE_EDITION=free npx vite build --outDir dist-free    # הבנייה החינמית
+GUIDE_EDITION=free node tools/guide/record.mjs          # מקליט מ-dist-free
+```
+
+הפלט: `public/guide/free-*.webm` ו-`public/guide/index-free.json`. מסך המדריך קורא
+את האינדקס של המהדורה שלו (`GuideScreen.tsx`), ו-`guideForEdition` ב-`vite.config.ts`
+משאיר בכל בנייה רק את הסרטונים של המהדורה שלה, כך שכל מתקין נושא רק את שלו.
+
 ## מבנה
 
 | קובץ | תפקיד |

@@ -8,8 +8,14 @@
  * בקובץ הלא-נכון בשמירה הייתה דורסת את המניפסט במקום את המשחק.
  */
 
+/**
+ * השמות והקבוצות מ«שמות וקבוצות», ש«ייצוא המשחק לקובץ» מצרף לחבילה כדי שיעברו
+ * איתה למחשב אחר (src/app/rosterTransfer.ts קורא אותו בפתיחת הקובץ).
+ */
+const ROSTER_ENTRY = 'trivia-roster.json';
+
 /** קובצי JSON שהם עזר ולעולם אינם קובץ המשחק. */
-const NON_GAME_JSON = new Set(['manifest.json', 'package.json', 'meta.json']);
+const NON_GAME_JSON = new Set(['manifest.json', 'package.json', 'meta.json', ROSTER_ENTRY]);
 
 /** שם הקובץ בלבד, באותיות קטנות. */
 function baseName(name) {
@@ -52,4 +58,4 @@ function mapStrings(value, mapString) {
   return value;
 }
 
-module.exports = { findGameEntryName, mapStrings, NON_GAME_JSON };
+module.exports = { findGameEntryName, mapStrings, NON_GAME_JSON, ROSTER_ENTRY };

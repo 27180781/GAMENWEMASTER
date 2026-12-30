@@ -62,8 +62,8 @@ export async function record() {
     await page.waitForTimeout(700);
   }
   await g.wait(800);
-  await g.point('.q-answered-pill', { hold: 1000, pad: 6 });
-  await g.say('המונה מראה כמה כבר ענו.', 2800);
+  await g.point('.q-splitbar', { hold: 1000, pad: 6 });
+  await g.say('הפס למטה מראה, תוך כדי ההצבעה, כמה צדקו וכמה טעו.', 3400);
   await g.pointOff();
   await g.say('רווח עוצר את הטיימר וסוגר את ההצבעה. גם סוף הטיימר סוגר אותה.', 1600);
   await key('Space', 3000);

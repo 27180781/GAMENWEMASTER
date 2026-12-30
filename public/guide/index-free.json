@@ -1,0 +1,37 @@
+[
+  {
+    "slug": "free-1-pticha",
+    "index": "פרק 1",
+    "name": "פתיחת התוכנה",
+    "blurb": "הפתיחה הראשונה, תנאי השימוש, ומה יש במסך הראשי.",
+    "file": "free-1-pticha.webm"
+  },
+  {
+    "slug": "free-2-mishak-chadash",
+    "index": "פרק 2",
+    "name": "בניית משחק חדש",
+    "blurb": "שם למשחק, שאלות ותשובות, סקר, שמירה וייצוא לקובץ.",
+    "file": "free-2-mishak-chadash.webm"
+  },
+  {
+    "slug": "free-3-bdika",
+    "index": "פרק 3",
+    "name": "שאלות מאקסל ובדיקת המשחק",
+    "blurb": "הרבה שאלות בבת אחת, מה חסר במשחק, מחיקה ושמירה.",
+    "file": "free-3-bdika.webm"
+  },
+  {
+    "slug": "free-4-shlatim",
+    "index": "פרק 4",
+    "name": "הריסיבר, השלטים והשמות",
+    "blurb": "חיבור הריסיבר, שמות לשלטים בלחיצה, שיוך מחדש וייבוא מאקסל.",
+    "file": "free-4-shlatim.webm"
+  },
+  {
+    "slug": "free-5-mishak",
+    "index": "פרק 5",
+    "name": "משחקים!",
+    "blurb": "מסך ההתחברות, שאלה מההתחלה ועד התשובה, המקשים, המנצחים והתוצאות.",
+    "file": "free-5-mishak.webm"
+  }
+]

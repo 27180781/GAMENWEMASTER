@@ -9,6 +9,7 @@
  */
 
 import { questionLabel, type GameEngine, type GameState } from '../engine/index.ts';
+import { slideTypeInfo } from '../app/slideEdit.ts';
 import { HostVideoPanel } from '../live/video/HostVideoControls.tsx';
 import { StageMenuSection } from '../live/video/StageHostViews.tsx';
 import type { HostVideoHandle } from '../live/video/useHostVideo.ts';
@@ -210,7 +211,9 @@ export function OperatorMenu({
                     onClose();
                   }}
                 >
-                  {index + 1}. [{slide.type}] {questionLabel(slide.question, '(מדיה)').slice(0, 40)}
+                  {/* סוג השקופית בעברית, עם האייקון שלו בעורך — לא שם הסוג באנגלית («[trivia]»). */}
+                  {index + 1}. <span title={slideTypeInfo(slide.type).label}>{slideTypeInfo(slide.type).icon}</span>{' '}
+                  {questionLabel(slide.question, '(מדיה)').slice(0, 40)}
                 </button>
               </li>
             ))}

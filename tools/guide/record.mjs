@@ -7,8 +7,12 @@
 import { spawnSync } from 'node:child_process';
 import { renameSync, rmSync, writeFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { OUT } from './harness.mjs';
-import { CHAPTERS } from './chapters.mjs';
+import { EDITION, OUT } from './harness.mjs';
+import { CHAPTERS, FREE_CHAPTERS } from './chapters.mjs';
+
+/** המהדורה החינמית (GUIDE_EDITION=free): הפרקים שלה, והאינדקס שלה. */
+const LIST = EDITION === 'free' ? FREE_CHAPTERS : CHAPTERS;
+const INDEX_FILE = EDITION === 'free' ? 'index-free.json' : 'index.json';
 
 const wanted = process.argv.slice(2);
 const index = [];
@@ -36,7 +40,7 @@ function compress(file) {
   return true;
 }
 
-for (const file of CHAPTERS) {
+for (const file of LIST) {
   const mod = await import(`./chapters/${file}`);
   if (wanted.length > 0 && !wanted.some((w) => mod.meta.slug.includes(w) || file.includes(w))) {
     index.push({ ...mod.meta, file: `${mod.meta.slug}.webm` });
@@ -63,5 +67,7 @@ for (const out of process.env.GUIDE_NO_COMPRESS ? [] : recorded) {
   console.log(`  ⇣ ${out.split('/').pop()}: ${mb(before)}MB → ${mb(statSync(out).size)}MB`);
 }
 
-writeFileSync(join(OUT, 'index.json'), `${JSON.stringify(index, null, 2)}\n`, 'utf8');
-console.log(`\nנכתב ${join(OUT, 'index.json')} — ${index.length} פרקים.`);
+// השדה edition רק לכרטיס "פרק N מתוך M" בזמן ההקלטה; מסך הסרטונים לא צריך אותו.
+const entries = index.map(({ edition: _edition, ...entry }) => entry);
+writeFileSync(join(OUT, INDEX_FILE), `${JSON.stringify(entries, null, 2)}\n`, 'utf8');
+console.log(`\nנכתב ${join(OUT, INDEX_FILE)} — ${entries.length} פרקים.`);

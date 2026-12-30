@@ -7,6 +7,7 @@
 
 import { useState } from 'react';
 import { getAt, setAt, type FieldNode } from '../app/schemaForm.ts';
+import { MediaField, type MediaAccept } from './MediaField.tsx';
 
 interface SchemaFieldsProps<T> {
   nodes: FieldNode[];
@@ -15,6 +16,21 @@ interface SchemaFieldsProps<T> {
   /** נתיב הבסיס בתוך value (ריק = השורש). */
   path?: string[];
 }
+
+/** איזה קבצים מתאימים לשדה מדיה, לפי שם השדה בסכימה. */
+function mediaAcceptFor(key: string): MediaAccept {
+  if (/Sound$/.test(key) || key === 'music') return 'audio';
+  if (key === 'logo' || key === 'prizeImage') return 'image';
+  return 'visual';
+}
+
+/** שורת הסבר לשדות המדיה של המשחק: איפה כל קובץ מוצג. */
+const MEDIA_HINTS: Record<string, string> = {
+  logo: 'מוצג במסך הפתיחה ובראש כל שאלה.',
+  gameMedia: 'תמונה או סרטון ברקע מסך הפתיחה ושקופיות הכותרת.',
+  triviaMedia: 'רקע לכל השאלות, אלא אם לשאלה נבחר רקע משלה.',
+  winnersListMedia: 'רקע לטבלת המובילים.',
+};
 
 /** האם המחרוזת נראית כצבע — אז מוסיפים בורר צבעים לצד הטקסט. */
 function isColor(v: unknown): boolean {
@@ -60,12 +76,17 @@ function SchemaField<T>({
      */
     const only = node.children.length === 1 ? node.children[0] : undefined;
     if (only?.key === 'src') {
+      // שדה מדיה מלא (בחירת קובץ, גרירה, תצוגה מקדימה), לא תיבת טקסט לכתובת:
+      // באופליין אין כתובת להדביק, והלוגו, הרקעים והצלילים נשארו בלי דרך לבחור קובץ.
+      const srcPath = [...path, only.key];
+      const src = getAt(value, srcPath);
       return (
-        <SchemaField
-          node={{ ...only, label: node.label }}
-          value={value}
-          onChange={onChange}
-          path={[...path, only.key]}
+        <MediaField
+          label={node.label}
+          value={typeof src === 'string' ? src : ''}
+          onSet={(next) => onChange(setAt(value, srcPath, next))}
+          accept={mediaAcceptFor(node.key)}
+          {...(MEDIA_HINTS[node.key] !== undefined ? { hint: MEDIA_HINTS[node.key] } : {})}
         />
       );
     }
@@ -149,7 +170,9 @@ function SchemaField<T>({
             className="sf-color"
             type="color"
             value={text.slice(0, 7)}
-            onChange={(e) => set(e.target.value)}
+            // בורר הצבעים של הדפדפן לא מכיר שקיפות: שומרים את שתי ספרות האלפא
+            // שהיו (‎#17064FCC‎), אחרת בחירת צבע הפכה תיבה חצי־שקופה לאטומה.
+            onChange={(e) => set(e.target.value + text.slice(7))}
             title="בחירת צבע"
           />
         )}

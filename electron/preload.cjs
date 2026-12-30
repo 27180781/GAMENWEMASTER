@@ -214,9 +214,9 @@ contextBridge.exposeInMainWorld('triviaDesktop', {
   setFreeEmail(/** @type {string} */ email, /** @type {string} */ termsVersion) {
     return ipcRenderer.invoke('free:setEmail', email, termsVersion);
   },
-  /** «ייצוא המשחק לקובץ» — חבילת המשחק הנוכחי כ-ZIP (דיאלוג שמירה). */
-  exportGame(/** @type {string} */ name) {
-    return ipcRenderer.invoke('game:export', name);
+  /** «ייצוא המשחק לקובץ» — חבילת המשחק הנוכחי כ-ZIP (דיאלוג שמירה), עם השמות מ«שמות וקבוצות» (`roster`, JSON). */
+  exportGame(/** @type {string} */ name, /** @type {string | null | undefined} */ roster) {
+    return ipcRenderer.invoke('game:export', name, roster ?? null);
   },
   /** יציאה מהמשחק (סגירת ה-EXE) — אחרי אישור המשתמש. */
   quit() {

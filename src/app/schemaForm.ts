@@ -55,7 +55,9 @@ function unwrap(type: z.ZodTypeAny): {
     };
     if (description === undefined && typeof def.description === 'string') description = def.description;
     const name = def.typeName;
-    if (name === 'ZodOptional' || name === 'ZodNullable' || name === 'ZodDefault') {
+    // ZodCatch (ערך פגום נזרק בשקט, כמו function.screen.music) הוא שדה רשות לכל
+    // דבר. בלי זה הוא נפל ל-JSON גולמי: מנגינת המסך הוצגה כתיבת טקסט עם null.
+    if (name === 'ZodOptional' || name === 'ZodNullable' || name === 'ZodDefault' || name === 'ZodCatch') {
       optional = true;
       current = def.innerType as z.ZodTypeAny;
       continue;
@@ -111,10 +113,10 @@ const LABELS: Record<string, string> = {
   winnersListCount: 'כמה מובילים בטבלה',
   mainColor: 'צבע ראשי',
   secondaryColor: 'צבע משני',
-  gameMedia: 'מדיית פתיחה',
+  gameMedia: 'רקע מסך הפתיחה',
   logo: 'לוגו',
-  triviaMedia: 'מדיית שאלות',
-  winnersListMedia: 'מדיית טבלת מובילים',
+  triviaMedia: 'רקע השאלות',
+  winnersListMedia: 'רקע טבלת המובילים',
   winnersMedia: 'מדיית מנצחים',
   sound: 'צלילים',
   playersConnectingMediaSound: 'צליל התחברות שחקנים',
@@ -190,7 +192,7 @@ const LABELS: Record<string, string> = {
   style: 'סגנון ההגרלה',
   spinSeconds: 'משך הסיבוב (שניות)',
   playSound: 'צלילים',
-  music: 'מנגינה להגרלה',
+  music: 'מנגינה (לא חובה)',
   prize: 'על מה מגרילים',
   bonusPoints: 'נקודות בונוס לזוכה',
   text: 'טקסט לפני ההגרלה',

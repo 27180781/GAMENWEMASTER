@@ -20,7 +20,15 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const ROOT = resolve(HERE, '../..');
-export const DIST = process.env.GUIDE_DIST ? resolve(process.env.GUIDE_DIST) : join(ROOT, 'dist');
+/**
+ * איזו מהדורה מצלמים: ‏GUIDE_EDITION=free מצלם את המהדורה החינמית מתוך הבנייה
+ * שלה (‏dist-free, ‏`VITE_EDITION=free npx vite build --outDir dist-free`), עם
+ * פרקים משלה (FREE_CHAPTERS) ואינדקס משלה (index-free.json).
+ */
+export const EDITION = process.env.GUIDE_EDITION === 'free' ? 'free' : 'full';
+export const DIST = process.env.GUIDE_DIST
+  ? resolve(process.env.GUIDE_DIST)
+  : join(ROOT, EDITION === 'free' ? 'dist-free' : 'dist');
 export const OUT = process.env.GUIDE_OUT ? resolve(process.env.GUIDE_OUT) : join(ROOT, 'public/guide');
 /** צילום מסך בכל כיתובית — לבדיקת הזרימה בלי לצפות בסרטון. */
 const SHOTS = process.env.GUIDE_SHOTS ? resolve(process.env.GUIDE_SHOTS) : null;
@@ -216,6 +224,8 @@ function bridgeScript(zipB64, mock) {
       state: MOCK.device.state || 'ok', syncing: false, permissions: perms,
       device: { id: MOCK.device.id, name: MOCK.device.name || null, pendingName: null, registered: true, permissions: perms },
       games: MOCK.device.games || [], checkedAt: now, error: null, downloading: null, seq: 1,
+      // המהדורה החינמית: null = עוד לא הוקלד מייל, ומסך "ברוכים הבאים" נפתח.
+      ...('freeEmail' in MOCK.device ? { freeEmail: MOCK.device.freeEmail, freeSavedEmail: MOCK.device.freeEmail } : {}),
     };
   }
   const emitDevice = () => { if (device) subs.device.forEach((f) => f(device)); };
@@ -233,10 +243,23 @@ function bridgeScript(zipB64, mock) {
     await later(600);
   };
 
+  // כמו ב-preload האמיתי: מנוי חדש מקבל מיד את המצב האחרון (סטטוס הדונגל, חיבור
+  // רכיב הקליטה, מצב השרת). בלי זה מסך שנטען אחרי הדיווח — הלובי אחרי הספירה
+  // לאחור — הציג "ממתין" גם כשהכול כבר מחובר.
+  const lastSeen = { clicker: null, receiver: null, server: null };
+  const replaying = (k) => (cb) => {
+    const off = fan(k)(cb);
+    if (lastSeen[k] !== null) setTimeout(() => cb(lastSeen[k]), 0);
+    return off;
+  };
+
   window.__desk = {
-    clicker: (ev) => subs.clicker.forEach((f) => f(ev)),
-    receiver: (info) => subs.receiver.forEach((f) => f(info)),
-    server: (info) => subs.server.forEach((f) => f(info)),
+    clicker: (ev) => {
+      if (ev && ev.type === 'status') lastSeen.clicker = ev;
+      subs.clicker.forEach((f) => f(ev));
+    },
+    receiver: (info) => { lastSeen.receiver = info; subs.receiver.forEach((f) => f(info)); },
+    server: (info) => { lastSeen.server = info; subs.server.forEach((f) => f(info)); },
     press: (remoteId, button = 1) => subs.clicker.forEach((f) => f({ type: 'key', button, remoteId })),
     /** שינוי במחשב כאילו הגיע מהמערכת (למשל המנהל אישר עריכה). */
     device: (patch) => {
@@ -253,9 +276,9 @@ function bridgeScript(zipB64, mock) {
   window.triviaDesktop = {
     isDesktop: true,
     platform: 'win32',
-    onClicker: fan('clicker'),
-    onReceiver: fan('receiver'),
-    onClickerServer: fan('server'),
+    onClicker: replaying('clicker'),
+    onReceiver: replaying('receiver'),
+    onClickerServer: replaying('server'),
     onWindowState: fan('win'),
     onUpdateStatus: (cb) => {
       subs.update.push(cb);
@@ -328,6 +351,13 @@ function bridgeScript(zipB64, mock) {
     quit: () => {},
     sealMode: () => Promise.resolve({ capable: false, tool: false }),
     appVersion: () => Promise.resolve(MOCK.version || '0.1.200'),
+    // «💾 ייצוא המשחק לקובץ» (רק במהדורה החינמית): חלון השמירה של Windows לא מצולם,
+    // ומיד אחריו מוצגת ההודעה שהקובץ נשמר. כמו בתהליך הראשי: כשהתוכנה שלחה את
+    // רשימת «שמות וקבוצות», התשובה אומרת שהיא נכנסה לקובץ.
+    exportGame: (name, roster) => Promise.resolve({
+      ok: true, path: 'C:\\\\Users\\\\אירוע\\\\Documents\\\\' + name + '.zip',
+      roster: typeof roster === 'string' && roster !== '',
+    }),
     saveEditedGame: (json) => {
       const parsed = JSON.parse(json);
       window.__desk.saves.push(parsed);
@@ -376,6 +406,11 @@ function bridgeScript(zipB64, mock) {
       },
       deviceCancel: () => {},
       onDeviceDownloadProgress: fan('devdl'),
+      setFreeEmail: (email) => {
+        device = { ...device, freeEmail: email, freeSavedEmail: email, seq: device.seq + 1 };
+        emitDevice();
+        return Promise.resolve({ ok: true, email });
+      },
     }),
   };
 })();
@@ -391,13 +426,15 @@ function bridgeScript(zipB64, mock) {
  *   library   — המשחקים שכבר במחשב: [{ code, name, local?, gameId?, version?, game }]
  *   remote    — משחקים שאפשר להוריד לפי קוד: { [code]: { game, gameId?, version?, size?, files? } }
  *   gate      — קוד הגישה: { configured, enabled, code? } (ברירת מחדל: הוגדר, בלי קוד)
- *   device    — המחשב מול המערכת: { id, name?, permissions: { createGame, editGame }, games? }
+ *   device    — המחשב מול המערכת: { id, name?, permissions: { createGame, editGame }, games?,
+ *               freeEmail? } (במהדורה החינמית: freeEmail null = פתיחה ראשונה, מסך המייל והתנאים)
  *   create    — הגרסה מכירה בניית משחק חדש (ברירת מחדל: כן)
  *   update    — מצב העדכון האוטומטי שמוצג בשורת הגרסה
+ *   version   — מספר הגרסה בשורת הגרסה (ברירת מחדל 0.1.200; המהדורה החינמית 1.0.N)
  *
  * @param {{slug:string,index:string,name:string,zipB64:string,lastGame?:boolean|string,query?:string,
  *   library?:object[],remote?:object,gate?:object,device?:object,create?:boolean,update?:object,
- *   video?:boolean,size?:{width:number,height:number}}} cfg
+ *   video?:boolean,size?:{width:number,height:number},version?:string}} cfg
  */
 export async function openGuide(cfg) {
   mkdirSync(OUT, { recursive: true });
@@ -425,6 +462,7 @@ export async function openGuide(cfg) {
       device: cfg.device ?? null,
       create: cfg.create !== false,
       update: cfg.update ?? { state: 'current' },
+      ...(cfg.version === undefined ? {} : { version: cfg.version }),
     }),
   );
   // הקלטה לא נוגעת בשרתים החיים. שמירת מספרי השלטים בבונה (‏save-clicker-numbers)
@@ -514,7 +552,12 @@ export async function openGuide(cfg) {
     /** מדגיש אלמנט ומזיז אליו את הסמן. אלמנט מחוץ לתצוגה נגלל אליה קודם. */
     async point(selector, opts = {}) {
       await page.locator(selector).first().scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {});
-      const box = await page.locator(selector).first().boundingBox();
+      // עם זמן קצוב: אלמנט שלא הופיע מפיל את הפרק מיד, במקום הקלטה שנתקעת לנצח.
+      const box = await page
+        .locator(selector)
+        .first()
+        .boundingBox({ timeout: 15000 })
+        .catch(() => null);
       if (!box) throw new Error(`אין אלמנט להדגשה: ${selector}`);
       await ui(([b, pad]) => {
         window.__guideUI.ring({ ...b, pad });
@@ -538,7 +581,7 @@ export async function openGuide(cfg) {
     async click(selector, opts = {}) {
       await api.point(selector, opts);
       await ui(([b]) => window.__guideUI.cursor(b.x + b.width / 2, b.y + b.height / 2, true),
-        [await page.locator(selector).first().boundingBox()]);
+        [await page.locator(selector).first().boundingBox({ timeout: 15000 })]);
       await page.waitForTimeout(320);
       await page.locator(selector).first().click({ timeout: 10000 });
       await page.waitForTimeout(opts.after ?? 700);

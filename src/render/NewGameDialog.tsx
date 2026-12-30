@@ -176,8 +176,9 @@ export function NewGameDialog({
       >
         <h2 className="gate-title">✨ משחק חדש</h2>
         <p className="gate-lead">
-          משחק ריק שנבנה כאן במחשב, בלי מערכת יצירת המשחקים. אחרי היצירה נפתח העורך
-          להוספת שאלות, מדיה ועיצוב.
+          {IS_FREE_EDITION
+            ? 'תנו למשחק שם, ומיד נפתח העורך: שם מוסיפים שאלות, תמונות, סרטונים ומוזיקה.'
+            : 'משחק ריק שנבנה כאן במחשב, בלי מערכת יצירת המשחקים. אחרי היצירה נפתח העורך להוספת שאלות, מדיה ועיצוב.'}
         </p>
         <label className="gate-field new-game-name">
           <span>שם המשחק</span>
@@ -186,6 +187,7 @@ export function NewGameDialog({
             type="text"
             value={name}
             maxLength={120}
+            placeholder="למשל: חידון חנוכה למשפחה"
             onChange={(e) => {
               setName(e.target.value);
               setError(null);
@@ -193,16 +195,19 @@ export function NewGameDialog({
             onKeyDown={(e) => e.key === 'Enter' && void create()}
           />
         </label>
-        <div className="new-game-section">
-          <h3 className="new-game-sub">🔑 רישיון</h3>
-          <LicenseFields
-            value={license}
-            onChange={(next) => {
-              setLicense(next);
-              setError(null);
-            }}
-          />
-        </div>
+        {/* במהדורה החינמית המשחק תמיד לשלטים וללא הגבלת משתתפים, ולכן אין מה לבחור. */}
+        {!IS_FREE_EDITION && (
+          <div className="new-game-section">
+            <h3 className="new-game-sub">🔑 רישיון</h3>
+            <LicenseFields
+              value={license}
+              onChange={(next) => {
+                setLicense(next);
+                setError(null);
+              }}
+            />
+          </div>
+        )}
         {error !== null && <p className="gate-error">{error}</p>}
         <div className="gate-actions">
           <button type="button" className="gate-primary" disabled={busy} onClick={() => void create()}>
@@ -213,8 +218,15 @@ export function NewGameDialog({
           </button>
         </div>
         <p className="gate-note">
-          המשחק נשמר במחשב הזה ברשימת המשחקים שבמסך הפתיחה. אין לו עותק באתר, ולכן מחיקה
-          שלו היא סופית. את הרישיון אפשר לשנות אחר כך בעורך.
+          {IS_FREE_EDITION ? (
+            <>
+              המשחק נשמר במחשב הזה ברשימת «המשחקים במחשב» שבמסך הפתיחה, ואין לו עותק
+              באינטרנט. כדי להעביר אותו למחשב אחר:{' '}
+              <span style={{ whiteSpace: 'nowrap' }}>«💾 ייצוא המשחק לקובץ»</span>.
+            </>
+          ) : (
+            'המשחק נשמר במחשב הזה ברשימת המשחקים שבמסך הפתיחה. אין לו עותק באתר, ולכן מחיקה שלו היא סופית. את הרישיון אפשר לשנות אחר כך בעורך.'
+          )}
         </p>
       </div>
     </Overlay>

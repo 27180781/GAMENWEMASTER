@@ -6,7 +6,7 @@
  * מיוחדים. ההבדל היחיד הוא שאין לו עותק בשרת, ולכן הרישיון נקבע כאן.
  *
  * במשחק חייבת להיות לפחות שקופית אחת (gameFileSchema), ולכן הוא נפתח עם שאלת
- * טריוויה אחת לדוגמה שאפשר לערוך או למחוק אחרי שמוסיפים שאלות.
+ * טריוויה ריקה אחת: ממלאים אותה, והעורך מסמן בה מה עוד חסר.
  */
 
 import { parseGameFile, type GameFile } from '../engine/index.ts';
@@ -48,7 +48,7 @@ export function newGameFile({ name, license = DEFAULT_LICENSE, id, now }: NewGam
     baseUrl: '',
     room: null,
     setting: {
-      titleThroughoutGame: 'חויה בקליק',
+      titleThroughoutGame: 'חוויה בקליק',
       ansIsNumber: true,
       voterNameStyle: 'plain',
       visualTheme: 'classic',
@@ -89,9 +89,10 @@ export function newGameFile({ name, license = DEFAULT_LICENSE, id, now }: NewGam
       importedSlide(
         {
           row: 0,
-          question: 'שאלה חדשה',
+          // ריקים: העורך מציג את הרמזים בשדות, ובדיקת המשחק מסמנת מה עוד חסר.
+          question: '',
           type: 'trivia',
-          answers: ['תשובה 1', 'תשובה 2', 'תשובה 3', 'תשובה 4'],
+          answers: ['', '', '', ''],
           correctIndex: 0,
         },
         1,

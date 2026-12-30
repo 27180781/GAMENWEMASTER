@@ -1335,6 +1335,18 @@ export function saveRosterSource(gameId: string, source: RosterSource): void {
   }
 }
 
+/** מחיקת מה שממנו נבנה המרשם (לפני שמחליפים אותו ברשימה מקובץ, rosterTransfer.ts). */
+export function clearRosterSource(gameId: string): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.removeItem(rosterSourceKey(gameId));
+    localStorage.removeItem(rosterSourceIdsKey(gameId));
+    localStorage.removeItem(rosterSourceGroupsKey(gameId));
+  } catch {
+    /* אחסון לא זמין — מתעלמים */
+  }
+}
+
 /**
  * «שיוך מחדש»: המספרים שבוטלו יוצאים מרשימת המספרים שהגיעו ב-`users` בפעם
  * הקודמת. אחרת, כשהבונה ימחק אותם (או כשהם יוסתרו מהקובץ, clickerRelease.ts),

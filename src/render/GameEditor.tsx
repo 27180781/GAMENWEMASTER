@@ -10,7 +10,7 @@
  * בלבד, ובלי ההטמעה הפתיחה הבאה הייתה מציגה מדיה חסרה (ראו saveEditedGame).
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { GameFile } from '../engine/index.ts';
 import { SlideForm, SlideList } from './SlideEditor.tsx';
 import { SchemaFields } from './SchemaFields.tsx';
@@ -29,12 +29,15 @@ import {
   PICKABLE_SLIDE_TYPES,
   VOTABLE_TYPES,
 } from '../app/slideEdit.ts';
-import { saveEditedGame } from '../app/clickerBridge.ts';
+import { canQuit, desktopQuit, saveEditedGame } from '../app/clickerBridge.ts';
+import { checkGame, type GameCheck } from '../app/slideCheck.ts';
 import { insertImportedQuestions, type ImportedQuestion } from '../app/questionImport.ts';
 import { ImportExcelDialog } from './ImportExcelDialog.tsx';
 import { LicenseFields } from './NewGameDialog.tsx';
+import { IS_FREE_EDITION } from '../edition.ts';
 import { applyLicense, licenseFromGame, licenseProblem } from '../app/gameLicense.ts';
-import { askConfirm } from './ConfirmDialog.tsx';
+import { askChoice, askConfirm } from './ConfirmDialog.tsx';
+import { useHeldWhilePressed } from './pressHold.ts';
 
 /** עץ השדות נגזר פעם אחת — הסכימה קבועה לאורך חיי התוכנה. */
 const SETTING_FIELDS = describeObject(globalSettingsSchema);
@@ -60,7 +63,8 @@ interface GameEditorProps {
 type SaveState =
   | { kind: 'idle' }
   | { kind: 'saving' }
-  | { kind: 'saved'; media: number }
+  | { kind: 'saved'; media: number; errors: number }
+  | { kind: 'nothing' }
   | { kind: 'error'; message: string }
   // יבוא מאקסל נכנס לטיוטה בלבד — בניגוד לבונה, שם הוא נכתב מיד — ולכן
   // ההודעה אומרת במפורש שעוד צריך לשמור.
@@ -156,6 +160,119 @@ function Section({
   );
 }
 
+/**
+ * «בדיקת המשחק» בסרגל העליון: כמה דברים חסרים במשחק, ובלחיצה הרשימה המלאה.
+ * לחיצה על שורה פותחת את השקופית שלה.
+ */
+function GameCheckButton({ check, onGo }: { check: GameCheck; onGo: (index: number | null) => void }) {
+  const [open, setOpen] = useState(false);
+  // הכיתוב משנה את רוחב הכפתור. בזמן לחיצה הוא נשאר כמו שהיה, כדי שהשמירה של
+  // השדה שיוצאים ממנו לא תזיז את הכפתור מתחת לעכבר (pressHold.ts).
+  const shown = useHeldWhilePressed(check, null);
+  const tone = shown.errors > 0 ? 'error' : shown.warnings > 0 ? 'warn' : 'ok';
+  const label =
+    shown.errors > 0
+      ? `⛔ ${shown.errors} לתיקון${shown.warnings > 0 ? ` · ⚠️ ${shown.warnings}` : ''}`
+      : shown.warnings > 0
+        ? `⚠️ ${shown.warnings} לבדיקה`
+        : '✓ המשחק מוכן';
+  return (
+    <div className="ge-check">
+      <button
+        type="button"
+        className={`ge-check-btn ge-check-btn--${tone}`}
+        aria-expanded={open}
+        title="בדיקת המשחק: מה חסר או שגוי בשקופיות"
+        onClick={() => setOpen((o) => !o)}
+      >
+        {label}
+      </button>
+      {open && (
+        <>
+          <div className="ge-check-backdrop" onClick={() => setOpen(false)} />
+          <div className="ge-check-panel" role="dialog" aria-label="בדיקת המשחק">
+            <div className="ge-check-panel-head">
+              <b>בדיקת המשחק</b>
+              <button type="button" className="ge-check-close" title="סגירה" onClick={() => setOpen(false)}>
+                ✕
+              </button>
+            </div>
+            {check.issues.length === 0 ? (
+              <p className="ge-check-empty">✓ לא נמצא שום דבר חסר. אפשר לשמור ולהפעיל.</p>
+            ) : (
+              <>
+                <p className="ge-check-lead">
+                  {check.errors > 0
+                    ? '⛔ = ייראה שבור או לא יעבוד במשחק. ⚠️ = כדאי לבדוק. לחיצה על שורה פותחת את השקופית.'
+                    : 'לחיצה על שורה פותחת את השקופית.'}
+                </p>
+                <ul className="ge-check-list">
+                  {check.issues.map((issue, i) => (
+                    <li key={`${issue.index ?? 'game'}-${issue.field}-${i}`}>
+                      <button
+                        type="button"
+                        className={`ge-check-row ge-check-row--${issue.level}`}
+                        onClick={() => {
+                          onGo(issue.index);
+                          setOpen(false);
+                        }}
+                      >
+                        <span className="ge-check-icon" aria-hidden="true">
+                          {issue.level === 'error' ? '⛔' : '⚠️'}
+                        </span>
+                        <span className="ge-check-where">
+                          {issue.index === null ? 'המשחק' : `שקופית ${issue.index + 1}`}
+                        </span>
+                        <span className="ge-check-text">{issue.text}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * מוציא את המיקוד משדה טקסט, כדי שמה שהוקלד בו יישמר בטיוטה (onBlur).
+ * מחזיר פעולה שמחזירה את המיקוד לאותו שדה (גם אם נבנה מחדש: לפי
+ * data-focus-key), עם הסמן במקומו — כדי ש-Ctrl+S לא יקטע את ההקלדה.
+ */
+function commitTyping(): () => void {
+  const el = document.activeElement;
+  if (!(el instanceof HTMLElement) || el === document.body) return () => {};
+  const key = el.dataset['focusKey'];
+  const text = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el : null;
+  let range: [number | null, number | null] | null = null;
+  try {
+    if (text !== null) range = [text.selectionStart, text.selectionEnd];
+  } catch {
+    // שדה מספר: אין לו מיקום סמן
+  }
+  el.blur();
+  return () => {
+    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    const target = el.isConnected
+      ? el
+      : key !== undefined
+        ? document.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`)
+        : null;
+    if (target === null) return;
+    target.focus();
+    if (range !== null && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
+      try {
+        target.setSelectionRange(range[0], range[1]);
+      } catch {
+        // שדה מספר
+      }
+    }
+  };
+}
+
 export function GameEditor({ game, onApply, onClose, licenseEditable = false }: GameEditorProps) {
   const [draft, setDraft] = useState<GameFile>(game);
   const [dirty, setDirty] = useState(false);
@@ -166,18 +283,35 @@ export function GameEditor({ game, onApply, onClose, licenseEditable = false }: 
    * "נשמר" ואת הטיוטה, כך שההודעה הייתה מהבהבת ונעלמת.
    */
   const appliedRef = useRef<GameFile | null>(null);
+  /**
+   * הטיוטה והמצב העדכניים, גם לפני שהמסך התרנדר מחדש. Ctrl+S ו«שמירה
+   * ויציאה» מוציאים את המיקוד משדה (וכך מה שהוקלד נכנס לטיוטה) ושומרים מיד
+   * באותו אירוע; ה-state של React עוד לא מכיר את השינוי באותו רגע.
+   */
+  const draftRef = useRef<GameFile>(game);
+  const dirtyRef = useRef(false);
+  /** עולה בכל שינוי: שינוי שנעשה בזמן שהשמירה רצה לא יסומן בטעות כשמור. */
+  const revRef = useRef(0);
+  /** אחרי «יציאה» מותר לסגור את התוכנה בלי לשאול שוב. */
+  const allowUnloadRef = useRef(false);
   const [selected, setSelected] = useState(0);
   const [search, setSearch] = useState('');
   const [importOpen, setImportOpen] = useState(false);
   const cardsRef = useRef<HTMLDivElement>(null);
-  /** עולה בכל יבוא — כדי לגלול את הרשימה לשאלה הראשונה שנוספה. */
-  const [importTick, setImportTick] = useState(0);
+  /** עולה ביבוא ובמעבר מ«בדיקת המשחק» — כדי לגלול את הרשימה לשקופית שנבחרה. */
+  const [scrollTick, setScrollTick] = useState(0);
+
+  const markDirty = (value: boolean) => {
+    dirtyRef.current = value;
+    setDirty(value);
+  };
 
   // המשחק התחלף *מבחוץ* (נטען משחק אחר) — מתחילים ממנו מחדש.
   useEffect(() => {
     if (appliedRef.current === game) return;
+    draftRef.current = game;
     setDraft(game);
-    setDirty(false);
+    markDirty(false);
     setSave({ kind: 'idle' });
   }, [game]);
 
@@ -187,45 +321,123 @@ export function GameEditor({ game, onApply, onClose, licenseEditable = false }: 
   }, [draft.questions.length]);
 
   useEffect(() => {
-    if (importTick === 0) return;
+    if (scrollTick === 0) return;
     cardsRef.current?.querySelector('.se-item--sel')?.scrollIntoView({ block: 'center' });
-  }, [importTick]);
+  }, [scrollTick]);
 
   const edit = (next: GameFile) => {
+    draftRef.current = next;
+    revRef.current += 1;
     setDraft(next);
-    setDirty(true);
+    markDirty(true);
     setSave({ kind: 'idle' });
   };
 
+  const check = useMemo(() => checkGame(draft), [draft]);
+
   const license = licenseEditable ? licenseFromGame(draft) : null;
   const licenseError = license === null ? null : licenseProblem(license);
+  // במהדורה החינמית משחק שנבנה במחשב תמיד לשלטים וללא הגבלה, ואין מה לערוך.
+  // רק משחק שנפתח עם מגבלת משתתפים (נשמרה בגרסה קודמת) מציג את החלק, כדי
+  // שאפשר יהיה להסיר אותה. לפי המשחק כפי שנפתח, כדי שהחלק לא ייעלם באמצע.
+  const showLicense =
+    license !== null && (!IS_FREE_EDITION || licenseFromGame(game).limit !== null);
 
-  const doSave = async () => {
-    if (licenseError !== null) {
-      setSave({ kind: 'error', message: `רישיון: ${licenseError}` });
-      return;
+  /** שמירה לקובץ המשחק. מחזיר האם נשמר. */
+  const doSave = async (): Promise<boolean> => {
+    commitTyping();
+    const current = draftRef.current;
+    const currentLicense = licenseEditable ? licenseFromGame(current) : null;
+    const problem = currentLicense === null ? null : licenseProblem(currentLicense);
+    if (problem !== null) {
+      setSave({ kind: 'error', message: `רישיון: ${problem}` });
+      return false;
     }
+    const rev = revRef.current;
     setSave({ kind: 'saving' });
-    const res = await saveEditedGame(JSON.stringify(draft));
+    const res = await saveEditedGame(JSON.stringify(current));
     if (!res.ok) {
       setSave({ kind: 'error', message: res.error ?? 'השמירה נכשלה' });
-      return;
+      return false;
     }
-    setDirty(false);
-    setSave({ kind: 'saved', media: res.addedMedia ?? 0 });
-    appliedRef.current = draft; // שהחזרה מלמעלה לא תיראה כטעינת משחק אחר
-    onApply(draft); // מהרגע הזה גם המשחק שבזיכרון הוא המעודכן
+    // שינוי שנעשה בזמן השמירה עוד לא בקובץ — נשאר «לא שמור».
+    if (revRef.current === rev) markDirty(false);
+    setSave({ kind: 'saved', media: res.addedMedia ?? 0, errors: checkGame(current).errors });
+    appliedRef.current = current; // שהחזרה מלמעלה לא תיראה כטעינת משחק אחר
+    onApply(current); // מהרגע הזה גם המשחק שבזיכרון הוא המעודכן
+    return true;
+  };
+
+  /** Ctrl+S: שומר גם את מה שמוקלד ברגע זה בשדה, ומחזיר אליו את הסמן. */
+  const saveNow = async () => {
+    const refocus = commitTyping();
+    if (dirtyRef.current) await doSave();
+    else setSave({ kind: 'nothing' });
+    window.setTimeout(refocus, 0);
+  };
+
+  /**
+   * יש שינויים שלא נשמרו: «לשמור לפני היציאה?». מחזיר האם אפשר לצאת (נשמר,
+   * או שבחרו לצאת בלי לשמור).
+   */
+  const askBeforeLeaving = async (): Promise<boolean> => {
+    commitTyping();
+    if (!dirtyRef.current) return true;
+    const choice = await askChoice(
+      'השינויים שעשיתם במשחק עוד לא נשמרו בקובץ המשחק.',
+      [
+        { value: 'save', label: '💾 שמירה ויציאה', tone: 'primary' },
+        { value: 'discard', label: 'יציאה בלי לשמור', tone: 'danger' },
+        { value: 'stay', label: 'חזרה לעריכה', tone: 'plain' },
+      ],
+      { title: 'לשמור לפני היציאה?' },
+    );
+    if (choice === 'save') return doSave();
+    return choice === 'discard';
   };
 
   const close = async () => {
-    if (
-      dirty &&
-      !(await askConfirm('יש שינויים שלא נשמרו. לצאת בלי לשמור?', { confirmLabel: 'יציאה בלי לשמור' }))
-    ) {
-      return;
-    }
-    onClose();
+    if (await askBeforeLeaving()) onClose();
   };
+
+  // Ctrl+S (גם במקלדת עברית: לפי המקש, לא לפי האות)
+  const saveNowRef = useRef(saveNow);
+  saveNowRef.current = saveNow;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      if (e.code !== 'KeyS' && e.key.toLowerCase() !== 's') return;
+      e.preventDefault();
+      if (!e.repeat) void saveNowRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // סגירת התוכנה (Ctrl+Q, סגירת החלון) עם שינויים שלא נשמרו: בתוכנה החלון לא
+  // נסגר, ובמקום זה נשאלת אותה שאלה כמו ב«✕ סגירה». בדפדפן — חלון האזהרה שלו.
+  const askRef = useRef(askBeforeLeaving);
+  askRef.current = askBeforeLeaving;
+  useEffect(() => {
+    let asking = false;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (allowUnloadRef.current || !dirtyRef.current) return;
+      e.preventDefault();
+      e.returnValue = '';
+      if (!canQuit() || asking) return;
+      asking = true;
+      window.setTimeout(() => {
+        void askRef.current().then((leave) => {
+          asking = false;
+          if (!leave) return;
+          allowUnloadRef.current = true;
+          desktopQuit();
+        });
+      }, 0);
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, []);
 
   /** השאלות מהאקסל נכנסות לטיוטה, והשאלה הראשונה שנוספה נבחרת. */
   const importQuestions = (questions: ImportedQuestion[], after: number | null) => {
@@ -235,7 +447,15 @@ export function GameEditor({ game, onApply, onClose, licenseEditable = false }: 
     setSelected(res.firstIndex);
     setSearch(''); // שחיפוש פתוח לא יסתיר את מה שנוסף
     setImportOpen(false);
-    setImportTick((t) => t + 1);
+    setScrollTick((t) => t + 1);
+  };
+
+  /** מעבר מ«בדיקת המשחק» לשקופית שיש בה בעיה. */
+  const goToIssue = (index: number | null) => {
+    if (index === null) return;
+    setSelected(index);
+    setSearch('');
+    setScrollTick((t) => t + 1);
   };
 
   /** הוספת שקופית מסוג נבחר מיד אחרי הנוכחית, ומעבר אליה. */
@@ -245,7 +465,20 @@ export function GameEditor({ game, onApply, onClose, licenseEditable = false }: 
   };
 
   return (
-    <div className="screen settings-screen editor-screen">
+    <div
+      className="screen settings-screen editor-screen"
+      // הקלדה בשדה מסמנת «שינויים לא שמורים» מיד, ולא רק כשיוצאים מהשדה. חיפוש,
+      // «כלים» וחלון היבוא אינם משנים את המשחק עד שלוחצים בהם על פעולה.
+      onInput={(e) => {
+        const target = e.target as HTMLElement;
+        if (target.closest('[data-nodirty]') !== null) return;
+        if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return;
+        if (target.type === 'file') return;
+        revRef.current += 1;
+        if (!dirtyRef.current) markDirty(true);
+        setSave((prev) => (prev.kind === 'saved' || prev.kind === 'nothing' ? { kind: 'idle' } : prev));
+      }}
+    >
       <header className="ge-topbar">
         <span className="ge-mark">◎</span>
         <label className="ge-name">
@@ -262,20 +495,26 @@ export function GameEditor({ game, onApply, onClose, licenseEditable = false }: 
           {save.kind === 'saved' && (
             <span className="editor-saved">
               ✅ נשמר{save.media > 0 ? ` · ${save.media} קובצי מדיה הוטמעו` : ''}
+              {save.errors === 1 ? ' · עוד דבר אחד לתקן' : save.errors > 1 ? ` · עוד ${save.errors} דברים לתקן` : ''}
             </span>
           )}
+          {save.kind === 'nothing' && <span className="editor-saved">✅ הכול כבר שמור</span>}
           {save.kind === 'error' && <span className="editor-error">{save.message}</span>}
           {save.kind === 'imported' && (
             <span className="editor-saved">
-              ✅ {save.count} שאלות יובאו בהצלחה · עוד לא נשמרו בקובץ המשחק
+              {save.count === 1
+                ? '✅ שאלה אחת יובאה בהצלחה · עוד לא נשמרה בקובץ המשחק'
+                : `✅ ${save.count} שאלות יובאו בהצלחה · עוד לא נשמרו בקובץ המשחק`}
             </span>
           )}
           {save.kind === 'idle' && dirty && <span className="ge-dirty">● שינויים לא שמורים</span>}
         </span>
         <span className="ge-spacer" />
+        <GameCheckButton check={check} onGo={goToIssue} />
         <button
           type="button"
           className="editor-save"
+          title="שמירה (Ctrl+S)"
           onClick={() => void doSave()}
           disabled={save.kind === 'saving' || !dirty}
         >
@@ -311,7 +550,7 @@ export function GameEditor({ game, onApply, onClose, licenseEditable = false }: 
               </Section>
             ))}
 
-            {license !== null && (
+            {showLicense && license !== null && (
               <Section title="רישיון" icon="🔑">
                 <LicenseFields
                   key={`license-${game.id}`}
@@ -323,7 +562,9 @@ export function GameEditor({ game, onApply, onClose, licenseEditable = false }: 
             )}
 
             <Section title="כלים" icon="🔧">
-              <GameTools game={draft} onChange={edit} />
+              <div data-nodirty style={{ display: 'contents' }}>
+                <GameTools game={draft} onChange={edit} />
+              </div>
             </Section>
 
             {/* רשת ביטחון: שדה שנוסף לסכימה ולא שויך לאף קבוצה — עדיף שיופיע
@@ -345,7 +586,7 @@ export function GameEditor({ game, onApply, onClose, licenseEditable = false }: 
           <button type="button" className="ge-import" onClick={() => setImportOpen(true)}>
             📊 יבוא מאקסל
           </button>
-          <div className="ge-search">
+          <div className="ge-search" data-nodirty>
             <span className="ge-count">
               <b>{draft.questions.length}</b>
               <span>שקופיות</span>
@@ -367,6 +608,7 @@ export function GameEditor({ game, onApply, onClose, licenseEditable = false }: 
               onChange={edit}
               filter={search}
               showAdd={false}
+              showChecks
             />
           </div>
         </section>
@@ -396,18 +638,21 @@ export function GameEditor({ game, onApply, onClose, licenseEditable = false }: 
               currentSlideId={-1}
               onChange={edit}
               showAdvanced
+              showChecks
             />
           </div>
         </section>
       </div>
 
       {importOpen && (
+        <div data-nodirty style={{ display: 'contents' }}>
         <ImportExcelDialog
           game={draft}
           selected={selected}
           onImport={importQuestions}
           onClose={() => setImportOpen(false)}
         />
+        </div>
       )}
     </div>
   );

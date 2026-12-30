@@ -31,7 +31,7 @@ import { SealScreen } from '../render/SealScreen.tsx';
 import { GameEditor } from '../render/GameEditor.tsx';
 import { GuideButton, GuideScreen } from '../render/GuideScreen.tsx';
 import { GateChange, GateSetup, GateUnlock } from '../render/GateDialog.tsx';
-import { askConfirm } from '../render/ConfirmDialog.tsx';
+import { askChoice, askConfirm, showNotice } from '../render/ConfirmDialog.tsx';
 import { IS_FREE_EDITION } from '../edition.ts';
 import { NewGameDialog } from '../render/NewGameDialog.tsx';
 import { DeviceNotices, DevicePanel, type DeviceNotice } from '../render/DevicePanel.tsx';
@@ -116,6 +116,14 @@ import {
   saveRosterSource,
   syncRosterWithFile,
 } from './roster.ts';
+import {
+  applyRosterTransfer,
+  parseRosterTransfer,
+  rosterConflictText,
+  rosterExportLine,
+  rosterExportText,
+  rosterImportPlan,
+} from './rosterTransfer.ts';
 import { VOTE_SERVER_URL } from './socketAdapter.ts';
 import {
   DEFAULT_GAME_SETTINGS,
@@ -217,7 +225,7 @@ function Shell({
   return (
     <div className={`game-root${fullWindow ? ' game-root--full' : ''}`} dir="rtl" {...root}>
       {fullWindow ? children : <Stage>{children}</Stage>}
-      {!bare && <ClickerDiagnostic />}
+      {!bare && <ClickerDiagnostic quietUntilHeard />}
       {/* מסכים שאינם המשחק (הגדרות/פתיחה/עורך) — גם מהם צריך לצאת ממסך מלא
           כדי לגרור את החלון למסך השני. במשחק עצמו הכפתורים כבר בפינה.
           bare = כלי החתימה, שרץ בחלון עם מסגרת רגילה — שם הכפתורים של Windows
@@ -902,8 +910,41 @@ export function App() {
     if (seal.limit !== undefined && seal.limit !== null) loaded.setting.limit.number = seal.limit;
   };
 
-  /** `code` — הקוד בספרייה כשהקובץ נשמר שם (rememberGame). */
-  const loadZipBuffer = (buffer: ArrayBuffer, seal?: SealConfig, code: string | null = null) =>
+  /**
+   * השמות מ«שמות וקבוצות» שהגיעו בקובץ (trivia-roster.json, rosterTransfer.ts):
+   * במחשב שאין בו רשימה למשחק הזה הם נכנסים כמו שהם, ובמחשב שכבר יש בו רשימה
+   * אחרת שואלים איזו להשאיר (Esc = זו שבמחשב).
+   */
+  const importRosterFromFile = async (loaded: GameFile, text: string) => {
+    const incoming = parseRosterTransfer(text, loaded.id);
+    if (incoming === null) return;
+    const local = loadRoster(loaded.id);
+    const plan = rosterImportPlan(local, incoming.roster);
+    if (plan === 'none') return;
+    if (plan === 'ask') {
+      const pick = await askChoice(
+        rosterConflictText(local, incoming.roster),
+        [
+          { value: 'file', label: 'הרשימה מהקובץ' },
+          { value: 'local', label: 'הרשימה שבמחשב', tone: 'plain' },
+        ],
+        { title: 'בקובץ יש רשימת שמות' },
+      );
+      if (pick !== 'file') return;
+    }
+    applyRosterTransfer(loaded.id, incoming);
+  };
+
+  /**
+   * `code` — הקוד בספרייה כשהקובץ נשמר שם (rememberGame). `importRoster` — קובץ
+   * שהמשתמש פתח עכשיו: השמות שבתוכו נכנסים לרשימה (importRosterFromFile).
+   */
+  const loadZipBuffer = (
+    buffer: ArrayBuffer,
+    seal?: SealConfig,
+    code: string | null = null,
+    importRoster = false,
+  ) =>
     // ב-EXE — המדיה נזרמת מהדיסק (‏trivia-media://) במקום Blob בזיכרון, כדי
     // שהזיכרון יישאר נמוך גם למשחקים כבדי-וידאו. בדפדפן — נופל חזרה ל-Blob.
     loadGameFromZip(buffer, { stream: desktopApp })
@@ -920,6 +961,7 @@ export function App() {
         applySignature(signature);
         setCurrentLocal(false); // קובץ ZIP מהדיסק — הרישיון שלו מהמערכת
         setCurrentCode(code); // הקוד בספרייה כשהקובץ נשמר שם
+        if (importRoster && res.rosterJson !== undefined) await importRosterFromFile(res.game, res.rosterJson);
         applyLoadedZip(res);
       })
       .catch((e: unknown) => setError(`טעינת ה-ZIP נכשלה:\n${(e as Error).message}`));
@@ -931,7 +973,7 @@ export function App() {
         // ב-EXE — המשחק נכנס ל«המשחקים במחשב» ונבחר כנוכחי, ולכן עריכה בו נשמרת
         // שם, והוא נטען לבד בפתיחה הבאה.
         const code = await rememberGame(file.name, new Uint8Array(buffer));
-        await loadZipBuffer(buffer, undefined, code);
+        await loadZipBuffer(buffer, undefined, code, true);
         if (code !== null) refreshLibrary();
       })
       .catch((e: unknown) => setError(`קריאת הקובץ נכשלה: ${(e as Error).message}`));
@@ -980,7 +1022,9 @@ export function App() {
 
   const removeFromLibrary = async (g: LibraryGame) => {
     const question = g.local
-      ? `למחוק את המשחק "${g.name || 'ללא שם'}"? הוא נבנה במחשב הזה ואין לו עותק באתר, ולכן אי אפשר יהיה לשחזר אותו.`
+      ? IS_FREE_EDITION
+        ? `למחוק את המשחק "${g.name || 'ללא שם'}"? הוא נבנה במחשב הזה, ואין לו עותק אחר. אחרי המחיקה אפשר לפתוח אותו רק מקובץ שייצאתם קודם («💾 ייצוא המשחק לקובץ»).`
+        : `למחוק את המשחק "${g.name || 'ללא שם'}"? הוא נבנה במחשב הזה ואין לו עותק באתר, ולכן אי אפשר יהיה לשחזר אותו.`
       : g.fromFile
       ? `למחוק את המשחק "${g.name || 'ללא שם'}" מהמחשב? אפשר יהיה לפתוח אותו שוב מקובץ ה-ZIP, אבל שינויים שנעשו בו כאן יימחקו.`
       : `למחוק את המשחק ${g.code} מהמחשב? אפשר יהיה להוריד אותו שוב עם הקוד.`;
@@ -1064,14 +1108,26 @@ export function App() {
   /** «ייצוא המשחק לקובץ» (המהדורה החינמית): להעברת המשחק למחשב אחר. */
   const exportCurrentGame = async () => {
     const name = pendingGame?.name ?? '';
-    const res = await desktopExportGame(name);
+    const gameId = pendingGame?.id ?? '';
+    // השמות מ«שמות וקבוצות» שמורים רק בתוכנה, ולכן הם נשלחים לקובץ יחד איתו.
+    const roster = rosterExportText(gameId);
+    const res = await desktopExportGame(name, roster);
     if (res.ok) {
-      await askConfirm(`המשחק נשמר בקובץ:\n${res.path ?? ''}\n\nבמחשב אחר פותחים אותו ב«טען משחק אחר».`, {
-        title: 'הקובץ מוכן',
-        confirmLabel: 'סגירה',
-      });
+      let rosterLine = '';
+      if (roster !== null) {
+        rosterLine =
+          res.roster === true
+            ? `\n\n${rosterExportLine(loadRoster(gameId))}`
+            : '\n\nשימו לב: השמות מ«שמות וקבוצות» לא נכנסו לקובץ הזה, ובמחשב השני צריך להוסיף אותם שוב.';
+      }
+      // הנתיב בתוך בידוד משמאל לימין (LRI…PDI): בלעדיו התיקיות בעברית וב-Latin
+      // מתערבבות בטקסט מימין לשמאל, והנתיב נקרא בסדר הפוך.
+      await showNotice(
+        `המשחק נשמר בקובץ:\n\u2066${res.path ?? ''}\u2069${rosterLine}\n\nבמחשב אחר פותחים אותו ב«📦 פתיחת קובץ משחק (ZIP)» שבמסך הפתיחה.`,
+        { title: 'הקובץ מוכן' },
+      );
     } else if (!('canceled' in res && res.canceled)) {
-      await askConfirm(`לא הצלחנו לשמור את הקובץ: ${res.error ?? ''}`, { title: 'הייצוא נכשל', confirmLabel: 'סגירה' });
+      await showNotice(`לא הצלחנו לשמור את הקובץ: ${res.error ?? ''}`, { title: 'הייצוא נכשל' });
     }
   };
   const openNewGame = () => {
@@ -1791,6 +1847,18 @@ export function App() {
     );
   }
 
+  /** בנייה מאפס, בלי מערכת יצירת המשחקים — מאחורי קוד הגישה (בתוכנה המלאה). */
+  const newGameButton = canCreateGame() ? (
+    <button
+      type="button"
+      className={IS_FREE_EDITION ? 'offline-open-new offline-open-new--primary' : 'offline-open-new'}
+      disabled={downloading !== null || fgDevice !== null || createLocked}
+      onClick={openNewGame}
+    >
+      {createLocked ? '🔒' : '✨'} בניית משחק חדש
+    </button>
+  ) : null;
+
   if (desktopApp) {
     return (
       <Shell>
@@ -1801,14 +1869,34 @@ export function App() {
                 🎯
               </div>
               <h1 className="offline-open-title">מנוע הטריוויה</h1>
+              {IS_FREE_EDITION && <span className="offline-open-edition">מהדורה חינמית</span>}
               <p className="offline-open-lead">
-                {canDownloadByCode()
-                  ? 'בחרו קובץ משחק (ZIP), או הקלידו את קוד המשחק כדי למשוך אותו מהשרת'
-                  : 'בחרו את קובץ המשחק (ZIP) כדי להתחיל'}
-                {canCreateGame() && !createLocked && <><br />או בנו כאן משחק חדש מאפס</>}
+                {IS_FREE_EDITION && canCreateGame() ? (
+                  <>
+                    בנו כאן משחק טריוויה משלכם עם שאלות, תמונות וסרטונים
+                    <br />
+                    או פתחו משחק שקיבלתם בקובץ
+                  </>
+                ) : (
+                  <>
+                    {canDownloadByCode()
+                      ? 'בחרו קובץ משחק (ZIP), או הקלידו את קוד המשחק כדי למשוך אותו מהשרת'
+                      : 'בחרו את קובץ המשחק (ZIP) כדי להתחיל'}
+                    {canCreateGame() && !createLocked && <><br />או בנו כאן משחק חדש מאפס</>}
+                  </>
+                )}
               </p>
-              <label className="picker-button offline-open-load" onClick={onPickZip}>
-                📦 טעינת משחק (ZIP)
+              {/* במהדורה החינמית בונים משחקים לבד, ולכן הבנייה היא הפעולה הראשית. */}
+              {IS_FREE_EDITION && newGameButton}
+              <label
+                className={
+                  IS_FREE_EDITION && canCreateGame()
+                    ? 'picker-button offline-open-load offline-open-load--secondary'
+                    : 'picker-button offline-open-load'
+                }
+                onClick={onPickZip}
+              >
+                📦 {IS_FREE_EDITION ? 'פתיחת קובץ משחק (ZIP)' : 'טעינת משחק (ZIP)'}
                 {zipInput}
               </label>
 
@@ -1840,17 +1928,7 @@ export function App() {
                   </button>
                 </form>
               )}
-              {/* בנייה מאפס, בלי מערכת יצירת המשחקים — מאחורי קוד הגישה. */}
-              {canCreateGame() && (
-                <button
-                  type="button"
-                  className="offline-open-new"
-                  disabled={downloading !== null || fgDevice !== null || createLocked}
-                  onClick={openNewGame}
-                >
-                  {createLocked ? '🔒' : '✨'} בניית משחק חדש
-                </button>
-              )}
+              {!IS_FREE_EDITION && newGameButton}
               {/* נעול עד שהמנהל מאשר את המחשב — גם בלי רשת, לפי האישור האחרון שהתקבל. */}
               {canCreateGame() && createLocked && <p className="offline-open-lock">🔒 {lockText('בניית משחק חדש')}</p>}
               <GuideButton onClick={() => setGuideOpen(true)} />

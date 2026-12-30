@@ -9,29 +9,54 @@
 import { useEffect, useState } from 'react';
 import {
   clickersSupported,
+  isDesktopClicker,
   onClickerEvent,
   onClickerServer,
   onReceiverClient,
 } from '../app/clickerBridge.ts';
-import { clickerLinkMessage, type ClickerServerState } from '../app/clickerLink.ts';
+import {
+  clickerLinkMessage,
+  isNewReceiverStatus,
+  type ClickerServerState,
+} from '../app/clickerLink.ts';
+
+/**
+ * הרכיב החדש (rf-receiver) קולט, ולא RF317SocketForm. הוא מזוהה לפי who של חיבור
+ * הקליטה, או לפי מספר הריסיברים שרק הוא מצרף לסטטוס (כבר ב-'connecting' הראשון);
+ * חיבור של RF317SocketForm (חזרה לרכיב הישן) מבטל את הסימן.
+ */
+export function useNewReceiver(): boolean {
+  const [newReceiver, setNewReceiver] = useState(false);
+  useEffect(() => {
+    if (!clickersSupported()) return undefined;
+    const desktop = isDesktopClicker();
+    const offEvent = onClickerEvent((ev) => {
+      if (desktop && isNewReceiverStatus(ev)) setNewReceiver(true);
+    });
+    const offClient = onReceiverClient((info) => {
+      if (info.who === 'rf-receiver') setNewReceiver(true);
+      else if (info.connected) setNewReceiver(false);
+    });
+    return () => {
+      offEvent();
+      offClient();
+    };
+  }, []);
+  return newReceiver;
+}
 
 export function useClickerLink(): string | null {
   const [dongle, setDongle] = useState<string | null>(null);
   const [software, setSoftware] = useState<boolean | null>(null);
   const [server, setServer] = useState<ClickerServerState | null>(null);
-  /** הרכיב החדש (rf-receiver) הוא שמחובר במקום RF317SocketForm. */
-  const [newReceiver, setNewReceiver] = useState(false);
+  const newReceiver = useNewReceiver();
 
   useEffect(() => {
     if (!clickersSupported()) return undefined;
     const offEvent = onClickerEvent((ev) => {
       if (ev.type === 'status') setDongle(ev.status);
     });
-    const offClient = onReceiverClient((info) => {
-      setSoftware(info.connected);
-      if (info.who === 'rf-receiver') setNewReceiver(true);
-      else if (info.connected) setNewReceiver(false);
-    });
+    const offClient = onReceiverClient((info) => setSoftware(info.connected));
     const offServer = onClickerServer(setServer);
     return () => {
       offEvent();
