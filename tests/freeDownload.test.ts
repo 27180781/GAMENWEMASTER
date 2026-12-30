@@ -7,10 +7,12 @@
  */
 
 import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   COOKIE,
   DEFAULT_PORT,
+  GUIDE_NAME,
   INSTALLER_PATH,
   hashToken,
   loadLinks,
@@ -31,8 +33,8 @@ afterEach(async () => {
   close = null;
 });
 
-async function start(links: string[]) {
-  const handle = startFreeDownload({ port: 0, links, terms: TERMS, version: () => '1.0.3', quiet: true });
+async function start(links: string[], guide: string | null = null) {
+  const handle = startFreeDownload({ port: 0, links, terms: TERMS, version: () => '1.0.3', quiet: true, guide });
   close = handle.close;
   const address = (await handle.ready) as { port: number };
   return `http://127.0.0.1:${address.port}`;
@@ -92,6 +94,28 @@ describe('free download page', () => {
     expect(await status('Mozilla/5.0 Electron/33.2.0')).toBe(204);
   });
 
+  it('serves the operator guide only with a known link', async () => {
+    const token = newToken();
+    const guide = fileURLToPath(new URL('../server/free-guide.pdf', import.meta.url));
+    const base = await start([hashToken(token)], guide);
+    expect(await fetch(`${base}/free/${token}`).then((r) => r.text())).toContain(`href="/free/${token}/guide.pdf"`);
+    const pdf = await fetch(`${base}/free/${token}/guide.pdf`);
+    expect(pdf.status).toBe(200);
+    expect(pdf.headers.get('content-type')).toBe('application/pdf');
+    expect(pdf.headers.get('content-disposition')).toContain(`filename*=UTF-8''${encodeURIComponent(GUIDE_NAME)}`);
+    const bytes = new Uint8Array(await pdf.arrayBuffer());
+    expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-');
+    expect(bytes.length).toBe(readFileSync(guide).length);
+    expect((await fetch(`${base}/free/${newToken()}/guide.pdf`)).status).toBe(404);
+  });
+
+  it('hides the guide link when the file is missing', async () => {
+    const token = newToken();
+    const base = await start([hashToken(token)], '/nonexistent/guide.pdf');
+    expect(await fetch(`${base}/free/${token}`).then((r) => r.text())).not.toContain('guide.pdf');
+    expect((await fetch(`${base}/free/${token}/guide.pdf`)).status).toBe(404);
+  });
+
   it('escapes the terms', () => {
     const html = renderPage({ token: 'x', terms: { version: '1', title: '<b>', items: ['a<script>'] }, version: null, need: true });
     expect(html).not.toContain('<script>');
@@ -119,7 +143,9 @@ describe('free download wiring', () => {
     expect(conf).toContain(`proxy_pass http://127.0.0.1:${DEFAULT_PORT}/check;`);
     expect(conf).toContain(`location /free/ {\n    proxy_pass http://127.0.0.1:${DEFAULT_PORT};`);
     const docker = read('Dockerfile');
-    expect(docker).toContain('COPY server/free-download.mjs server/free-download.json /app/server/');
+    expect(docker).toContain('COPY server/free-download.mjs server/free-download.json server/free-guide.pdf /app/server/');
+    // המדריך לא נכנס ל-public/: משם הוא היה פתוח לכולם ונארז גם לתוך התוכנה.
+    expect(existsSync(new URL('../public/free-guide.pdf', import.meta.url))).toBe(false);
     expect(docker).toContain('COPY electron/freeTerms.json /app/electron/');
     expect(read('docker-entrypoint.sh')).toContain('node /app/server/free-download.mjs');
   });
