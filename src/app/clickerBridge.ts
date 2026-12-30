@@ -109,7 +109,7 @@ interface TriviaDesktop {
   /** סגירת תוכנת הריסיבר — במעבר לדמה/טלפונים (אין בה צורך). */
   stopReceiver?: () => void;
   /** זכירת המשחק האחרון (בייטי ZIP + שם) לטעינה אוטומטית בפתיחה הבאה. */
-  rememberGame?: (name: string, bytes: Uint8Array) => void;
+  rememberGame?: (name: string, bytes: Uint8Array) => Promise<string | null> | void;
   /** שליפת המשחק האחרון שנשמר — { name, bytes } או null. */
   getLastGame?: () => Promise<{ name: string; bytes: Uint8Array } | null>;
   /** משחק מוטבע ("סגור") ב-EXE — { config, size } או null. הבייטים נשארים ב-main. */
@@ -417,9 +417,17 @@ export function desktopStopReceiver(): void {
   desktop()?.stopReceiver?.();
 }
 
-/** זכירת המשחק האחרון (בייטי ZIP + שם) לטעינה אוטומטית בפתיחה הבאה. no-op בדפדפן. */
-export function rememberGame(name: string, bytes: Uint8Array): void {
-  desktop()?.rememberGame?.(name, bytes);
+/**
+ * משחק שנפתח מקובץ ZIP: נשמר בספרייה (‎«המשחקים במחשב»‎) ונבחר כנוכחי, לטעינה
+ * אוטומטית בפתיחה הבאה. מחזיר את הקוד בספרייה, או null (דפדפן, גרסה ישנה, תקלה).
+ */
+export async function rememberGame(name: string, bytes: Uint8Array): Promise<string | null> {
+  try {
+    const code = await desktop()?.rememberGame?.(name, bytes);
+    return typeof code === 'string' && code !== '' ? code : null;
+  } catch {
+    return null;
+  }
 }
 
 /** שליפת המשחק האחרון שנשמר (EXE) — { name, bytes } או null. */
@@ -459,6 +467,8 @@ export interface LibraryGame {
   editedAt?: number;
   /** נשלח למחשב והורד ברקע, ועוד לא נפתח. */
   pendingOpen?: boolean;
+  /** נפתח מקובץ ZIP בדיסק: אין לו קוד בשרת להורדה מחדש (גרסה ישנה: חסר). */
+  fromFile?: boolean;
 }
 
 /** האם ה-EXE מנהל ספריית משחקים שהורדו. */

@@ -16,6 +16,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { createHash } = require('node:crypto');
 const { readZipDirectory, readZipEntry } = require('./zipRead.cjs');
 const { findGameEntryName } = require('./gameZip.cjs');
 
@@ -97,6 +98,8 @@ function libraryList(userData) {
         editedAt: Number(meta?.editedAt) || 0,
         // נשלח למחשב והורד ברקע, ועוד לא נפתח.
         pendingOpen: meta?.pendingOpen === true,
+        // נפתח מקובץ ZIP בדיסק (libraryStoreFile): אין לו קוד בשרת להורדה מחדש.
+        fromFile: meta?.source === 'file',
       });
     }
     out.sort((a, b) => b.savedAt - a.savedAt || a.code.localeCompare(b.code));
@@ -165,6 +168,67 @@ function libraryStore(userData, code, name, extra = {}) {
   if (!ok) return false;
   if (extra.select === false) return true;
   return librarySelect(userData, code);
+}
+
+/** קוד למשחק שנפתח מקובץ: ‎file-‎ ואחריו הזמן, כמו ‎local-‎ במשחק שנבנה כאן. */
+function newFileCode(now = Date.now()) {
+  return `file-${now.toString(36)}${Math.floor(Math.random() * 1296).toString(36).padStart(2, '0')}`;
+}
+
+const sha256File = (file) => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+
+/**
+ * משחק שנפתח מקובץ ZIP בדיסק נכנס לספרייה, כמו משחק שהורד או נבנה כאן.
+ *
+ * הבאג שזה פותר (בקשת נסים 2026-12-30): עד כה הקובץ נשמר רק כ-last-game.zip.
+ * הוא לא הופיע ב«המשחקים במחשב», עריכה בו נשמרה רק שם, ופתיחת משחק אחר
+ * מחקה אותו יחד עם השינויים.
+ *
+ * אותו קובץ בדיוק שכבר נפתח (אותם בייטים) פותח את הרשומה הקיימת ולא יוצר
+ * שנייה. gameId לא נרשם (null): הרשומה אינה עותק של משחק שהמערכת שולחת
+ * למחשב, ועדכון מהמערכת לא יגע בה.
+ * @param {string} userData
+ * @param {Uint8Array} bytes
+ * @param {string} fileName
+ * @returns {string | null} הקוד בספרייה, או null כשהשמירה נכשלה
+ */
+function libraryStoreFile(userData, bytes, fileName) {
+  const buf = Buffer.from(bytes);
+  if (buf.length === 0) return null;
+  const hash = createHash('sha256').update(buf).digest('hex');
+  for (const g of libraryList(userData)) {
+    if (!g.fromFile || g.size !== buf.length || g.editedAt > 0) continue;
+    try {
+      if (sha256File(libraryZipPath(userData, g.code)) === hash) return librarySelect(userData, g.code) ? g.code : null;
+    } catch {
+      /* קובץ שלא נקרא — לא אותו משחק */
+    }
+  }
+  let code = newFileCode();
+  while (fs.existsSync(libraryZipPath(userData, code))) code = newFileCode();
+  const target = libraryZipPath(userData, code);
+  try {
+    fs.writeFileSync(target, buf);
+  } catch {
+    return null;
+  }
+  let name = '';
+  try {
+    const text = readPackageText(target);
+    name = text === null ? '' : String(JSON.parse(text)?.name ?? '').trim();
+  } catch {
+    /* data.json לא קריא — השם מהקובץ */
+  }
+  if (name === '') name = String(fileName ?? '').replace(/\.zip$/i, '').trim();
+  if (!libraryStore(userData, code, name, { source: 'file' })) {
+    try {
+      fs.rmSync(target, { force: true });
+    } catch {
+      /* התעלמות */
+    }
+    return null;
+  }
+  return code;
 }
 
 /** קוד המשחק הנוכחי בספרייה, או null (משחק מקובץ ZIP / אין משחק). */
@@ -324,6 +388,7 @@ module.exports = {
   libraryList,
   librarySelect,
   libraryStore,
+  libraryStoreFile,
   libraryDelete,
   forgetCurrent,
   currentCode,
