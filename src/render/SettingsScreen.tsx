@@ -556,7 +556,7 @@ export function SettingsScreen({
           <button
             className="settings-pick-another"
             onClick={onExportGame}
-            title="שמירת המשחק כקובץ, כדי לפתוח אותו במחשב אחר ב«טען משחק אחר»"
+            title="שמירת המשחק כקובץ ZIP, כדי לפתוח אותו במחשב אחר ב«📦 פתיחת קובץ משחק (ZIP)»"
           >
             💾 ייצוא המשחק לקובץ
           </button>
@@ -671,7 +671,12 @@ export function SettingsScreen({
                   🎭
                 </span>
                 <span className="clicker-choice-title">מצב דמה</span>
-                <span className="clicker-choice-sub">הרצה עם שחקני דמה, בלי שלטים/טלפונים</span>
+                <span className="clicker-choice-sub">
+                  {/* במשחק בלי טלפונים (תמיד במהדורה החינמית) אין טעם להזכיר אותם. */}
+                  {canPickPhones
+                    ? 'הרצה עם שחקני דמה, בלי שלטים/טלפונים'
+                    : 'הרצה עם שחקני דמה, בלי שלטים — לנסות את המשחק לפני האירוע'}
+                </span>
               </button>
             </div>
 

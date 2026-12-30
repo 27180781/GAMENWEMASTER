@@ -275,9 +275,14 @@ export function RosterPanel({
 
   const confirmReassignAll = async () => {
     if (onReassignAll === undefined || namedPlayers === 0) return;
+    // «במערכת» רק כשיש ברשימה שמות שהגיעו מרשימת המשתתפים באתר: משחק שנבנה במחשב
+    // (וכל משחק במהדורה החינמית) אינו מחובר לשום מערכת, והמספרים נמחקים רק כאן.
+    const fromBuilder = roster.players.some((p) => (p.participantId ?? '') !== '');
     const lines = [
       `${namedPlayers === 1 ? 'השם שברשימה יחזור' : `כל ${namedPlayers} השמות שברשימה יחזרו`} לתור לפי הסדר, והשלטים יתנתקו מהם. הלחיצה הבאה על שלט תקבל את השם הראשון בתור.`,
-      'גם מספרים שהוקלדו (כאן או במערכת) יימחקו, ובמערכת הם יימחקו כשיש חיבור לאינטרנט.',
+      fromBuilder
+        ? 'גם מספרים שהוקלדו (כאן או במערכת) יימחקו, ובמערכת הם יימחקו כשיש חיבור לאינטרנט.'
+        : 'גם מספרים שהוקלדו יימחקו.',
     ];
     if (onAdjustPlayer !== undefined) lines.push('ניקוד שכבר נצבר נשאר על מספרי השלטים.');
     if (!(await askConfirm(`${lines.join('\n')}\n\nלהמשיך?`, { title: 'כל השמות לתור' }))) return;
@@ -467,7 +472,7 @@ export function RosterPanel({
 
         {tab === 'players' && (
           <div className="roster-scroll">
-            <h3 className="roster-heading">ניהול משתמשים</h3>
+            <h3 className="roster-heading">ניהול משתתפים</h3>
 
             {/* קלט חכם: אקסל מלא, או קליטת שלטים בלחיצה + השלמת שמות */}
             <div className="roster-import">

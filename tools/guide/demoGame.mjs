@@ -53,6 +53,24 @@ export const DEMO_GAME = {
   ],
 };
 
+/**
+ * משחק הדוגמה של פרקי המהדורה החינמית: שאלות כלליות למשפחה, ובלי רשימת משתתפים
+ * מהאתר (במהדורה החינמית אין אתר) — השמות נכנסים בתוכנה עצמה.
+ */
+export const FREE_DEMO_GAME = {
+  ...DEMO_GAME,
+  id: 'guide-free-demo',
+  name: 'חידון משפחתי לדוגמה',
+  setting: { ...DEMO_GAME.setting, titleThroughoutGame: 'חידון משפחתי' },
+  questions: [
+    slide(1, 'trivia', 'מהי בירת ישראל?', ans(['ירושלים', 'תל אביב', 'חיפה', 'באר שבע'], 0)),
+    slide(2, 'trivia', 'כמה ימים יש בשבוע?', ans(['5', '6', '7', '8'], 2)),
+    slide(3, 'survey', 'איזה קינוח אתם מעדיפים?', ans(['גלידה', 'עוגת שוקולד', 'פירות'], -1)),
+    slide(4, 'subject', 'הפסקה קצרה ☕', ans(['א', 'ב'], 0)),
+    slide(5, 'trivia', 'איזה פרי גדל על עץ הדקל?', ans(['תמר', 'תפוח', 'אגס', 'שזיף'], 0)),
+  ],
+};
+
 /** קובץ המשחק כ-ZIP מקודד base64 — כמו שהתוכנה טוענת מהדיסק. */
 export async function demoZipB64(game = DEMO_GAME) {
   const zip = new JSZip();

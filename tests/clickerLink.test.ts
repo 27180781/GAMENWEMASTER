@@ -4,7 +4,12 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { clickerLinkMessage, clickerLinkOk } from '../src/app/clickerLink.ts';
+import {
+  clickerLinkMessage,
+  clickerLinkOk,
+  isNewReceiverStatus,
+  clickerBadgeText,
+} from '../src/app/clickerLink.ts';
 
 describe('clickerLinkMessage', () => {
   it('שרשרת שלמה — אין אזהרה', () => {
@@ -105,5 +110,43 @@ describe('הרכיב החדש (rf-receiver)', () => {
     expect(clickerLinkMessage(false, null, null, true)).toBe('מפעיל את רכיב הקליטה…');
     expect(clickerLinkMessage(true, 'disconnected', null, true)).toContain('חברו את הריסיבר');
     expect(clickerLinkOk(true, 'connected', null, true)).toBe(true);
+  });
+});
+
+describe('isNewReceiverStatus', () => {
+  it('★ הרכיב החדש מתחיל ב-connecting עם מספר ריסיברים — מזוהה עוד לפני שדיווח שעלה', () => {
+    const ev = { type: 'status', code: 11, status: 'connecting', receivers: 0 };
+    expect(isNewReceiverStatus(ev)).toBe(true);
+    // ולכן הפס אומר «מפעיל את רכיב הקליטה…», ולא «ודאו ש-RF317SocketForm פועל»
+    expect(clickerLinkMessage(null, ev.status, null, true)).toBe('מפעיל את רכיב הקליטה…');
+  });
+
+  it('סטטוס של RF317SocketForm (בלי מספר ריסיברים) אינו הרכיב החדש', () => {
+    const ev = { type: 'status', code: 9, status: 'connected' };
+    expect(isNewReceiverStatus(ev)).toBe(false);
+  });
+
+  it('לחיצת מקש אינה סטטוס', () => {
+    const ev = { type: 'key', button: 1, remoteId: 101, receivers: 2 };
+    expect(isNewReceiverStatus(ev)).toBe(false);
+  });
+});
+
+describe('clickerBadgeText', () => {
+  it('★ אין סטטוס גולמי באנגלית בתג', () => {
+    for (const d of ['connecting', 'connected', 'disconnected', 'not_connected']) {
+      expect(clickerBadgeText(null, d)).not.toMatch(/[a-z]/);
+    }
+    expect(clickerBadgeText(null, 'connecting')).toBe('מתחבר לריסיבר…');
+    expect(clickerBadgeText(null, 'not_connected')).toBe('הריסיבר לא מחובר');
+  });
+
+  it('הרכיב החדש שנפל עולה מחדש לבד, ולכן התג לא אומר «מנותקת»', () => {
+    expect(clickerBadgeText(false, null, true)).toBe('מפעיל את רכיב הקליטה…');
+    expect(clickerBadgeText(false, null, false)).toBe('תוכנת הריסיבר מנותקת');
+  });
+
+  it('לפני כל אות מהריסיבר', () => {
+    expect(clickerBadgeText(null, null)).toBe('ממתין לריסיבר…');
   });
 });

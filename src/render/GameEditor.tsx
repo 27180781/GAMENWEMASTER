@@ -37,6 +37,7 @@ import { LicenseFields } from './NewGameDialog.tsx';
 import { IS_FREE_EDITION } from '../edition.ts';
 import { applyLicense, licenseFromGame, licenseProblem } from '../app/gameLicense.ts';
 import { askChoice, askConfirm } from './ConfirmDialog.tsx';
+import { useHeldWhilePressed } from './pressHold.ts';
 
 /** עץ השדות נגזר פעם אחת — הסכימה קבועה לאורך חיי התוכנה. */
 const SETTING_FIELDS = describeObject(globalSettingsSchema);
@@ -165,12 +166,15 @@ function Section({
  */
 function GameCheckButton({ check, onGo }: { check: GameCheck; onGo: (index: number | null) => void }) {
   const [open, setOpen] = useState(false);
-  const tone = check.errors > 0 ? 'error' : check.warnings > 0 ? 'warn' : 'ok';
+  // הכיתוב משנה את רוחב הכפתור. בזמן לחיצה הוא נשאר כמו שהיה, כדי שהשמירה של
+  // השדה שיוצאים ממנו לא תזיז את הכפתור מתחת לעכבר (pressHold.ts).
+  const shown = useHeldWhilePressed(check, null);
+  const tone = shown.errors > 0 ? 'error' : shown.warnings > 0 ? 'warn' : 'ok';
   const label =
-    check.errors > 0
-      ? `⛔ ${check.errors} לתיקון${check.warnings > 0 ? ` · ⚠️ ${check.warnings}` : ''}`
-      : check.warnings > 0
-        ? `⚠️ ${check.warnings} לבדיקה`
+    shown.errors > 0
+      ? `⛔ ${shown.errors} לתיקון${shown.warnings > 0 ? ` · ⚠️ ${shown.warnings}` : ''}`
+      : shown.warnings > 0
+        ? `⚠️ ${shown.warnings} לבדיקה`
         : '✓ המשחק מוכן';
   return (
     <div className="ge-check">
@@ -498,7 +502,9 @@ export function GameEditor({ game, onApply, onClose, licenseEditable = false }: 
           {save.kind === 'error' && <span className="editor-error">{save.message}</span>}
           {save.kind === 'imported' && (
             <span className="editor-saved">
-              ✅ {save.count} שאלות יובאו בהצלחה · עוד לא נשמרו בקובץ המשחק
+              {save.count === 1
+                ? '✅ שאלה אחת יובאה בהצלחה · עוד לא נשמרה בקובץ המשחק'
+                : `✅ ${save.count} שאלות יובאו בהצלחה · עוד לא נשמרו בקובץ המשחק`}
             </span>
           )}
           {save.kind === 'idle' && dirty && <span className="ge-dirty">● שינויים לא שמורים</span>}

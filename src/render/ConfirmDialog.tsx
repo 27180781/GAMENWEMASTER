@@ -90,6 +90,15 @@ export async function askConfirm(message: string, options: ConfirmOptions = {}):
   return choice === 'yes';
 }
 
+/** הודעה עם כפתור אחד («סגירה»), בלי «ביטול» שעושה אותו דבר. */
+export async function showNotice(message: string, options: { title?: string } = {}): Promise<void> {
+  await askChoice(
+    message,
+    [{ value: 'ok', label: 'סגירה' }],
+    options.title === undefined ? {} : { title: options.title },
+  );
+}
+
 const TONE_CLASS = {
   primary: 'gate-primary',
   danger: 'gate-primary confirm-danger',

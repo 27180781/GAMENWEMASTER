@@ -80,7 +80,7 @@ import { GroupStandingsOverlay } from '../render/GroupStandingsOverlay.tsx';
 import { HostCommandBar } from '../render/HostCommandBar.tsx';
 import { ClickerDiagnostic } from '../render/ClickerDiagnostic.tsx';
 import { WebClickerConnect } from '../render/WebClickerConnect.tsx';
-import { receiversLabel, useClickerLink, useReceiverCount } from '../render/useClickerLink.ts';
+import { receiversLabel, useClickerLink, useNewReceiver, useReceiverCount } from '../render/useClickerLink.ts';
 import { WindowControls } from '../render/WindowControls.tsx';
 import { Stage } from '../render/Stage.tsx';
 import { themeRootProps } from '../render/theme.ts';
@@ -665,6 +665,8 @@ export function GameHost({
   /** איזו חוליה בשרשרת הקליקרים שבורה (null = הכול תקין). */
   const clickerLinkHint = useClickerLink();
   const receiverCount = useReceiverCount();
+  // לרכיב החדש אין חלון קליטה: «חלון קליטת שלטים» בתפריט המפעיל לא היה עושה כלום.
+  const newReceiver = useNewReceiver();
 
   /**
    * "קליטת שלטים בלחיצה": כל לחיצה מוסיפה את השלט לרשימה ותופסת את השם הבא
@@ -1333,9 +1335,9 @@ export function GameHost({
   const voteSourceLabel = syntheticCrowd
     ? `קהל סינתטי (דמו) · ${settings.voterCount} שחקנים`
     : isComposite
-      ? 'שלטים (RF317) + טלפונים'
+      ? `שלטים${newReceiver ? '' : ' (RF317)'} + טלפונים`
       : useClicker
-        ? 'שלטים (RF317)'
+        ? `שלטים${newReceiver ? '' : ' (RF317)'}`
         : useSocket
           ? 'טלפונים (שרת ההצבעות)'
           : 'אין מקור הצבעות פעיל';
@@ -5548,10 +5550,11 @@ export function GameHost({
 
         {isComposite ? (
           // שני מקורות יחד — חיווי נפרד וברור לכל אחד (ריסיבר + טלפונים).
-          <span className="vote-sources">
+          // כשיש וידאו מנחה, הכפתור שלו יושב באותה פינה, והחיווי עולה מעליו.
+          <span className={`vote-sources${hostVideo.available ? ' vote-sources--above-video' : ''}`}>
             <span
               className="vote-source"
-              title={`שלטים (RF317) · ${connStatusText(effClickerStatus, 'הריסיבר')}${receiversLabel(receiverCount)}`}
+              title={`שלטים${newReceiver ? '' : ' (RF317)'} · ${connStatusText(effClickerStatus, 'הריסיבר')}${receiversLabel(receiverCount)}`}
             >
               <i className={`status-dot status-dot--${effClickerStatus}`} />
               🎛️ שלטים{receiversLabel(receiverCount)}
@@ -5571,7 +5574,7 @@ export function GameHost({
               syntheticCrowd
                 ? `מצב דמו: ${crowdConfig.voterCount} שחקני דמה`
                 : useClicker
-                  ? `קליקרים (RF317) · ${connStatusText(voteStatus, 'הריסיבר')}${receiversLabel(receiverCount)}`
+                  ? `שלטים${newReceiver ? '' : ' (RF317)'} · ${connStatusText(voteStatus, 'הריסיבר')}${receiversLabel(receiverCount)}`
                   : useSocket
                     ? `שרת הצבעות · חדר ${roomId} · ${connStatusText(voteStatus)}`
                     : 'אין מקור הצבעות (אין קוד חדר במשחק)'
@@ -5579,7 +5582,10 @@ export function GameHost({
           />
         )}
         {!isComposite && useClicker && receiverCount !== null && receiverCount > 1 && (
-          <span className="vote-source" title={`${receiverCount} רסיברים מחוברים ופעילים יחד`}>
+          <span
+            className="vote-source vote-source--count"
+            title={`${receiverCount} רסיברים מחוברים ופעילים יחד`}
+          >
             🎛️ {receiverCount} רסיברים
           </span>
         )}
@@ -5667,7 +5673,7 @@ export function GameHost({
             {...(canReportToDisk
               ? { onSaveReport: () => void saveReportNow(), reportSavedAt }
               : {})}
-            {...(useClicker && canShowReceiver()
+            {...(useClicker && canShowReceiver() && !newReceiver
               ? { onShowReceiver: () => showReceiver() }
               : {})}
             {...(canReportToDisk ? { onOpenReports: () => desktopOpenReports() } : {})}

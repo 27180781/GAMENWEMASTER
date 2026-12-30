@@ -235,12 +235,20 @@ export function ImportExcelDialog({ game, selected, onImport, onClose }: ImportE
             (questions.length > 0 || parsed.issues.length > 0 || parsed.skipped > 0) && (
               <div className="xi-chips">
                 {questions.length > 0 && (
-                  <span className="xi-chip xi-chip--ok">✓ {questions.length} שאלות תקינות</span>
+                  <span className="xi-chip xi-chip--ok">
+                    ✓ {questions.length === 1 ? 'שאלה תקינה אחת' : `${questions.length} שאלות תקינות`}
+                  </span>
                 )}
                 {parsed.skipped > 0 && (
-                  <span className="xi-chip xi-chip--skip">{parsed.skipped} שורות דולגו</span>
+                  <span className="xi-chip xi-chip--skip">
+                    {parsed.skipped === 1 ? 'שורה אחת דולגה' : `${parsed.skipped} שורות דולגו`}
+                  </span>
                 )}
-                {warnings > 0 && <span className="xi-chip xi-chip--warn">{warnings} אזהרות</span>}
+                {warnings > 0 && (
+                  <span className="xi-chip xi-chip--warn">
+                    {warnings === 1 ? 'אזהרה אחת' : `${warnings} אזהרות`}
+                  </span>
+                )}
               </div>
             )}
 
@@ -316,7 +324,11 @@ export function ImportExcelDialog({ game, selected, onImport, onClose }: ImportE
             disabled={questions.length === 0}
             onClick={() => onImport(questions, atEnd || !canInsertAfter ? null : selected)}
           >
-            {questions.length > 0 ? `ייבא ${questions.length} שאלות` : 'ייבא שאלות'}
+            {questions.length === 1
+              ? 'ייבא שאלה אחת'
+              : questions.length > 0
+                ? `ייבא ${questions.length} שאלות`
+                : 'ייבא שאלות'}
           </button>
         </div>
       </div>

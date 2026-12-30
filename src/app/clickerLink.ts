@@ -39,6 +39,31 @@ export function newReceiverMessage(software: boolean | null, dongle: string | nu
   return 'מתחבר לריסיבר…';
 }
 
+/**
+ * האם אירוע סטטוס הגיע מהרכיב החדש (rf-receiver): רק הוא מצרף את מספר הריסיברים
+ * הפתוחים (rfGameBridge.cjs); RF317SocketForm שולח קוד וסטטוס בלבד. הרכיב שולח
+ * 'connecting' מיד כשהוא מתחיל, לפני שהוא מדווח שעלה — ובלי הסימן הזה הפס בראש
+ * המסך אמר בשניות האלה «ודאו ש-RF317SocketForm פועל (פורט 8090)».
+ */
+export function isNewReceiverStatus(ev: { type: string; receivers?: unknown }): boolean {
+  return ev.type === 'status' && typeof ev.receivers === 'number';
+}
+
+/**
+ * הטקסט של התג הקטן בפינה (ClickerDiagnostic), שמוצג רק כשהשרשרת עוד לא שלמה.
+ * עד עכשיו הוא הציג את הסטטוס הגולמי של הדונגל, באנגלית («ריסיבר: connecting»).
+ */
+export function clickerBadgeText(software: boolean | null, dongle: string | null, newReceiver = false): string {
+  // הרכיב החדש מדווח «מנותק» רק כשהוא עולה מחדש אחרי שלא עלה או נפל — והוא מנסה שוב לבד.
+  if (software === false) return newReceiver ? 'מפעיל את רכיב הקליטה…' : 'תוכנת הריסיבר מנותקת';
+  if (software === true) return 'תוכנת הריסיבר מחוברת';
+  if (dongle === 'connected') return 'הריסיבר מחובר';
+  if (dongle === 'connecting') return 'מתחבר לריסיבר…';
+  if (dongle === 'disconnected' || dongle === 'not_connected') return 'הריסיבר לא מחובר';
+  if (dongle !== null) return `ריסיבר: ${dongle}`;
+  return 'ממתין לריסיבר…';
+}
+
 /** null = השרשרת שלמה, אין מה להתריע. */
 export function clickerLinkMessage(
   software: boolean | null,

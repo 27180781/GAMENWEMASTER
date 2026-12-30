@@ -31,7 +31,7 @@ import { SealScreen } from '../render/SealScreen.tsx';
 import { GameEditor } from '../render/GameEditor.tsx';
 import { GuideButton, GuideScreen } from '../render/GuideScreen.tsx';
 import { GateChange, GateSetup, GateUnlock } from '../render/GateDialog.tsx';
-import { askConfirm } from '../render/ConfirmDialog.tsx';
+import { askConfirm, showNotice } from '../render/ConfirmDialog.tsx';
 import { IS_FREE_EDITION } from '../edition.ts';
 import { NewGameDialog } from '../render/NewGameDialog.tsx';
 import { DeviceNotices, DevicePanel, type DeviceNotice } from '../render/DevicePanel.tsx';
@@ -217,7 +217,7 @@ function Shell({
   return (
     <div className={`game-root${fullWindow ? ' game-root--full' : ''}`} dir="rtl" {...root}>
       {fullWindow ? children : <Stage>{children}</Stage>}
-      {!bare && <ClickerDiagnostic />}
+      {!bare && <ClickerDiagnostic quietUntilHeard />}
       {/* מסכים שאינם המשחק (הגדרות/פתיחה/עורך) — גם מהם צריך לצאת ממסך מלא
           כדי לגרור את החלון למסך השני. במשחק עצמו הכפתורים כבר בפינה.
           bare = כלי החתימה, שרץ בחלון עם מסגרת רגילה — שם הכפתורים של Windows
@@ -980,7 +980,9 @@ export function App() {
 
   const removeFromLibrary = async (g: LibraryGame) => {
     const question = g.local
-      ? `למחוק את המשחק "${g.name || 'ללא שם'}"? הוא נבנה במחשב הזה ואין לו עותק באתר, ולכן אי אפשר יהיה לשחזר אותו.`
+      ? IS_FREE_EDITION
+        ? `למחוק את המשחק "${g.name || 'ללא שם'}"? הוא נבנה במחשב הזה, ואין לו עותק אחר. אחרי המחיקה אפשר לפתוח אותו רק מקובץ שייצאתם קודם («💾 ייצוא המשחק לקובץ»).`
+        : `למחוק את המשחק "${g.name || 'ללא שם'}"? הוא נבנה במחשב הזה ואין לו עותק באתר, ולכן אי אפשר יהיה לשחזר אותו.`
       : g.fromFile
       ? `למחוק את המשחק "${g.name || 'ללא שם'}" מהמחשב? אפשר יהיה לפתוח אותו שוב מקובץ ה-ZIP, אבל שינויים שנעשו בו כאן יימחקו.`
       : `למחוק את המשחק ${g.code} מהמחשב? אפשר יהיה להוריד אותו שוב עם הקוד.`;
@@ -1066,12 +1068,14 @@ export function App() {
     const name = pendingGame?.name ?? '';
     const res = await desktopExportGame(name);
     if (res.ok) {
-      await askConfirm(`המשחק נשמר בקובץ:\n${res.path ?? ''}\n\nבמחשב אחר פותחים אותו ב«טען משחק אחר».`, {
-        title: 'הקובץ מוכן',
-        confirmLabel: 'סגירה',
-      });
+      // הנתיב בתוך בידוד משמאל לימין (LRI…PDI): בלעדיו התיקיות בעברית וב-Latin
+      // מתערבבות בטקסט מימין לשמאל, והנתיב נקרא בסדר הפוך.
+      await showNotice(
+        `המשחק נשמר בקובץ:\n\u2066${res.path ?? ''}\u2069\n\nבמחשב אחר פותחים אותו ב«📦 פתיחת קובץ משחק (ZIP)» שבמסך הפתיחה.`,
+        { title: 'הקובץ מוכן' },
+      );
     } else if (!('canceled' in res && res.canceled)) {
-      await askConfirm(`לא הצלחנו לשמור את הקובץ: ${res.error ?? ''}`, { title: 'הייצוא נכשל', confirmLabel: 'סגירה' });
+      await showNotice(`לא הצלחנו לשמור את הקובץ: ${res.error ?? ''}`, { title: 'הייצוא נכשל' });
     }
   };
   const openNewGame = () => {

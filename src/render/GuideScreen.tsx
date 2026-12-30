@@ -4,9 +4,12 @@
  *
  * רשימת הפרקים נטענת מ-guide/index.json, שנכתב על ידי סקריפט ההקלטה
  * (tools/guide/record.mjs). כך פרק שיתווסף יופיע כאן בלי לגעת בקוד.
+ * למהדורה החינמית סרטונים משלה, שצולמו ממנה (guide/index-free.json): בסרטונים
+ * של המהדורה המלאה יש טלפונים, קוד גישה, אישורי מחשב ורישיון, שאין בה.
  */
 
 import { useEffect, useRef, useState } from 'react';
+import { IS_FREE_EDITION } from '../edition.ts';
 
 export interface GuideChapter {
   slug: string;
@@ -18,6 +21,7 @@ export interface GuideChapter {
 
 /** נתיב יחסי לבנייה — עובד גם מ-file:// באלקטרון וגם משרת. */
 const BASE = 'guide/';
+const INDEX_FILE = IS_FREE_EDITION ? 'index-free.json' : 'index.json';
 
 interface GuideScreenProps {
   onClose: () => void;
@@ -50,7 +54,7 @@ export function GuideScreen({ onClose }: GuideScreenProps) {
 
   useEffect(() => {
     let alive = true;
-    fetch(`${BASE}index.json`)
+    fetch(`${BASE}${INDEX_FILE}`)
       .then((r) => (r.ok ? (r.json() as Promise<GuideChapter[]>) : Promise.reject(new Error('404'))))
       .then((list) => {
         if (!alive) return;

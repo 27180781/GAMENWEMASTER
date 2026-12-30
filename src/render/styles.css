@@ -3021,7 +3021,8 @@ body {
 /* ---- חיווי עדכון אוטומטי (גרסת ההתקנה) — מידע בלבד, לא חוסם ---- */
 .update-badge {
   position: absolute;
-  bottom: 20px;
+  /* מעל שורת הגרסה (‏.version-line, ‏bottom: 8px), שאחרת עלתה על החצי התחתון שלו. */
+  bottom: 44px;
   left: 20px;
   z-index: 40;
   padding: 9px 18px;
@@ -4685,6 +4686,21 @@ body {
   opacity: 0.85;
 }
 .vote-source .status-dot { position: static; display: inline-block; }
+/* החיווי יושב בפינה, ליד נורית הסטטוס. בלי מיקום הוא נפל לראש החלון ונחתך שם. */
+.vote-sources,
+.vote-source--count {
+  position: absolute;
+  bottom: 12px;
+  z-index: 40;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+}
+.vote-sources { inset-inline-start: 14px; }
+.vote-sources--above-video { bottom: 54px; }
+/* נורית הסטטוס: ‏18px מהקצה ורוחב 16px, והחיווי ממשיך אחריה. */
+.vote-source--count { inset-inline-start: 42px; }
 
 /* חלון קופץ (מודאל) של ההגדרות המתקדמות — גלילה פנימית בלבד */
 .settings-modal-overlay {
@@ -8569,3 +8585,9 @@ body {
   text-align: right;
 }
 .free-terms-agree input { width: 20px; height: 20px; flex: none; }
+
+/* «שמות וקבוצות» פתוח: התג «ממתין לריסיבר…» ישב על כותרת המגירה. הפס שבראש המסך
+   עדיין אומר מה חסר בקליטה. */
+body:has(.roster-panel) .clicker-badge {
+  display: none;
+}

@@ -12,6 +12,8 @@ import {
   onReceiverClient,
   type ClickerEvent,
 } from '../app/clickerBridge.ts';
+import { clickerBadgeText } from '../app/clickerLink.ts';
+import { useNewReceiver } from './useClickerLink.ts';
 
 interface LastPress {
   button: number;
@@ -24,13 +26,26 @@ interface LastPress {
  * (הגדרות, לובי) היא עוזרת לבדוק שהריסיבר קולט; בזמן השאלות היא רק מוקרנת
  * מול הקהל, ולכן GameHost מכבה אותה אחרי הלובי (בקשת נסים 2026-11-05).
  */
-export function ClickerDiagnostic({ showPresses = true }: { showPresses?: boolean } = {}) {
+export function ClickerDiagnostic({
+  showPresses = true,
+  quietUntilHeard = false,
+}: {
+  showPresses?: boolean;
+  /**
+   * בלי «ממתין לריסיבר…» כל עוד לא הגיע שום אות מהריסיבר. מחוץ למשחק (מסך
+   * הפתיחה, «איך משחקים?», העורך) הריסיבר עוד לא הופעל — הוא נדלק רק ב«שחק עם
+   * שלטים» — ותג אדום שם רק מבהיל את מי שבונה משחק. במשחק עצמו (GameHost) התג
+   * נשאר כמו שהוא, עד שהריסיבר מתחבר.
+   */
+  quietUntilHeard?: boolean;
+} = {}) {
   // שני מקורות נפרדים במכוון: סטטוס הדונגל (rf317:event) וחיבור תוכנת הקליטה
   // לסוקט (rf317:client). הם מגיעים בזרמים נפרדים ובסדר לא מובטח — במיוחד
   // בשידור החוזר למנוי חדש — ולכן כל אחד נשמר בנפרד והטקסט נגזר משניהם, במקום
   // מחרוזת אחת שכל אירוע דורס.
   const [dongle, setDongle] = useState<string | null>(null);
   const [software, setSoftware] = useState<boolean | null>(null);
+  const newReceiver = useNewReceiver();
   const [last, setLast] = useState<LastPress | null>(null);
 
   useEffect(() => {
@@ -62,14 +77,7 @@ export function ClickerDiagnostic({ showPresses = true }: { showPresses?: boolea
 
   // מחוברים רק כששני הצדדים בסדר; די בצד אחד שלילי כדי להתריע.
   const connected = software === true || (software === null && dongle === 'connected');
-  const status =
-    software === false
-      ? 'תוכנת הריסיבר מנותקת'
-      : software === true
-        ? 'תוכנת הריסיבר מחוברת'
-        : dongle !== null
-          ? `ריסיבר: ${dongle}`
-          : 'ממתין לריסיבר…';
+  const status = clickerBadgeText(software, dongle, newReceiver);
 
   useEffect(() => {
     if (last === null) return undefined;
@@ -82,7 +90,7 @@ export function ClickerDiagnostic({ showPresses = true }: { showPresses?: boolea
   // כשמשהו עדיין לא בסדר (ממתין / מנותקת). בקשת נסים 2026-11-05.
   return (
     <>
-      {!connected && (
+      {!connected && (!quietUntilHeard || software !== null || dongle !== null) && (
         <div className="clicker-badge" dir="rtl">
           🎯 {status}
         </div>

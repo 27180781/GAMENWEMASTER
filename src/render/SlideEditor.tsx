@@ -38,6 +38,7 @@ import { functionConfigSchema } from '../engine/schema.ts';
 import type { SlideType } from '../engine/index.ts';
 import { askConfirm } from './ConfirmDialog.tsx';
 import { MediaField, mediaDisplayName } from './MediaField.tsx';
+import { useHeldWhilePressed } from './pressHold.ts';
 import {
   checkSlide,
   fieldLevel,
@@ -413,6 +414,9 @@ interface SlideFormProps {
   showChecks?: boolean;
 }
 
+/** בלי בדיקה: אותו מערך ריק בכל פעם. */
+const NO_ISSUES: SlideIssue[] = [];
+
 /** הכיתוב של כפתור התיקון לכל בעיה שיש לה תיקון בלחיצה. */
 const FIX_LABEL: Record<IssueFix, string> = {
   srcToOpen: 'להעביר לקובץ שיוצג',
@@ -542,6 +546,9 @@ export function SlideForm({
     if (locked) return;
     onChange(updateSlide(game, selected, updater));
   };
+  // הרשימה «מה עוד חסר» יושבת מעל התשובות. בזמן לחיצה היא לא משתנה, כדי
+  // שהשמירה של השדה שיוצאים ממנו לא תזיז את הכפתור שמתחת לעכבר (pressHold.ts).
+  const issues = useHeldWhilePressed(slide !== undefined && showChecks ? checkSlide(slide) : NO_ISSUES, slide?.id);
 
   if (slide === undefined) {
     return (
@@ -553,7 +560,6 @@ export function SlideForm({
 
   const info = slideTypeInfo(slide.type);
   const multiCorrect = multiOn || isMultiCorrect(slide);
-  const issues = showChecks ? checkSlide(slide) : [];
   const level = (field: IssueField) => (showChecks ? fieldLevel(issues, field) : null);
   /** שם המחלקה של שדה, עם סימון כשנמצאה בו בעיה. */
   const marked = (base: string, field: IssueField) => {
