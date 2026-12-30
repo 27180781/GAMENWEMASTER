@@ -12,10 +12,9 @@
  * שימוש: node tools/refresh-free-desktop.mjs [תיקיית-יעד]
  */
 
-import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, copyFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { assertBlockmap, fetchWithRetry, openSource, parseFeed } from './fetch-desktop-assets.mjs';
+import { assertBlockmap, downloadToFile, fetchWithRetry, openSource, parseFeed } from './fetch-desktop-assets.mjs';
 import { installInto, needsRefresh, refreshIntervalMs, servedVersion } from './refresh-desktop-assets.mjs';
 
 export const FREE_TAG = 'free-latest';
@@ -45,12 +44,12 @@ async function refreshOnce() {
   const next = `${dir}.new`;
   rmSync(next, { recursive: true, force: true });
   mkdirSync(next, { recursive: true });
-  const exe = await fetchWithRetry(source, installer);
-  if (exe.length < MIN_EXE_BYTES) throw new Error(`${installer} קטן מדי (${exe.length} בתים)`);
-  if (createHash('sha512').update(exe).digest('base64') !== sha512) {
+  // ישר לדיסק, לא לזיכרון (ראו downloadToFile).
+  const exe = await downloadToFile(source, installer, join(next, installer));
+  if (exe.size < MIN_EXE_BYTES) throw new Error(`${installer} קטן מדי (${exe.size} בתים)`);
+  if (exe.sha512 !== sha512) {
     throw new Error(`${installer} אינו תואם ל-latest.yml`);
   }
-  writeFileSync(join(next, installer), exe);
   copyFileSync(join(next, installer), join(next, FREE_ALIAS));
   const blockmapName = `${installer}.blockmap`;
   const blockmap = await fetchWithRetry(source, blockmapName);
@@ -59,7 +58,7 @@ async function refreshOnce() {
   writeFileSync(join(next, 'latest.yml'), feedBuf);
   writeFileSync(
     join(next, 'index.json'),
-    JSON.stringify({ version, installer, alias: FREE_ALIAS, size: exe.length, fetchedAt: new Date().toISOString() }),
+    JSON.stringify({ version, installer, alias: FREE_ALIAS, size: exe.size, fetchedAt: new Date().toISOString() }),
   );
   installInto(next, dir);
   log(`✓ מוגש עכשיו ${version}`);
